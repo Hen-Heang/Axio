@@ -86,6 +86,11 @@ test('the previous and next links walk the docs guides in sidebar order', async 
   const order = [
     ['/getting-started/', 'Getting Started with AX Harness'],
     ['/getting-started/adopt/', 'Adopt an existing project'],
+    ['/getting-started/foundations/', 'Engineering foundations'],
+    ['/getting-started/follow-request/', 'Follow one request'],
+    ['/getting-started/debugging/', 'Debug systematically'],
+    ['/getting-started/codebase/', 'Learn a new codebase'],
+    ['/getting-started/work-prompts/', 'Prompt library for work'],
     ['/getting-started/daily-git/', 'Daily Git workflow with AX Harness'],
     ['/getting-started/own-decisions/', 'Keep the decisions'],
     ['/getting-started/task-brief/', 'Write a task brief'],

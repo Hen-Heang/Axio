@@ -17,6 +17,16 @@ Axio itself is never hosted; this site describes it.
 - `/getting-started/` — prerequisites, CLI installation and local Axio setup.
 - `/getting-started/adopt/` — adopting an existing repository: preview, write, doctor,
   validate, quality preview, context and troubleshooting.
+- `/getting-started/foundations/` — the backend fundamentals to own before leaning on AI,
+  with exit tests, skill levels and a study loop.
+- `/getting-started/follow-request/` — a fictional expense approval traced through every
+  layer, its failure cases, a guarded update for concurrent approvals and a sandbox plan.
+- `/getting-started/debugging/` — a seven-step debugging method, reading a stack trace and
+  where to look first in a Spring and MyBatis application.
+- `/getting-started/codebase/` — a reading order for an unfamiliar codebase, where shared
+  request handling lives, a ticket-to-SQL routine and read-only onboarding prompts.
+- `/getting-started/work-prompts/` — copyable prompts for everyday work and a four-point
+  rubric for judging an assistant’s answer.
 - `/getting-started/daily-git/` — a runnable Git sandbox, a fictional Spring/MyBatis
   trace, and the path from acceptance criteria to a staged diff.
 - `/getting-started/own-decisions/` — which decisions stay with the developer, thinking

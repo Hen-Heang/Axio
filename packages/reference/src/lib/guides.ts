@@ -6,7 +6,7 @@
  * the GuideLinks the app passes in, so the same page reads correctly in both places.
  */
 
-export type GuideSlug = 'adopt' | 'daily-git' | 'own-decisions' | 'task-brief' | 'review' | 'trace-feature' | 'commands';
+export type GuideSlug = 'adopt' | 'foundations' | 'follow-request' | 'debugging' | 'codebase' | 'work-prompts' | 'daily-git' | 'own-decisions' | 'task-brief' | 'review' | 'trace-feature' | 'commands';
 
 export interface GuideLinks {
   /** A guide's address, with an optional in-page anchor. */
@@ -20,12 +20,17 @@ export interface GuideLinks {
 export interface GuideEntry {
   slug: GuideSlug;
   label: string;
-  group: 'Getting Started' | 'Workflows' | 'Examples' | 'Reference';
+  group: 'Getting Started' | 'Learn' | 'Workflows' | 'Examples' | 'Reference';
 }
 
 /** Every guide in reading order. The sidebar, the previous and next links and the index use this order. */
 export const GUIDES: readonly GuideEntry[] = [
   { slug: 'adopt', label: 'Adopt an existing project', group: 'Getting Started' },
+  { slug: 'foundations', label: 'Engineering foundations', group: 'Learn' },
+  { slug: 'follow-request', label: 'Follow one request', group: 'Learn' },
+  { slug: 'debugging', label: 'Debug systematically', group: 'Learn' },
+  { slug: 'codebase', label: 'Learn a new codebase', group: 'Learn' },
+  { slug: 'work-prompts', label: 'Prompt library for work', group: 'Learn' },
   { slug: 'daily-git', label: 'Daily Git workflow', group: 'Workflows' },
   { slug: 'own-decisions', label: 'Keep the decisions', group: 'Workflows' },
   { slug: 'task-brief', label: 'Write a task brief', group: 'Workflows' },
@@ -58,7 +63,7 @@ export interface DocsNavSection {
  * such as the showcase's install page, which only the showcase has.
  */
 export function docsNav(links: GuideLinks, leading: readonly (DocsNavItem & { group: GuideEntry['group'] })[] = []): DocsNavSection[] {
-  const groups: GuideEntry['group'][] = ['Getting Started', 'Workflows', 'Examples', 'Reference'];
+  const groups: GuideEntry['group'][] = ['Getting Started', 'Learn', 'Workflows', 'Examples', 'Reference'];
   return groups.map(title => {
     const items: DocsNavItem[] = [
       ...leading.filter(item => item.group === title).map(({ href, label, kind }) => ({ href, label, kind })),

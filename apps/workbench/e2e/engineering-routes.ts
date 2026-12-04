@@ -1,5 +1,5 @@
 /**
- * Every engineering reference page, including two configuration details and two guides.
+ * Every engineering reference page, including two configuration details and three guides.
  *
  * Written out rather than derived from the sidebar, so a page added without being
  * checked here shows up as an omission in a diff instead of being covered silently.
@@ -25,4 +25,5 @@ export const ENGINEERING_ROUTES = [
   '/engineering/guides',
   '/engineering/guides/daily-git',
   '/engineering/guides/trace-feature',
+  '/engineering/guides/follow-request',
 ] as const;
