@@ -1,5 +1,5 @@
 /**
- * Every engineering reference page, including two configuration details.
+ * Every engineering reference page, including two configuration details and two guides.
  *
  * Written out rather than derived from the sidebar, so a page added without being
  * checked here shows up as an omission in a diff instead of being covered silently.
@@ -22,4 +22,7 @@ export const ENGINEERING_ROUTES = [
   '/engineering/config/agent/planner',
   '/engineering/config/profile/nextjs-react',
   '/engineering/docs',
+  '/engineering/guides',
+  '/engineering/guides/daily-git',
+  '/engineering/guides/trace-feature',
 ] as const;

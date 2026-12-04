@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { CommandBlock } from '@/components/command-block';
-import { DocsPage } from '@/components/docs-page';
+import { CommandBlock } from '@ax-harness/reference/components/docs/command-block';
+import { DocsPage } from '@ax-harness/reference/components/docs/docs-page';
+import { DOCS_NAV, GUIDE_LINKS } from '@/components/docs-nav';
 import { primaryAction, textLink } from '@/components/links';
 import { INSTALL, PREREQUISITES, docs } from '@/lib/content';
 import { pageMetadata } from '@/lib/metadata';
@@ -96,6 +97,7 @@ const DATA_HOME = [
 export default function GettingStartedPage() {
   return (
     <DocsPage
+      nav={DOCS_NAV}
       current="/getting-started/"
       title="Getting Started with AX Harness"
       summary="AX Harness is an experimental toolkit for AI-assisted development. Use its CLI to set up project context, preview quality gates, and record checks before reviewing a Git change."
@@ -123,8 +125,8 @@ npm run build --workspace @ax-harness/cli
 npm link --workspace @ax-harness/cli
 ax --help`} />
             <p>The npm prepare step builds AX Core. Keep the checkout in place while using the linked CLI. Help lists the commands available in your build.</p>
-            <Link href="/getting-started/daily-git/" className={primaryAction + ' justify-self-start'}>Run your first Git workflow <span aria-hidden>→</span></Link>
-            <p>Adding AX Harness to a repository you already work in? See <Link href="/getting-started/adopt/" className={textLink}>Adopt an existing project</Link>.</p>
+            <Link href={GUIDE_LINKS.guide('daily-git')} className={primaryAction + ' justify-self-start'}>Run your first Git workflow <span aria-hidden>→</span></Link>
+            <p>Adding AX Harness to a repository you already work in? See <Link href={GUIDE_LINKS.guide('adopt')} className={textLink}>Adopt an existing project</Link>.</p>
           </section>
 
           <section id="install" aria-labelledby="install-title" className="flex scroll-mt-20 flex-col gap-4">

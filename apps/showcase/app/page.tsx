@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, Check, Minus } from 'lucide-react';
 import { catalogSummary } from '@ax-harness/reference/lib/catalog';
-import { CommandBlock } from '@/components/command-block';
+import { CommandBlock } from '@ax-harness/reference/components/docs/command-block';
 import { GitHubIcon } from '@/components/github-icon';
 import { primaryAction, secondaryAction, textLink } from '@/components/links';
 import { ProductPreview } from '@/components/product-preview';

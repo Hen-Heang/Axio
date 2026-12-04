@@ -1,3 +1,4 @@
+import { GraduationCap } from 'lucide-react';
 import {
   activeSection as sectionFor, isPageActive as pageActive, isUnder, referenceSections,
   type ReferencePage, type ReferenceSection,
@@ -14,7 +15,18 @@ export type EngineeringSection = ReferenceSection;
 
 export const ENGINEERING_ROOT = '/engineering';
 
-export const ENGINEERING_SECTIONS: readonly EngineeringSection[] = referenceSections(ENGINEERING_ROOT);
+/**
+ * The shared guides, which only Axweft lists among its engineering sections: the static
+ * showcase publishes them under /getting-started instead. One page, the index; each
+ * guide is a detail page below it, so the section stays active while one is open.
+ */
+const GUIDES_SECTION: EngineeringSection = {
+  label: 'Guides',
+  Icon: GraduationCap,
+  pages: [{ label: 'Guides', href: `${ENGINEERING_ROOT}/guides` }],
+};
+
+export const ENGINEERING_SECTIONS: readonly EngineeringSection[] = [...referenceSections(ENGINEERING_ROOT), GUIDES_SECTION];
 
 /** True when the path is this page or, except for the overview, one of its detail pages. */
 export function isPageActive(page: EngineeringPage, path: string): boolean {

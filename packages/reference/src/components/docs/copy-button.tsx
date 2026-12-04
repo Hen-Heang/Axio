@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { cn } from '@ax-harness/reference/lib/utils';
+import { cn } from '../../lib/utils';
 
 type State = 'idle' | 'copied' | 'failed';
 

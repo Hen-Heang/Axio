@@ -28,16 +28,22 @@ Axio itself is never hosted; this site describes it.
   from controller to SQL, spotting dead code, and debugging an empty list.
 - `/getting-started/commands/` — adoption, verification, policy and delivery commands,
   plus how Claude Code skills are installed and invoked.
-
-The docs pages share `components/docs-page.tsx`: a grouped sidebar (a disclosure menu on
-narrow screens), an "On this page" outline on wide screens, and previous/next links in
-sidebar order. Their content is written in the page files, versioned with the code.
 - `/roadmap/` — the capability matrix (Implemented, Experimental, Planned only).
 - `/reference/…` — the fifteen views of the engineering reference from
   `@ax-harness/reference`, mounted at `/reference` instead of Axio's `/engineering`,
   with every configuration entry prerendered, breadcrumbs and section tabs.
 - `robots.txt`, `sitemap.xml`, `icon.svg` and `og.png`; every page has its own title,
   description and a canonical address on the production domain.
+
+The guides and their layout live in `@ax-harness/reference`, so Axweft shows the same
+pages under `/engineering/guides`. `guides/*` holds each guide's content,
+`components/docs/` the shell (a grouped sidebar that becomes a disclosure menu in narrow
+space, an "On this page" outline in wide space, and previous/next links in sidebar
+order), and `styles/docs.css` the typography. A guide never writes an address: it builds
+every link from the `GuideLinks` the app passes in, which the showcase defines in
+`components/docs-nav.ts`. The install page stays here, because only the showcase needs
+it. The layout follows the width of its container rather than the window, so it fits
+beside Axweft's sidebar.
 
 Product statements live in one file, `apps/showcase/lib/content.ts`, so the pages cannot
 disagree; each was checked against `docs/workbench.md` and the source when written.

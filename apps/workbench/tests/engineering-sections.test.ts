@@ -34,10 +34,10 @@ async function staticRoutes(directory = engineeringApp): Promise<string[]> {
   return found;
 }
 
-test('the sidebar lists the ten engineering sections in order', () => {
+test('the sidebar lists the eleven engineering sections in order', () => {
   assert.deepEqual(ENGINEERING_SECTIONS.map(section => section.label), [
     'Overview', 'Architecture', 'Agents', 'Skills', 'Profiles',
-    'Policies & Tools', 'Quality', 'Adoption', 'Configuration', 'Docs',
+    'Policies & Tools', 'Quality', 'Adoption', 'Configuration', 'Docs', 'Guides',
   ]);
 });
 
@@ -73,6 +73,8 @@ test('a path belongs to exactly the section a person would expect', () => {
   assert.equal(sectionOf('/engineering/evals'), 'Quality');
   assert.equal(sectionOf('/engineering/tools'), 'Policies & Tools');
   assert.equal(sectionOf('/engineering/config/agent/planner'), 'Configuration');
+  assert.equal(sectionOf('/engineering/guides'), 'Guides');
+  assert.equal(sectionOf('/engineering/guides/daily-git'), 'Guides');
   // The overview owns only its own address, and a prefix is not a match.
   assert.equal(sectionOf('/engineering/unknown'), undefined);
   assert.equal(sectionOf('/engineering/agentsx'), undefined);

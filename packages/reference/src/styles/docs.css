@@ -1,0 +1,107 @@
+/*
+ * Docs pages, shared by the showcase and Axweft: a calm reading column. The accent marks
+ * links, list markers and the current place only; headings and body text stay in the
+ * neutral ramp. Unlayered on purpose, so these rules settle the docs typography.
+ */
+.docs-article {
+  font-size: 0.9375rem;
+  line-height: 1.75;
+}
+
+.docs-article section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding-block: 1.5rem;
+  scroll-margin-top: 5rem;
+}
+
+.docs-article section:first-of-type {
+  padding-top: 1.75rem;
+}
+
+.docs-article h2 {
+  margin-top: 1rem;
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.docs-article h3 {
+  margin-top: 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+/* Inherited, so a utility colour on any child still wins. */
+.docs-article section {
+  color: color-mix(in oklab, var(--foreground) 86%, var(--muted-foreground));
+}
+
+.docs-article :is(h2, h3) {
+  color: var(--foreground);
+}
+
+.docs-article strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.docs-article section > :is(ul, ol):not(.grid) {
+  padding-inline-start: 1.3rem;
+  list-style: revert;
+}
+
+.docs-article section > :is(ul, ol):not(.grid) > li::marker {
+  color: var(--primary);
+}
+
+.docs-article section > ol:not(.grid) > li::marker {
+  font-weight: 600;
+}
+
+.docs-article section > :is(ul, ol):not(.grid) > li + li {
+  margin-top: 0.4rem;
+}
+
+.docs-article section a:not([class*="inline-flex"]) {
+  text-decoration-color: color-mix(in oklab, var(--primary) 45%, transparent);
+}
+
+.docs-article section a:not([class*="inline-flex"]):hover {
+  text-decoration-color: var(--primary);
+}
+
+.docs-article :not(pre) > code {
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: var(--muted);
+  padding: 0.05em 0.3em;
+  font-size: 0.85em;
+  color: var(--foreground);
+}
+
+.docs-article dl > div {
+  border-left: 2px solid var(--border);
+  padding-left: 0.875rem;
+}
+
+.docs-article dt {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.docs-article dd + dt {
+  margin-top: 0.9rem;
+}
+
+.docs-article table tbody tr:hover {
+  background: color-mix(in oklab, var(--muted) 60%, transparent);
+}
+
+.docs-article a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}

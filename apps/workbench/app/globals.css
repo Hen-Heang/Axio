@@ -5,6 +5,8 @@
 @source "../../../packages/reference/src";
 /* Tokens, base styles and the dark variant, shared with the static showcase. */
 @import "@ax-harness/reference/styles/theme.css";
+/* Docs typography for the guides, shared with the showcase. */
+@import "@ax-harness/reference/styles/docs.css";
 
 /*
  * The desktop sidebar's collapsed state lives on <html data-sidebar="collapsed">, set
