@@ -50,8 +50,9 @@ at the root is documentation, installers, or preserved legacy code.
   import adapter *definitions* (`adapters/*/adapter.json`, catalog data) but never
   adapter *behaviour*. This is enforced by `harness/tests/boundaries.test.ts` and
   `packages/cli/tests/boundaries.test.ts`, not merely asserted in prose.
-- **Stack assumptions live in profile data, never in core.** Four profiles exist:
-  `java-spring`, `nextjs-react`, `fullstack`, `harness-tooling`.
+- **Stack assumptions live in profile data, never in core.** Two profiles exist:
+  `nextjs-react` and `harness-tooling`. `java-spring` and `fullstack` were removed
+  on 2026-12-14.
 - **JSON Schema is authoritative; TypeScript types are generated from it.**
   `npm run generate:types --workspace @ax-harness/core` regenerates them, and
   `harness/tests/schema-types.test.ts` fails on drift.

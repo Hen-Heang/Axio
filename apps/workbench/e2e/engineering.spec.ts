@@ -94,15 +94,10 @@ test('a definition list expands with the keyboard alone', async ({ page }) => {
   await expect(page.locator('details').first()).toHaveAttribute('open', '');
 });
 
-test('the adoption simulator switches stacks from the keyboard', async ({ page }) => {
+test('the adoption simulator shows its only stack without a picker', async ({ page }) => {
   await unlock(page);
   await page.goto('/engineering/adoption');
-  const buttons = page.getByRole('group', { name: 'Choose a stack' }).getByRole('button');
-  await expect(buttons).toHaveCount(3);
-  await expect(buttons.first()).toHaveAttribute('aria-pressed', 'true');
-  await buttons.nth(2).focus();
-  await page.keyboard.press('Enter');
-  await expect(buttons.nth(2)).toHaveAttribute('aria-pressed', 'true');
-  await expect(buttons.first()).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByText('Areas and the roles that own them')).toBeVisible();
+  // One stack profile is simulated, and a choice of one is not offered as a choice.
+  await expect(page.getByRole('group', { name: 'Choose a stack' })).toHaveCount(0);
+  await expect(page.locator('section[aria-labelledby="simulator"] code', { hasText: 'nextjs-react' })).toBeVisible();
 });

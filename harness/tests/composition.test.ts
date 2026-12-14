@@ -95,107 +95,6 @@ test('supporting evidence is reported, and its absence is not a failure', async 
   assert.equal(none.commands.build?.command, 'npm run build');
 });
 
-test('a composed profile resolves each area with its own profile and runner', async t => {
-  const root = await tree(t, {
-    'backend': ['pom.xml', 'mvnw'],
-    'frontend': ['package.json', 'next.config.ts'],
-  });
-  const resolved = await resolvedOk(
-    project('fullstack', { build: 'make build', test: 'make test' }, { build: true, tests: true }),
-    root,
-  );
-
-  // There is more than one build root, so there is no single one to report.
-  assert.equal(resolved.buildSystem, undefined);
-  assert.equal(resolved.runner, undefined);
-  assert.deepEqual(resolved.areas.map(area => area.id), ['backend', 'frontend']);
-
-  const [backend, frontend] = resolved.areas;
-  assert.equal(backend?.profile.id, 'java-spring');
-  assert.equal(backend?.buildSystem, 'maven');
-  assert.deepEqual(backend?.runner, { command: './mvnw', availability: 'wrapper-present' });
-  assert.deepEqual([...backend?.roles ?? []], ['backend-engineer', 'database-reviewer']);
-
-  assert.equal(frontend?.profile.id, 'nextjs-react');
-  assert.equal(frontend?.buildSystem, 'node');
-  assert.deepEqual(frontend?.runner, { command: 'npm', availability: 'path-unverified' });
-  assert.deepEqual(frontend?.evidence.found, ['next.config.ts']);
-
-  // A composed profile supplies nothing, so every command came from the project.
-  for (const command of Object.values(resolved.commands)) assert.equal(command.source, 'project');
-});
-
-test('a composed project must declare its own commands', async t => {
-  const root = await tree(t, { 'backend': ['pom.xml'], 'frontend': ['package.json'] });
-  const result = await resolveProject(project('fullstack', {}, { build: true }), { root, platform: 'posix' });
-  assert.equal(result.valid, false);
-  if (!result.valid) assert.ok(result.issues.some(issue => issue.path === '/commands/build'));
-});
-
-test('a composed profile fails on a missing area and refuses a single build system', async t => {
-  const partial = await tree(t, { 'backend': ['pom.xml'] });
-  const missing = await resolveProject(
-    project('fullstack', { build: 'make build' }, { build: true }),
-    { root: partial, platform: 'posix' },
-  );
-  assert.equal(missing.valid, false);
-  if (!missing.valid) {
-    assert.equal(missing.issues[0]?.path, '/areas/frontend');
-    assert.equal(missing.issues[0]?.code, 'area.missing');
-  }
-
-  const root = await tree(t, { 'backend': ['pom.xml'], 'frontend': ['package.json'] });
-  const config = project('fullstack', { build: 'make build' }, { build: true });
-  config.project.build_system = 'maven';
-  const composed = await resolveProject(config, { root, platform: 'posix' });
-  assert.equal(composed.valid, false);
-  if (!composed.valid) assert.equal(composed.issues[0]?.code, 'buildsystem.not_composable');
-});
-
-test('an area with no build manifest fails rather than being assumed', async t => {
-  const root = await tree(t, { 'backend': ['README.md'], 'frontend': ['package.json'] });
-  const result = await resolveProject(
-    project('fullstack', { build: 'make build' }, { build: true }),
-    { root, platform: 'posix' },
-  );
-  assert.equal(result.valid, false);
-  if (!result.valid) {
-    assert.equal(result.issues[0]?.path, '/areas/backend');
-    assert.equal(result.issues[0]?.code, 'buildsystem.undetected');
-  }
-});
-
-test('affected areas follow from changed paths, and roles follow from areas', async t => {
-  const root = await tree(t, { 'backend': ['pom.xml'], 'frontend': ['package.json'] });
-  const resolved = await resolvedOk(
-    project('fullstack', { build: 'make build' }, { build: true }),
-    root,
-  );
-
-  const backendOnly = analyzeImpact(resolved, ['backend/src/main/java/Order.java']);
-  assert.deepEqual(backendOnly.areas.map(area => area.id), ['backend']);
-  assert.deepEqual(backendOnly.roles, ['backend-engineer', 'database-reviewer']);
-  assert.equal(backendOnly.crossesAreas, false);
-
-  const frontendOnly = analyzeImpact(resolved, ['frontend/app/page.tsx']);
-  assert.deepEqual(frontendOnly.areas.map(area => area.id), ['frontend']);
-  assert.deepEqual(frontendOnly.roles, ['frontend-engineer']);
-
-  const both = analyzeImpact(resolved, ['backend/src/Order.java', 'frontend/app/page.tsx']);
-  assert.equal(both.crossesAreas, true);
-  assert.deepEqual(both.roles, ['backend-engineer', 'database-reviewer', 'frontend-engineer']);
-
-  // Repository-level files belong to no area and are surfaced, not dropped.
-  const outside = analyzeImpact(resolved, ['README.md', 'backend/pom.xml']);
-  assert.deepEqual(outside.unattributed, ['README.md']);
-  assert.deepEqual(outside.areas.map(area => area.id), ['backend']);
-
-  // Windows separators normalise, and a bare area directory counts as that area.
-  assert.deepEqual(analyzeImpact(resolved, ['backend\\src\\Order.java']).areas.map(a => a.id), ['backend']);
-  assert.deepEqual(analyzeImpact(resolved, ['./backend']).areas.map(a => a.id), ['backend']);
-  assert.deepEqual(analyzeImpact(resolved, []).areas, []);
-});
-
 test('a single-area project has no areas, so nothing is attributed to one', async t => {
   const root = await tree(t, { '.': ['package.json'] });
   const resolved = await resolvedOk(project('nextjs-react', {}, { build: true }), root);
@@ -207,7 +106,7 @@ test('a single-area project has no areas, so nothing is attributed to one', asyn
 });
 
 test('every profile declares either build systems or areas, and composition is one level deep', () => {
-  assert.deepEqual([...profileIds], ['fullstack', 'harness-tooling', 'java-spring', 'nextjs-react']);
+  assert.deepEqual([...profileIds], ['harness-tooling', 'nextjs-react']);
   for (const id of profileIds) {
     const definition = profile(id);
     assert.notEqual(definition.buildSystems === undefined, definition.areas === undefined, id);

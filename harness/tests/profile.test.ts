@@ -19,10 +19,10 @@ function fixture(): ProjectConfig {
   return structuredClone(result.config);
 }
 
-/** A Java/Spring declaration that relies on the profile for its commands. */
-function javaProject(): ProjectConfig {
+/** A Node declaration that relies on the profile for its commands. */
+function nodeProject(): ProjectConfig {
   const config = fixture();
-  config.project.profile = 'java-spring';
+  config.project.profile = 'harness-tooling';
   config.context = {};
   config.commands = {};
   config.quality = {
@@ -58,8 +58,8 @@ test('every built-in profile is registered under its own identifier and document
 });
 
 test('an unknown profile fails resolution instead of being ignored', async t => {
-  const directory = await root(t, ['pom.xml']);
-  const config = javaProject();
+  const directory = await root(t, ['package.json']);
+  const config = nodeProject();
   config.project.profile = 'does-not-exist';
   const result = await resolveProject(config, { root: directory, platform: 'posix' });
   assert.equal(result.valid, false);
@@ -70,24 +70,21 @@ test('an unknown profile fails resolution instead of being ignored', async t => 
 });
 
 test('profile defaults supply commands the declaration omitted', async t => {
-  const directory = await root(t, ['pom.xml', 'mvnw', 'mvnw.cmd']);
-  const result = await resolveProject(javaProject(), { root: directory, platform: 'posix' });
+  const directory = await root(t, ['package.json']);
+  const result = await resolveProject(nodeProject(), { root: directory, platform: 'posix' });
   assert.equal(result.valid, true);
   if (!result.valid) return;
-  assert.deepEqual(result.resolved.commands.build, {
-    command: './mvnw -B --no-transfer-progress package -DskipTests',
-    source: 'profile',
-  });
+  assert.deepEqual(result.resolved.commands.build, { command: 'npm run build', source: 'profile' });
   assert.equal(result.resolved.commands.test?.source, 'profile');
-  assert.equal(result.resolved.config.commands.build, './mvnw -B --no-transfer-progress package -DskipTests');
+  assert.equal(result.resolved.config.commands.build, 'npm run build');
   // The profile defines no default for these, so nothing is invented.
   assert.equal(result.resolved.commands.integration_test, undefined);
-  assert.equal(result.resolved.commands.security, undefined);
+  assert.equal(result.resolved.commands.lint, undefined);
 });
 
 test('a declared command always wins over the profile default', async t => {
-  const directory = await root(t, ['pom.xml', 'mvnw']);
-  const config = javaProject();
+  const directory = await root(t, ['package.json']);
+  const config = nodeProject();
   config.commands.build = 'make build';
   const result = await resolveProject(config, { root: directory, platform: 'posix' });
   assert.equal(result.valid, true);
@@ -97,8 +94,8 @@ test('a declared command always wins over the profile default', async t => {
 });
 
 test('an enabled gate the profile cannot supply fails after resolution', async t => {
-  const directory = await root(t, ['pom.xml', 'mvnw']);
-  const config = javaProject();
+  const directory = await root(t, ['package.json']);
+  const config = nodeProject();
   config.quality.integration_tests = true;
   const result = await resolveProject(config, { root: directory, platform: 'posix' });
   assert.equal(result.valid, false);
@@ -108,8 +105,8 @@ test('an enabled gate the profile cannot supply fails after resolution', async t
 });
 
 test('resolution adds commands only, and never mutates or weakens the declaration', async t => {
-  const directory = await root(t, ['pom.xml', 'mvnw']);
-  const config = javaProject();
+  const directory = await root(t, ['package.json']);
+  const config = nodeProject();
   const before = structuredClone(config);
   const result = await resolveProject(config, { root: directory, platform: 'posix' });
   assert.deepEqual(config, before, 'input declaration must not be mutated');
@@ -122,31 +119,6 @@ test('resolution adds commands only, and never mutates or weakens the declaratio
   assert.deepEqual(resolved.limits, before.limits);
   assert.deepEqual(resolved.project, before.project);
   assert.deepEqual(resolved.context, before.context);
-});
-
-test('resolved commands use the platform form of the wrapper', async t => {
-  const directory = await root(t, ['pom.xml', 'mvnw', 'mvnw.cmd']);
-  for (const [platform, expected] of [['posix', './mvnw'], ['windows', 'mvnw.cmd']] as const) {
-    const result = await resolveProject(javaProject(), { root: directory, platform });
-    assert.equal(result.valid, true);
-    if (result.valid) assert.ok(result.resolved.config.commands.build?.startsWith(`${expected} `), platform);
-  }
-});
-
-test('ambiguous build evidence fails resolution until the project selects one', async t => {
-  const directory = await root(t, ['pom.xml', 'build.gradle', 'gradlew']);
-  const ambiguous = await resolveProject(javaProject(), { root: directory, platform: 'posix' });
-  assert.equal(ambiguous.valid, false);
-  if (!ambiguous.valid) assert.equal(ambiguous.issues[0]?.code, 'buildsystem.ambiguous');
-
-  const config = javaProject();
-  config.project.build_system = 'gradle';
-  const selected = await resolveProject(config, { root: directory, platform: 'posix' });
-  assert.equal(selected.valid, true);
-  if (selected.valid) {
-    assert.equal(selected.resolved.buildSystem, 'gradle');
-    assert.equal(selected.resolved.config.commands.build, './gradlew build -x test');
-  }
 });
 
 test('this repository resolves against its own profile and keeps its declared commands', async () => {

@@ -26,7 +26,7 @@ test('unknown fields, malformed types, missing fields, and unsupported versions 
   const invalid = [
     null, [], {}, { ...fixture(), schemaVersion: 2 },
     { ...fixture(), surprise: true },
-    { ...fixture(), project: { name: 'demo', mode: 'multi-repo', profile: 'java-spring' } },
+    { ...fixture(), project: { name: 'demo', mode: 'multi-repo', profile: 'nextjs-react' } },
     { ...fixture(), tools: { ...fixture().tools, github: { enabled: 'true' } } },
     { ...fixture(), tools: { ...fixture().tools, github: { enabled: true, token: 'DO-NOT-PRINT' } } },
     { ...fixture(), commands: { build: '  ' } },

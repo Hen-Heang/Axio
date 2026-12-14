@@ -15,9 +15,8 @@ import { test } from 'node:test';
  * `tests/fixtures` would leave a half-adopted project in the repository and pass on
  * the second run for the wrong reason.
  *
- * Nothing here executes a project build. The fixtures carry stand-in wrappers that
- * exit non-zero, so a test that started one would fail loudly instead of quietly
- * shelling out to Maven.
+ * Nothing here executes a project build. Adoption and the doctor only read
+ * manifests; no test runs a declared command.
  */
 
 const entry = fileURLToPath(new URL('../src/index.ts', import.meta.url));
@@ -71,26 +70,6 @@ function adopt(root: string, ...initArgs: string[]): Adoption {
   return { root, profile };
 }
 
-test('a Spring Boot Maven repository adopts, diagnoses, and validates', t => {
-  const root = checkout(t, 'spring-maven', 'orders-service');
-  const { profile } = adopt(root);
-
-  assert.equal(profile, 'java-spring');
-
-  const declaration = readFileSync(join(root, '.ax', 'project.yaml'), 'utf8');
-  assert.match(declaration, /^ {2}name: orders-service$/m);
-  assert.match(declaration, /^ {2}profile: java-spring$/m);
-  // The wrapper this checkout has, in this platform's form.
-  const wrapper = process.platform === 'win32' ? 'mvnw.cmd' : './mvnw';
-  assert.match(declaration, new RegExp(`integration_test: ${wrapper.replace('.', '\\.')} `));
-  // Permissions default closed, whatever the project turns out to be.
-  for (const denied of [
-    'direct_main_push', 'force_push', 'production_deploy', 'database_write', 'secrets_access',
-  ]) {
-    assert.match(declaration, new RegExp(`^ {2}${denied}: false$`, 'm'));
-  }
-});
-
 test('adoption writes context starters carrying the evidence it found', t => {
   /*
    * The documented flow: `ax init` to review the inventory, `ax init --write` to
@@ -98,45 +77,26 @@ test('adoption writes context starters carrying the evidence it found', t => {
    * matters end-to-end is that a starter arrives pre-loaded with paths a person can
    * open, and that it says plainly which parts discovery could not answer.
    */
-  const root = checkout(t, 'spring-maven', 'orders-service');
+  const root = checkout(t, 'nextjs', 'storefront');
   adopt(root);
 
-  const backend = readFileSync(join(root, '.ax', 'context', 'backend.md'), 'utf8');
-  assert.match(backend, /# Backend and API — orders-service/);
-  assert.match(backend, /spring-boot-starter-web/);
-  assert.match(backend, /`pom\.xml`/);
-  assert.match(backend, /## What discovery could not answer/);
-  assert.match(backend, /Where authentication and authorization are decided\./);
+  const frontend = readFileSync(join(root, '.ax', 'context', 'frontend.md'), 'utf8');
+  assert.match(frontend, /storefront/);
+  assert.match(frontend, /`next\.config\.ts`/);
+  assert.match(frontend, /## What discovery could not answer/);
   // The evidence is offered as something to check, never as something established.
-  assert.match(backend, /evidence of layout/);
-
-  const testing = readFileSync(join(root, '.ax', 'context', 'testing.md'), 'utf8');
-  assert.match(testing, /maven-failsafe-plugin/);
+  assert.match(frontend, /evidence of layout/);
 
   // An area with no signal still gets the two documents every project needs, and
   // says outright that nothing was found rather than implying an answer.
   const domain = readFileSync(join(root, '.ax', 'context', 'domain.md'), 'utf8');
   assert.match(domain, /Nothing was found for this area/);
-  assert.equal(existsSync(join(root, '.ax', 'context', 'frontend.md')), false);
+  assert.equal(existsSync(join(root, '.ax', 'context', 'backend.md')), false);
 
   // Every reference the declaration makes resolves, so the doctor stays clean.
   const doctor = ax(root, 'doctor', '.ax/project.yaml');
-  assert.match(doctor.stdout, /backend\s+PRESENT/);
+  assert.match(doctor.stdout, /frontend\s+PRESENT/);
   assert.doesNotMatch(doctor.stdout, /UNDECLARED/);
-});
-
-test('a Spring Boot Gradle repository adopts on its own manifests', t => {
-  const root = checkout(t, 'spring-gradle', 'billing-service');
-  const { profile } = adopt(root);
-
-  assert.equal(profile, 'java-spring');
-  const declaration = readFileSync(join(root, '.ax', 'project.yaml'), 'utf8');
-  assert.match(declaration, /^ {2}name: billing-service$/m);
-
-  const doctor = ax(root, 'doctor', '.ax/project.yaml');
-  assert.match(doctor.stdout, /gradle\s+DETECTED/);
-  // Gradle supplies no integration-test default, and nothing invents one.
-  assert.doesNotMatch(declaration, /integrationTest/);
 });
 
 test('a Next.js repository adopts and keeps the gates its own manifest supports', t => {
@@ -151,6 +111,12 @@ test('a Next.js repository adopts and keeps the gates its own manifest supports'
   assert.match(declaration, /^ {2}integration_test: npm run test:e2e$/m);
   for (const gate of ['lint', 'typecheck', 'tests', 'integration_tests']) {
     assert.match(declaration, new RegExp(`^ {2}${gate}: true$`, 'm'));
+  }
+  // Permissions default closed, whatever the project turns out to be.
+  for (const denied of [
+    'direct_main_push', 'force_push', 'production_deploy', 'database_write', 'secrets_access',
+  ]) {
+    assert.match(declaration, new RegExp(`^ {2}${denied}: false$`, 'm'));
   }
 });
 
@@ -171,8 +137,8 @@ test('a plain Node repository is not mistaken for a Next.js application', t => {
 });
 
 test('a repository with two build systems refuses to pick one', t => {
-  const root = checkout(t, 'spring-maven', 'hybrid-service');
-  cpSync(join(fixtures, 'nextjs', 'package.json'), join(root, 'package.json'));
+  const root = checkout(t, 'nextjs', 'hybrid-service');
+  writeFileSync(join(root, 'pom.xml'), '<project><modelVersion>4.0.0</modelVersion></project>\n');
 
   const preview = ax(root, 'init');
   assert.equal(preview.status, 1);
@@ -182,7 +148,7 @@ test('a repository with two build systems refuses to pick one', t => {
 });
 
 test('an existing AGENTS.md survives byte for byte, and gets a template beside it', t => {
-  const root = checkout(t, 'spring-maven', 'documented-service');
+  const root = checkout(t, 'nextjs', 'documented-service');
   const mine = '# Our own instructions\n\nDo not merge anything into this automatically.\n';
   writeFileSync(join(root, 'AGENTS.md'), mine);
 
@@ -196,7 +162,7 @@ test('an existing AGENTS.md survives byte for byte, and gets a template beside i
 });
 
 test('an existing Claude workspace is never partially rewritten', t => {
-  const root = checkout(t, 'spring-maven', 'claude-service');
+  const root = checkout(t, 'nextjs', 'claude-service');
   adopt(root);
 
   const files = [
@@ -218,17 +184,17 @@ test('an existing Claude workspace is never partially rewritten', t => {
 });
 
 test('an invalid project name is refused, and --name gives a way through', t => {
-  const root = checkout(t, 'spring-maven', '9-Orders Service!');
+  const root = checkout(t, 'nextjs', '9-Store Front!');
 
   const refused = ax(root, 'init');
   assert.equal(refused.status, 1);
   assert.match(refused.stdout, /Pass --name to choose one|is not a valid project name/);
 
-  const named = adopt(root, '--name', 'orders-service');
-  assert.equal(named.profile, 'java-spring');
+  const named = adopt(root, '--name', 'storefront');
+  assert.equal(named.profile, 'nextjs-react');
   assert.match(
     readFileSync(join(root, '.ax', 'project.yaml'), 'utf8'),
-    /^ {2}name: orders-service$/m,
+    /^ {2}name: storefront$/m,
   );
 });
 
@@ -243,9 +209,9 @@ test('an empty directory is refused rather than adopted', t => {
 });
 
 test('an unknown profile is refused, and says which ones exist', t => {
-  const root = checkout(t, 'spring-maven', 'orders-service');
+  const root = checkout(t, 'nextjs', 'storefront');
   const result = ax(root, 'init', '--profile', 'rails');
   assert.equal(result.status, 1);
   assert.match(result.stdout, /Unknown profile "rails"/);
-  assert.match(result.stdout, /java-spring/);
+  assert.match(result.stdout, /nextjs-react/);
 });

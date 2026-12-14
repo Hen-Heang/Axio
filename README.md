@@ -387,18 +387,15 @@ not do, and [profiles](docs/profiles.md) for the profile contract.
 | Profile | Status |
 | --- | --- |
 | `harness-tooling` — this repository's Node workspace | Implemented |
-| `java-spring` — Java / Spring, Maven or Gradle | Experimental |
 | `nextjs-react` — Next.js App Router on Node | Experimental |
-| `fullstack` — composed backend and frontend areas | Experimental |
 | Multi-repository execution | Planned; rejected by current schema |
 
-Profiles supply only commands a project reliably has. `java-spring` supplies build
-and test; Java has no single standard lint, typecheck, security, or integration-test
-command. `nextjs-react` supplies only build and security, because a Next.js linter
-is optional, no typecheck or test script is scaffolded, and Playwright is never
-assumed. `fullstack` supplies nothing at all: it resolves a backend and a frontend
-area with their own profiles and runners, and the project declares commands that
-cover both. Neither has been validated against real Spring or Next.js projects.
+Profiles supply only commands a project reliably has. `nextjs-react` supplies only
+build and security, because a Next.js linter is optional, no typecheck or test
+script is scaffolded, and Playwright is never assumed. It has not been validated
+against real Next.js projects. The `java-spring` and `fullstack` profiles were
+removed on 2026-12-14, when the project's focus moved from Java to AI agent tooling;
+see [profiles](docs/profiles.md).
 
 ## Roles, procedures and permissions
 

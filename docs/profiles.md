@@ -5,6 +5,13 @@ evidence reporting, resolution of profile defaults, composed multi-area profiles
 and affected-area analysis. Planned: any execution of the commands a profile
 resolves.
 
+> **Removed on 2026-12-14.** The `java-spring` and `fullstack` profiles were removed,
+> with the user's approval, because the project now focuses on AI agent tooling
+> rather than Java. Core still supports Maven and Gradle detection, wrapper runners
+> and composed areas, but **no built-in profile uses them any more**. A repository
+> with only a `pom.xml` or a Gradle build is now refused by `ax init` with
+> "No profile serves maven" (or gradle). Both profiles remain in git history.
+
 A profile holds the stack assumptions that must not live in Harness core. Core
 knows nothing about Maven, Gradle, npm, Spring, or Next.js; it reads profile data.
 
@@ -30,18 +37,12 @@ neither              →  an enabled gate fails validation
 | Profile | Kind | Build systems | Supplies | Status |
 | --- | --- | --- | --- | --- |
 | `harness-tooling` | single area | node | build, typecheck, test, security | Implemented |
-| `java-spring` | single area | maven, gradle | build, test | Experimental |
 | `nextjs-react` | single area | node | build, security | Experimental |
-| `fullstack` | composed | — | nothing | Experimental |
 
 Each profile declares **either** `buildSystems` **or** `areas`, never both, and the
 registry refuses to load a definition that breaks this.
 
 ### What the profiles deliberately do not supply
-
-`java-spring` supplies no lint, typecheck, security, or integration-test default.
-Java projects share no single standard command for them, and neither Maven failsafe
-nor a Gradle `integrationTest` task is guaranteed to be configured.
 
 `nextjs-react` supplies **only build and security**, which is fewer commands than it
 first appears it should. This follows from checking what a Next.js project actually
@@ -107,8 +108,7 @@ Evidence informs a reader. **Confirmation** decides whether `ax init` may recomm
 a profile at all, and it exists because a manifest is not always enough to identify
 one.
 
-For Maven and Gradle it is: a `pom.xml` means Maven, and one profile serves it. For
-Node it is not. Every Node repository has a `package.json`, so treating that alone
+For a build system that only one stack uses, it can be. For Node it is not. Every Node repository has a `package.json`, so treating that alone
 as a Next.js signal would adopt an Express API, a CLI, and a library as Next.js
 applications — and hand each of them architecture assumptions about the App Router.
 Recommending a stack profile on no evidence is the detection equivalent of calling
@@ -145,16 +145,21 @@ reported to them rather than used to overrule them.
 ## Runner selection
 
 If the platform's wrapper file exists in the root, its invocation form is used
-(`./mvnw` or `mvnw.cmd`, `./gradlew` or `gradlew.bat`). Otherwise the profile's
-fallback (`mvn`, `gradle`, `npm`) is used and reported as `path-unverified`,
+(for example `./mvnw` or `mvnw.cmd`). Otherwise the profile's fallback (such as
+`npm`) is used and reported as `path-unverified`,
 because availability on `PATH` is never checked. A wrapper present on one platform
 does not imply the other platform's form exists.
 
 ## Composed profiles
 
-`fullstack` declares **areas** rather than build systems: `backend/` resolved by
-`java-spring`, `frontend/` resolved by `nextjs-react`, each with the roles that own
-it. Each area is detected and resolved in its own directory, with its own runner.
+No built-in profile is composed any more: `fullstack`, the only one, was removed
+with `java-spring`. The schema and core still support composition, and this section
+describes that support.
+
+A composed profile declares **areas** rather than build systems, for example a
+`backend/` and a `frontend/` area, each resolved by its own profile and owned by its
+own roles. Each area is detected and resolved in its own directory, with its own
+runner.
 
 A composed project has more than one build root, so:
 
@@ -198,10 +203,10 @@ anything: no agent runs, and nothing here implies parallel execution.
   profile cannot express a command that needs quoting. Declare such commands.
 - Resolution never reads `package.json` or `pom.xml` contents, so it cannot confirm
   that a declared script or plugin exists.
-- The `java-spring` and `nextjs-react` profiles have not been validated against the
-  former Java projects (moved out of this repository on 2026-11-30).
-- `fullstack` fixes its area directories. A repository laid out differently needs
-  its own profile.
+- The `nextjs-react` profile has not been validated against real Next.js projects.
+- Maven, Gradle and composition support in core is no longer exercised by any
+  built-in profile. Build-system selection is still tested directly with a test-only
+  definition; composition has no tests left.
 - Profiles are built-in data. Loading definitions from arbitrary paths is not
   supported and is not planned without an explicit trust model.
 

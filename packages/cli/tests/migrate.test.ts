@@ -36,7 +36,7 @@ function legacyProject(t: { after(fn: () => unknown): void }): string {
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const root = join(base, 'legacy-demo');
   mkdirSync(root);
-  writeFileSync(join(root, 'pom.xml'), '<project/>\n');
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'demo', private: true, dependencies: { next: '16.3.4' } }));
   cpSync(fixture, join(root, '.claude'), { recursive: true });
   rmSync(join(root, '.claude', 'README.md'));
   return root;
@@ -127,7 +127,7 @@ test('doctor says nothing about legacy commands for a fresh adoption', t => {
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const root = join(base, 'fresh-demo');
   mkdirSync(root);
-  writeFileSync(join(root, 'pom.xml'), '<project/>\n');
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'demo', private: true, dependencies: { next: '16.3.4' } }));
 
   assert.equal(run('init', '--write', root).status, 0);
   const report = run('doctor', join(root, '.ax', 'project.yaml'));

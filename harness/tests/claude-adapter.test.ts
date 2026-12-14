@@ -24,7 +24,7 @@ async function directory(t: { after(fn: () => unknown): void }): Promise<string>
 }
 
 test('the project pack stays inside .claude and names the project', () => {
-  const files = claudePack('demo-service', 'java-spring');
+  const files = claudePack('demo-service', 'nextjs-react');
 
   assert.ok(files.every(file => file.path.startsWith('.claude/')));
   assert.ok(files.every(file => !file.path.includes('..')));
@@ -32,14 +32,14 @@ test('the project pack stays inside .claude and names the project', () => {
 
   const entry = files.find(file => file.path === '.claude/CLAUDE.md')?.contents ?? '';
   assert.match(entry, /# demo-service — Claude Code workspace/);
-  assert.match(entry, /java-spring/);
+  assert.match(entry, /nextjs-react/);
   // The adapter defers to the neutral contract rather than restating it.
   assert.match(entry, /AGENTS\.md/);
   assert.match(entry, /remain authoritative/);
 });
 
 test('every generated skill can actually be invoked as one', () => {
-  const skills = claudePack('demo', 'java-spring').filter(file => file.path.endsWith('SKILL.md'));
+  const skills = claudePack('demo', 'nextjs-react').filter(file => file.path.endsWith('SKILL.md'));
   assert.deepEqual(
     skills.map(file => file.path),
     [
@@ -62,7 +62,7 @@ test('every generated skill can actually be invoked as one', () => {
 });
 
 test('every AX command carries the ax- namespace, and none of the old names survives', () => {
-  const files = claudePack('demo', 'java-spring');
+  const files = claudePack('demo', 'nextjs-react');
   const skills = files.filter(file => file.path.endsWith('SKILL.md'));
 
   for (const file of skills) {
@@ -90,7 +90,7 @@ test('every AX command carries the ax- namespace, and none of the old names surv
 });
 
 test('the full cycle points at the stages that exist', () => {
-  const task = claudePack('demo', 'java-spring')
+  const task = claudePack('demo', 'nextjs-react')
     .find(file => file.path === '.claude/skills/ax-task/SKILL.md')?.contents ?? '';
 
   for (const command of ['/ax-plan', '/ax-dev', '/ax-verify', '/ax-review', '/ax-ui-review']) {
@@ -110,7 +110,7 @@ test('the catalog lists exactly the commands the generator writes', () => {
    * asserts they agree rather than trusting that whoever adds a command updates both.
    */
   const declared = (definition.commands ?? []).filter(command => command.scope === 'project');
-  const generated = claudePack('demo', 'java-spring')
+  const generated = claudePack('demo', 'nextjs-react')
     .filter(file => file.path.endsWith('SKILL.md'))
     .map(file => file.path.split('/')[2]);
 
@@ -138,7 +138,7 @@ test('every rename the migration performs is recorded in the catalog', () => {
 });
 
 test('the generated entrypoint documents the namespaced commands', () => {
-  const entry = claudePack('demo', 'java-spring')
+  const entry = claudePack('demo', 'nextjs-react')
     .find(file => file.path === '.claude/CLAUDE.md')?.contents ?? '';
 
   for (const command of [
@@ -150,7 +150,7 @@ test('the generated entrypoint documents the namespaced commands', () => {
 });
 
 test('the generated workspace says its rules are not a sandbox', () => {
-  const files = claudePack('demo', 'java-spring');
+  const files = claudePack('demo', 'nextjs-react');
   const security = files.find(file => file.path === '.claude/rules/security.md')?.contents ?? '';
   assert.match(security, /not isolation|not a sandbox/);
 
@@ -160,7 +160,7 @@ test('the generated workspace says its rules are not a sandbox', () => {
 });
 
 test('generated permissions deny the obvious secret files and destructive git', () => {
-  const settings = claudePack('demo', 'java-spring')
+  const settings = claudePack('demo', 'nextjs-react')
     .find(file => file.path === '.claude/settings.json')?.contents ?? '';
   const parsed = JSON.parse(settings) as { permissions: { deny: string[] } };
 
@@ -171,7 +171,7 @@ test('generated permissions deny the obvious secret files and destructive git', 
 
 test('no generated file carries a credential or a personal path', () => {
   const suspicious = /(ghp_|github_pat_|npm_[A-Za-z0-9]{20}|BEGIN [A-Z ]*PRIVATE KEY|C:\\\\Users\\\\)/;
-  for (const file of [...claudePack('demo', 'java-spring'), { path: GLOBAL_SKILL_PATH, contents: GLOBAL_SKILL }]) {
+  for (const file of [...claudePack('demo', 'nextjs-react'), { path: GLOBAL_SKILL_PATH, contents: GLOBAL_SKILL }]) {
     assert.doesNotMatch(file.contents, suspicious, `${file.path} looks like it contains a secret`);
   }
 });
