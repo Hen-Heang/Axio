@@ -104,11 +104,11 @@ test('no client component reaches the harness, server modules or Node built-ins 
 });
 
 /*
- * Axweft replaced the public AX Engineering Console, which Vercel deployed from apps/web.
+ * Axio replaced the public AX Engineering Console, which Vercel deployed from apps/web.
  * Nothing may quietly bring a public deployment of the repository back: the local
  * application reads records and repositories. The one public surface is apps/showcase,
  * a static export whose own tests prove it has no server, reads nothing and never imports
- * Axweft; it is published by uploading its built files, so nothing builds this
+ * Axio; it is published by uploading its built files, so nothing builds this
  * repository remotely.
  */
 test('the retired public console and its deployment configuration stay gone', async () => {

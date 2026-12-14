@@ -37,7 +37,7 @@ Four npm workspaces. The dependency direction is the architecture:
                             ▲                      │
                             └──────────┬───────────┘
                               @ax-harness/workbench
-                              (Axweft, local only)
+                              (Axio, local only)
                                 apps/workbench
 ```
 
@@ -123,14 +123,14 @@ an entry there cannot reach the browser. Displayed source is serialized from the
 definition rather than read from a path, so there is no file path a request could
 influence. The engineering reference performs no filesystem access at request time and
 exposes no server action that could read arbitrary repository files. It sits behind
-Axweft's local access guard; there is no public deployment. The public console that
+Axio's local access guard; there is no public deployment. The public console that
 first rendered this catalog (`apps/web`) was retired on 2026-11-30 and is kept as the
 tag `archive/web-console-v0.3.0`.
 
 The harness reaches the filesystem in its loader, resolver and detection helpers, so
 a client component importing it would drag `node:fs` into the browser bundle.
 Scanning for direct references would miss that, because the offending import can be
-two modules away. A test in Axweft therefore walks its `app/`, `lib/` and
+two modules away. A test in Axio therefore walks its `app/`, `lib/` and
 `components/` and the reference package's `src/`, follows local and
 `@ax-harness/reference/…` imports transitively, and asserts that no client component
 can reach the harness, `lib/server` or a Node built-in — even through another module.

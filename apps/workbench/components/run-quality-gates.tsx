@@ -68,7 +68,7 @@ export function RunQualityGates({ taskId, plan }: { taskId: string; plan: Plan }
         <div role="group" aria-labelledby="confirm-run-heading" className="grid gap-2 rounded-lg border p-3">
           <p id="confirm-run-heading" className="text-sm font-medium">Run {runnable.length} command{runnable.length === 1 ? '' : 's'} in this project as you?</p>
           <p className="text-xs text-muted-foreground">
-            Each stops after {plan.timeoutSeconds} s, and later gates are skipped once one fails. The commands get your environment without API keys or Axweft&rsquo;s token. A run record is written to the project&rsquo;s <code>.ax/runs/</code>. Nothing is committed.
+            Each stops after {plan.timeoutSeconds} s, and later gates are skipped once one fails. The commands get your environment without API keys or Axio&rsquo;s token. A run record is written to the project&rsquo;s <code>.ax/runs/</code>. Nothing is committed.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={() => void run()} disabled={running}>{running ? 'Running…' : 'Run now'}</Button>

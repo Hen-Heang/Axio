@@ -6,7 +6,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design tokens shared by Axweft and the static showcase.
+ * Design tokens shared by Axio and the static showcase.
  *
  * One neutral ramp, one accent, three status colours. The accent marks only what is
  * active or primary: the current page, the current lifecycle step, focus, and the one

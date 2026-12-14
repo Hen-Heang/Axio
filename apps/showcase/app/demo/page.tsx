@@ -7,7 +7,7 @@ import { pageMetadata } from '@/lib/metadata';
 
 export const metadata = pageMetadata({
   title: 'Interactive demo',
-  description: 'Walk through one synthetic task in Axweft: choose a project and a template, preview the prompt, read an example reply and plan, and choose acceptance checks. No live AI calls.',
+  description: 'Walk through one synthetic task in Axio: choose a project and a template, preview the prompt, read an example reply and plan, and choose acceptance checks. No live AI calls.',
   path: '/demo/',
 });
 
@@ -16,7 +16,7 @@ export default function DemoPage() {
     <>
       <PageIntro eyebrow="Demo" title="Walk through one task">
         <p>
-          Follow a task in a synthetic Spring Boot project from requirement to agreed acceptance checks, the way Axweft handles it.
+          Follow a task in a synthetic Spring Boot project from requirement to agreed acceptance checks, the way Axio handles it.
           Move between steps freely, change the template to see the prompt change, and reset at any time. To see the real
           application, look at the <Link href="/features/" className={textLink}>screenshots</Link> or <Link href="/getting-started/" className={textLink}>run it yourself</Link>.
         </p>

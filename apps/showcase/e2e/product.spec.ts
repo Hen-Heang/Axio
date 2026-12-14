@@ -19,7 +19,7 @@ function siteNav(page: Page) {
 test('the site navigation reaches every product page and marks the current one', async ({ page }) => {
   await page.goto('/');
   for (const [label, path, heading] of [
-    ['Features', '/features/', 'What Axweft does, and where it stops'],
+    ['Features', '/features/', 'What Axio does, and where it stops'],
     ['Demo', '/demo/', 'Walk through one task'],
     ['Get started', '/getting-started/', 'Getting Started with AX Harness'],
     ['Roadmap', '/roadmap/', 'What exists, what is experimental, what is planned'],
@@ -108,7 +108,7 @@ test('the previous and next links walk the docs guides in sidebar order', async 
 
 test('the product preview tabs switch screenshots by mouse and keyboard', async ({ page }) => {
   await page.goto('/');
-  const tabs = page.getByRole('tablist', { name: 'Axweft screens' });
+  const tabs = page.getByRole('tablist', { name: 'Axio screens' });
   await expect(tabs.getByRole('tab')).toHaveCount(6);
   await tabs.getByRole('tab', { name: 'Prompt Library' }).click();
   await expect(page.getByRole('tabpanel', { name: 'Prompt Library' })).toBeVisible();
@@ -175,10 +175,10 @@ test('the demo walks through every step, changes with the template, and resets',
 test('copy buttons put the exact commands on the clipboard', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/getting-started/');
-  await page.getByRole('button', { name: 'Copy: Commands to install and start Axweft' }).click();
-  await expect(page.getByRole('button', { name: 'Copy: Commands to install and start Axweft' })).toContainText('Copied');
+  await page.getByRole('button', { name: 'Copy: Commands to install and start Axio' }).click();
+  await expect(page.getByRole('button', { name: 'Copy: Commands to install and start Axio' })).toContainText('Copied');
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied.replace(/\r\n/g, '\n')).toBe('git clone https://github.com/Hen-Heang/ax-engineering-harness.git\ncd ax-engineering-harness\nnpm ci\nnpm run axweft');
+  expect(copied.replace(/\r\n/g, '\n')).toBe('git clone https://github.com/Hen-Heang/ax-engineering-harness.git\ncd ax-engineering-harness\nnpm ci\nnpm run axio');
 });
 
 test('the theme follows the system until chosen, persists, and applies before first paint', async ({ page }) => {

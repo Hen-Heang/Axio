@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Axweft: local-only AI engineering workspace. Never deployed; serves 127.0.0.1 only.",
+  "description": "Axio: local-only AI engineering workspace. Never deployed; serves 127.0.0.1 only.",
   "scripts": {
     "dev": "node scripts/launch.mjs dev",
     "build": "next build",

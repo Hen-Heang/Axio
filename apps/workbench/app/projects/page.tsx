@@ -27,7 +27,7 @@ export default async function ProjectsPage() {
     <>
       <PageHeader current="Projects" />
       <PageBody className="grid grid-cols-1 max-w-5xl gap-6">
-        <PageTitle description="Local repositories Axweft records tasks for. Registering one stores its path and reads nothing inside it.">
+        <PageTitle description="Local repositories Axio records tasks for. Registering one stores its path and reads nothing inside it.">
           Projects
         </PageTitle>
         <Unreadable records={[...unreadable, ...unreadableTasks]} />

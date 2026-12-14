@@ -62,9 +62,16 @@ Recommended order, when localization starts:
 3. Set \`lang\` from the chosen locale, and add each language's font to the stack.
 4. For Khmer, check line breaking and text widths in the browser tests at 390 px. Khmer writes words without spaces, so wrapping needs checking rather than assuming.
 
-## Needs a decision: the product name
+## Decided: the product name
 
-The workbench and its documentation still say **Axweft**. The name also appears in the
+> **Decided on 2026-12-14: option (a).** The app is now called Axio everywhere: the
+> workbench, `packages/reference`, the showcase, `AGENTS.md` and the current docs.
+> `npm run axio` starts it; `npm run axweft` and `npm run workbench` still work.
+> Internal identifiers were kept: the data folder, `AX_WORKBENCH_*` variables, package
+> names, the showcase's stored theme key and the Vercel project `axweft-showcase`.
+> Historical records keep the old name. The text below is the evaluation as written.
+
+The workbench and its documentation still said **Axweft**. The name also appears in the
 shared engineering reference (\`packages/reference\`), which both the workbench and the
 public showcase render, and throughout the showcase itself. Renaming only the workbench
 would leave the app saying Axio in some places and Axweft in others, including its

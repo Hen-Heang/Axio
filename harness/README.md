@@ -3,7 +3,7 @@
 The vendor-neutral core of the
 [AX Engineering Harness](https://github.com/Hen-Heang/ax-engineering-harness).
 
-It owns the contracts and depends on nothing above it. The `ax` CLI and Axweft, the
+It owns the contracts and depends on nothing above it. The `ax` CLI and Axio, the
 local application, both consume this package; neither is consumed by it.
 
 ```text

@@ -33,11 +33,11 @@ at the root is documentation, installers, or preserved legacy code.
   `src/commands/`: `init`, `doctor`, `validate`, `quality`, `migrate`, `policy`,
   `claude-skill`. It is the only place that turns core results into terminal output.
 - `packages/reference/` — `@ax-harness/reference`. The engineering reference shared by
-  Axweft and any static showcase: `src/lib/` (catalog allowlist, definitions, graphs,
+  Axio and any static showcase: `src/lib/` (catalog allowlist, definitions, graphs,
   simulation), `src/components/` (console building blocks, shadcn-style primitives) and
   `src/views/` (one per reference page, taking the `base` path it is mounted at). Pure:
   no server code, no filesystem access at run time.
-- `apps/workbench/` — `@ax-harness/workbench`, **Axweft**, the only application.
+- `apps/workbench/` — `@ax-harness/workbench`, **Axio**, the only application.
   Next.js 16 App Router, local only (`127.0.0.1`, per-run access secret, never
   deployed). The workspace screens read and write the person's own records; the
   read-only engineering reference under `/engineering` renders views from
@@ -46,7 +46,7 @@ at the root is documentation, installers, or preserved legacy code.
 
 ## Decisions that shape everything else
 
-- **Core depends on neither the CLI nor Axweft; both depend on core.** Core may
+- **Core depends on neither the CLI nor Axio; both depend on core.** Core may
   import adapter *definitions* (`adapters/*/adapter.json`, catalog data) but never
   adapter *behaviour*. This is enforced by `harness/tests/boundaries.test.ts` and
   `packages/cli/tests/boundaries.test.ts`, not merely asserted in prose.

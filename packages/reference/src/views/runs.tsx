@@ -1,4 +1,4 @@
-// The runs view of the engineering reference. Mounted by Axweft under /engineering
+// The runs view of the engineering reference. Mounted by Axio under /engineering
 // and by the static showcase; `base` is the mount point, used for the links it builds.
 import type { RunRecord } from '@ax-harness/core';
 import { Badge } from '../components/ui/badge';

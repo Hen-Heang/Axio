@@ -13,7 +13,7 @@ function Brand() {
   return (
     <Link href="/" className="flex min-w-0 items-center gap-2 rounded-md font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <BrandMark className="size-6 shrink-0" />
-      <span className="truncate collapsed:sr-only">Axweft</span>
+      <span className="truncate collapsed:sr-only">Axio</span>
     </Link>
   );
 }
@@ -41,7 +41,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <aside
         data-collapsible
-        aria-label="Axweft"
+        aria-label="Axio"
         className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex collapsed:w-14"
       >
         <div className="flex h-13 shrink-0 items-center justify-between gap-2 px-3 collapsed:justify-center collapsed:px-0">
@@ -75,7 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <div className="flex h-13 shrink-0 items-center px-4 pr-12">
                 <SheetTitle className="sr-only">Navigation</SheetTitle>
-                <SheetDescription className="sr-only">Axweft screens and display settings.</SheetDescription>
+                <SheetDescription className="sr-only">Axio screens and display settings.</SheetDescription>
                 <Brand />
               </div>
               <SidebarNav />

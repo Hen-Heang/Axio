@@ -6,7 +6,7 @@ test.describe('access', () => {
     for (const path of ['/', '/projects', '/tasks', '/projects/anything', '/tasks/anything', '/engineering', '/engineering/config', '/engineering/config/invalid/invalid']) {
       const response = await page.goto(path);
       expect(response?.status(), path).toBe(403);
-      await expect(page.getByText('Open Axweft with the link its launcher printed.')).toBeVisible();
+      await expect(page.getByText('Open Axio with the link its launcher printed.')).toBeVisible();
     }
   });
 

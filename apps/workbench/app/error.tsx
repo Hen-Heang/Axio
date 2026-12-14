@@ -13,7 +13,7 @@ export default function ScreenError({ error, reset }: { error: Error & { digest?
       <TriangleAlert className="size-5 text-destructive" aria-hidden />
       <h1 className="text-lg font-semibold">This screen could not be shown</h1>
       <p className="text-sm text-muted-foreground">
-        Nothing was changed. Try again; if it keeps failing, check the terminal running Axweft.
+        Nothing was changed. Try again; if it keeps failing, check the terminal running Axio.
         {error.digest ? <> Reference <span className="font-mono">{error.digest}</span>.</> : null}
       </p>
       <div><Button onClick={reset}>Try again</Button></div>

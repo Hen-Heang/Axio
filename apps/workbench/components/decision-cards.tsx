@@ -102,7 +102,7 @@ function PlanApproval({ card, taskId }: { card: Extract<DecisionCard, { kind: 'p
       )}
     >
       <Scope scope={card.scope} />
-      <p>Approving moves the task from Plan to {card.forward.title}, where an implementation session can start. Axweft records the new phase; it keeps no separate approval record yet.</p>
+      <p>Approving moves the task from Plan to {card.forward.title}, where an implementation session can start. Axio records the new phase; it keeps no separate approval record yet.</p>
       {card.claims ? (
         <div className="grid gap-1 rounded-md border border-dashed p-3">
           <p className="text-xs font-medium text-muted-foreground">The assistant’s plan, as it described it · unverified</p>
@@ -139,7 +139,7 @@ function Implementation({ card, onSetUp }: { card: Extract<DecisionCard, { kind:
       actions={<Button type="button" onClick={onSetUp}>Set up the implementation session</Button>}
     >
       <Scope scope={card.scope} />
-      <p>The plan is approved. An implementation session runs the prompt in your own Claude Code or IDE; you approve it in the session form, and Axweft records your approval and the working tree.</p>
+      <p>The plan is approved. An implementation session runs the prompt in your own Claude Code or IDE; you approve it in the session form, and Axio records your approval and the working tree.</p>
       <Risks risks={card.risks} />
     </Card>
   );

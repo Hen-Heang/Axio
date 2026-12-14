@@ -4,7 +4,7 @@ import { pageMetadata } from '@/lib/metadata';
 
 export const metadata = pageMetadata({
   title: 'Engineering reference',
-  description: 'The AX Engineering Harness definitions behind Axweft, rendered read-only from an allowlisted catalog.',
+  description: 'The AX Engineering Harness definitions behind Axio, rendered read-only from an allowlisted catalog.',
   path: '/reference/',
 });
 

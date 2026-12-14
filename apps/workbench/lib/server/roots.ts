@@ -15,7 +15,7 @@ export const ROOT_REASONS: Record<Exclude<RootCheck, { ok: true }>['reason'], st
   missing: 'No directory exists at that path.',
   'not-a-directory': 'That path is a file, not a directory.',
   'filesystem-root': 'A drive or filesystem root cannot be a project.',
-  'inside-workbench-data': 'That directory belongs to Axweft’s own records.',
+  'inside-workbench-data': 'That directory belongs to Axio’s own records.',
   unreadable: 'The path could not be read.',
 };
 

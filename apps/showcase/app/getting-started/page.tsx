@@ -7,25 +7,25 @@ import { pageMetadata } from '@/lib/metadata';
 
 export const metadata = pageMetadata({
   title: 'Getting Started',
-  description: 'Install AX Harness, run your first Git workflow, or start Axweft locally to work with tasks and prompts.',
+  description: 'Install AX Harness, run your first Git workflow, or start Axio locally to work with tasks and prompts.',
   path: '/getting-started/',
 });
 
 const STEPS = [
   {
     id: 'open',
-    title: 'Open Axweft',
+    title: 'Open Axio',
     body: (
       <>
         <p>
-          <code className="font-mono text-[0.8125rem]">npm run axweft</code> rebuilds only what changed, starts Axweft on
+          <code className="font-mono text-[0.8125rem]">npm run axio</code> rebuilds only what changed, starts Axio on
           <code className="font-mono text-[0.8125rem]"> 127.0.0.1:4317</code> and opens your browser on a link of the form
           <code className="font-mono text-[0.8125rem] break-all"> http://127.0.0.1:4317/unlock?token=…</code>. The link unlocks this run only; every restart makes a new one.
         </p>
-        <p>To print the link instead of opening a browser, or to stop Axweft:</p>
+        <p>To print the link instead of opening a browser, or to stop Axio:</p>
       </>
     ),
-    commands: 'npm run axweft -- --no-open',
+    commands: 'npm run axio -- --no-open',
     commandsLabel: 'Start without opening a browser',
     after: <p>Press Ctrl+C in the terminal to stop it. <code className="font-mono text-[0.8125rem]">AX_WORKBENCH_PORT</code> changes the port.</p>,
   },
@@ -81,7 +81,7 @@ const STEPS = [
           and choose <strong className="font-medium text-foreground">Turn Claude Code on</strong>. Sessions then run your <code className="font-mono text-[0.8125rem]">claude</code> in the
           project folder in plan mode, with read and search tools only. Each turn starts on your click.
         </p>
-        <p>Axweft withholds API keys from it, so a session uses your sign-in and never an API account.</p>
+        <p>Axio withholds API keys from it, so a session uses your sign-in and never an API account.</p>
       </>
     ),
   },
@@ -99,7 +99,7 @@ export default function GettingStartedPage() {
       current="/getting-started/"
       title="Getting Started with AX Harness"
       summary="AX Harness is an experimental toolkit for AI-assisted development. Use its CLI to set up project context, preview quality gates, and record checks before reviewing a Git change."
-      sections={[[ 'prerequisites', 'Prerequisites' ], [ 'cli', 'Install the CLI' ], [ 'install', 'Start Axweft' ], ...STEPS.map(step => [step.id, step.title] as const), [ 'data', 'Where records live' ]]}
+      sections={[[ 'prerequisites', 'Prerequisites' ], [ 'cli', 'Install the CLI' ], [ 'install', 'Start Axio' ], ...STEPS.map(step => [step.id, step.title] as const), [ 'data', 'Where records live' ]]}
     >
           <section id="prerequisites" aria-labelledby="prerequisites-title" className="flex scroll-mt-20 flex-col gap-4">
             <h2 id="prerequisites-title" className="text-lg font-semibold tracking-tight">Prerequisites</h2>
@@ -129,9 +129,9 @@ ax --help`} />
 
           <section id="install" aria-labelledby="install-title" className="flex scroll-mt-20 flex-col gap-4">
             <h2 id="install-title" className="text-lg font-semibold tracking-tight">Install and start</h2>
-            <CommandBlock commands={INSTALL} label="Commands to install and start Axweft" />
+            <CommandBlock commands={INSTALL} label="Commands to install and start Axio" />
             <p className="text-sm text-muted-foreground">
-              <code className="font-mono text-[0.8125rem]">npm ci</code> installs the exact locked dependencies. The first <code className="font-mono text-[0.8125rem]">npm run axweft</code> builds the harness and the application, which takes a minute or two.
+              <code className="font-mono text-[0.8125rem]">npm ci</code> installs the exact locked dependencies. The first <code className="font-mono text-[0.8125rem]">npm run axio</code> builds the harness and the application, which takes a minute or two.
             </p>
           </section>
 
@@ -164,7 +164,7 @@ ax --help`} />
               </table>
             </div>
             <p className="text-sm text-muted-foreground">
-              More in the <a href={docs('docs/workbench.md')} className={textLink}>Axweft documentation</a>, including the security boundaries and known limitations.
+              More in the <a href={docs('docs/workbench.md')} className={textLink}>Axio documentation</a>, including the security boundaries and known limitations.
             </p>
           </section>
     </DocsPage>

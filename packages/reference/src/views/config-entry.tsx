@@ -1,4 +1,4 @@
-// One configuration entry of the engineering reference. Mounted by Axweft under
+// One configuration entry of the engineering reference. Mounted by Axio under
 // /engineering and by the static showcase; `base` is the mount point.
 import { notFound } from 'next/navigation';
 import { ConfigTree } from '../components/console/config-tree';

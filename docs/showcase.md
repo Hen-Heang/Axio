@@ -1,8 +1,8 @@
 # Showcase (Experimental)
 
 `apps/showcase` (`@ax-harness/showcase`) is the public face of the project: a landing
-page for Axweft and the read-only engineering reference, published as plain files.
-Axweft itself is never hosted; this site describes it.
+page for Axio and the read-only engineering reference, published as plain files.
+Axio itself is never hosted; this site describes it.
 
 ## What it is
 
@@ -14,7 +14,7 @@ Axweft itself is never hosted; this site describes it.
 - `/features/` — each capability's problem, operation, output and current limits.
 - `/demo/` — an interactive walk through one synthetic task (nine steps, reset). It holds
   a few values in component state; no request, storage or AI call is involved.
-- `/getting-started/` — prerequisites, CLI installation and local Axweft setup.
+- `/getting-started/` — prerequisites, CLI installation and local Axio setup.
 - `/getting-started/adopt/` — adopting an existing repository: preview, write, doctor,
   validate, quality preview, context and troubleshooting.
 - `/getting-started/daily-git/` — a runnable Git sandbox, a fictional Spring/MyBatis
@@ -34,7 +34,7 @@ narrow screens), an "On this page" outline on wide screens, and previous/next li
 sidebar order. Their content is written in the page files, versioned with the code.
 - `/roadmap/` — the capability matrix (Implemented, Experimental, Planned only).
 - `/reference/…` — the fifteen views of the engineering reference from
-  `@ax-harness/reference`, mounted at `/reference` instead of Axweft's `/engineering`,
+  `@ax-harness/reference`, mounted at `/reference` instead of Axio's `/engineering`,
   with every configuration entry prerendered, breadcrumbs and section tabs.
 - `robots.txt`, `sitemap.xml`, `icon.svg` and `og.png`; every page has its own title,
   description and a canonical address on the production domain.
@@ -46,12 +46,12 @@ before first paint by an inline script (`components/theme-script.ts`).
 
 ### Screenshots and images
 
-`public/screens/*.jpg` are captures of the real Axweft production build, in light and
-dark, made by `apps/showcase/scripts/capture-screens.mjs`. The script starts Axweft on
-127.0.0.1 with a throwaway data home under `/tmp/axweft-demo`, registers two generated
+`public/screens/*.jpg` are captures of the real Axio production build, in light and
+dark, made by `apps/showcase/scripts/capture-screens.mjs`. The script starts Axio on
+127.0.0.1 with a throwaway data home under `/tmp/axio-demo`, registers two generated
 demo repositories, creates synthetic tasks and records a **manual** session whose reply it
 types itself; Claude Code stays off, so no model is involved, and the captions say the reply
-is synthetic. Rebuild Axweft first (`npm run build --workspace @ax-harness/workbench`).
+is synthetic. Rebuild Axio first (`npm run build --workspace @ax-harness/workbench`).
 `public/og.png` is rendered by `scripts/og-image.mjs`. The brand mark (`components/brand.tsx`,
 `app/icon.svg`) is original: three weft threads woven through two warp threads.
 
@@ -63,7 +63,7 @@ that way and fail if any of these appears:
 
 - a route handler, `app/api`, middleware, a proxy or a `'use server'` action;
 - any read of the environment, `node:` modules, `next/headers` or `next/server`;
-- an import of Axweft or its server code, or a dependency on `@ax-harness/workbench`;
+- an import of Axio or its server code, or a dependency on `@ax-harness/workbench`;
 - a reference view without a page, or a page that does not render its view.
 
 The browser tests (`apps/showcase/e2e`) serve the exported files as a static host would
@@ -137,9 +137,9 @@ deployment's details rather than in the dashboard's Branch column.
 The check covers the checkout, not `out/` itself: run `npm run showcase` right before
 publishing so the export is built from that commit.
 
-Nothing builds this repository remotely, so no hosting provider can be pointed at Axweft by
+Nothing builds this repository remotely, so no hosting provider can be pointed at Axio by
 mistake, and the site changes only when someone publishes it deliberately. The repository
-contains no deployment configuration; Axweft's boundary test fails if `vercel.json`,
+contains no deployment configuration; Axio's boundary test fails if `vercel.json`,
 `.vercel` or `.vercelignore` appears at the root or a workspace declares a `vercel-build`
 script.
 

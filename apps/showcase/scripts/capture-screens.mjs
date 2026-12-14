@@ -1,10 +1,10 @@
-// Captures the product screenshots the showcase displays, from the real Axweft build,
+// Captures the product screenshots the showcase displays, from the real Axio build,
 // with synthetic records only. Development tool; it is not part of the website.
 //
-//   npm run build --workspace @ax-harness/workbench    # build Axweft first
+//   npm run build --workspace @ax-harness/workbench    # build Axio first
 //   node apps/showcase/scripts/capture-screens.mjs
 //
-// Axweft is started directly on 127.0.0.1 with a throwaway data home under the system
+// Axio is started directly on 127.0.0.1 with a throwaway data home under the system
 // temporary directory, so no real project, task or session can appear in a picture. The
 // demo repository it registers is a few generated files. Claude Code stays off: the
 // conversation is a manual session whose reply was typed by this script, and the pages
@@ -20,7 +20,7 @@ const PORT = 4331;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const TOKEN = randomBytes(24).toString('hex');
 // A short, generic location, because the registered root is shown in the app.
-const SCRATCH = '/tmp/axweft-demo';
+const SCRATCH = '/tmp/axio-demo';
 const HOME = join(SCRATCH, 'home');
 const workbench = fileURLToPath(new URL('../../workbench/', import.meta.url));
 const output = fileURLToPath(new URL('../public/screens/', import.meta.url));
@@ -61,7 +61,7 @@ async function waitForServer() {
       await new Promise(resolve => setTimeout(resolve, 500));
     }
   }
-  throw new Error('Axweft did not start');
+  throw new Error('Axio did not start');
 }
 
 const REPLY = `I read the request handling in OrderController and the DTOs it binds.

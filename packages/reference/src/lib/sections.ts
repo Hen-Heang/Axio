@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 
 /**
- * The read-only engineering reference, grouped into sections. Axweft lists them in its
+ * The read-only engineering reference, grouped into sections. Axio lists them in its
  * sidebar under /engineering; the static showcase lists them under its own base path.
  * A section with more than one page shows tabs between its pages.
  */

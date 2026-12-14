@@ -44,7 +44,7 @@ export function RecordedOutput({ run }: { run: AttachedRunRead | null }) {
         {attached ? (
           <>
             <p className="text-xs break-all text-muted-foreground">
-              {attached.record.id} · {attached.startedInWorkbench ? 'run from Axweft' : 'attached from AX CLI'} · {FRESHNESS[attached.freshness] ?? attached.freshness}
+              {attached.record.id} · {attached.startedInWorkbench ? 'run from Axio' : 'attached from AX CLI'} · {FRESHNESS[attached.freshness] ?? attached.freshness}
               {attached.record.finishedAt ? ` · finished ${formatWhen(attached.record.finishedAt)}` : ''}
             </p>
             <ol aria-label="Recorded gate output" className="grid gap-1 rounded-md bg-muted/40 p-2 font-mono text-xs">

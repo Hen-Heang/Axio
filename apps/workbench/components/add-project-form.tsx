@@ -30,7 +30,7 @@ export function AddProjectForm() {
 
   return (
     <form onSubmit={submit} className="grid grid-cols-1 gap-3" aria-label="Add project">
-      <Field label="Repository path" htmlFor="project-root" hint="Absolute path to a local directory. Axweft records the path; it does not read or change the files inside.">
+      <Field label="Repository path" htmlFor="project-root" hint="Absolute path to a local directory. Axio records the path; it does not read or change the files inside.">
         <TextInput id="project-root" value={root} onChange={event => setRoot(event.target.value)} placeholder="C:\work\my-service" required aria-invalid={error ? true : undefined} />
       </Field>
       <Field label="Name (optional)" htmlFor="project-name" hint="Defaults to the directory name.">

@@ -20,8 +20,8 @@ none. Flags: `--ref`, `--install-dir`, `--source`, `--skip-skill`, `--force`.
 
 ## Deployment
 
-Axweft (`apps/workbench`) is never deployed: it runs only on the person's machine, and
-`npm run axweft` builds if needed and starts it on `127.0.0.1` with a per-run access
+Axio (`apps/workbench`) is never deployed: it runs only on the person's machine, and
+`npm run axio` builds if needed and starts it on `127.0.0.1` with a per-run access
 secret. The only public surface is the static showcase (`apps/showcase`, see
 `docs/showcase.md`), exported to plain files and published by uploading them with
 `npm run showcase:publish` — never by a hosted build of this repository. It is live at
@@ -41,7 +41,7 @@ owner's other Vercel projects were not changed.
 ## Runtime configuration and credentials
 
 **No source file in `harness/` or `packages/cli/` reads a configuration or secret
-environment variable.** Axweft reads only its own `AX_WORKBENCH_*` settings (access
+environment variable.** Axio reads only its own `AX_WORKBENCH_*` settings (access
 secret, port, data home, test switches), never a credential. The only `process.env` uses are
 `npm_lifecycle_event` in `packages/cli/src/invocation.ts` (to print the right
 invocation in help text) and its counterparts in the CLI tests. The engineering

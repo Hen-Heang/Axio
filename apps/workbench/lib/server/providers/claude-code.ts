@@ -75,7 +75,7 @@ export async function resolveClaude(
   return {
     ok: false,
     reason: shimOnly
-      ? 'Found claude.cmd on PATH but not the claude.exe it starts. Axweft does not run AI clients through cmd.exe.'
+      ? 'Found claude.cmd on PATH but not the claude.exe it starts. Axio does not run AI clients through cmd.exe.'
       : 'Claude Code was not found on PATH. Install it and sign in with `claude` in a terminal first.',
   };
 }

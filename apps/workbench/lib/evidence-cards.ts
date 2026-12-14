@@ -4,7 +4,7 @@ import type { SessionRecord } from '@ax-harness/core';
  * Evidence cards: the technical record of a task, as short cards in the conversation.
  * Every card names where its content came from and which of three kinds it is:
  *
- *   observed    Axweft read it itself: Git status, a recorded quality run, the
+ *   observed    Axio read it itself: Git status, a recorded quality run, the
  *               acceptance rules evaluated against them
  *   assistant   an assistant said it about its own work; never a result
  *   human       a person recorded it: findings, check states marked by hand
@@ -123,7 +123,7 @@ export type EvidenceCard =
 const SEVERITY_ORDER = { blocking: 0, 'should-fix': 1, note: 2 } as const;
 
 function runSource(run: Extract<EvidenceInput['run'], { state: 'attached' }>): string {
-  const how = run.startedInWorkbench ? 'run from Axweft' : 'attached from AX CLI';
+  const how = run.startedInWorkbench ? 'run from Axio' : 'attached from AX CLI';
   return `Quality run ${run.id} · ${how}`;
 }
 

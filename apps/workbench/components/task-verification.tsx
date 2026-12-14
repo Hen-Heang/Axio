@@ -50,7 +50,7 @@ export async function TaskVerification({ project, taskId, plan }: { project: Wor
             <span className={`text-xs ${run.current ? 'text-muted-foreground' : 'text-warning'}`}>{FRESHNESS[run.freshness]}</span>
           </div>
           <p className="break-all text-xs text-muted-foreground">
-            {run.record.id} · {run.startedInWorkbench ? 'run from Axweft' : 'attached from AX CLI'} · finished {run.record.finishedAt ? formatWhen(run.record.finishedAt) : 'unknown'}
+            {run.record.id} · {run.startedInWorkbench ? 'run from Axio' : 'attached from AX CLI'} · finished {run.record.finishedAt ? formatWhen(run.record.finishedAt) : 'unknown'}
             {run.record.repository ? ` · ${run.record.repository.commit.slice(0, 12)}` : ''}
           </p>
           <ul aria-label="Gate results" className="divide-y rounded-md border">

@@ -6,7 +6,7 @@ import { SCREENS, type ScreenId } from '@/lib/content';
 import { cn } from '@ax-harness/reference/lib/utils';
 
 /**
- * A real Axweft screenshot (synthetic data), in the theme the page is showing. The image
+ * A real Axio screenshot (synthetic data), in the theme the page is showing. The image
  * for the other theme is display:none, which a browser does not download while lazy.
  */
 export function Screenshot({ id, priority = false, className, caption = true }: { id: ScreenId; priority?: boolean; className?: string; caption?: boolean }) {

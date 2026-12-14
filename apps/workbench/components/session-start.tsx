@@ -111,7 +111,7 @@ export function SessionStart({
           <legend className="text-sm font-medium">Session type</legend>
           <label className="flex items-start gap-2 text-sm">
             <input type="radio" name="intent" value="implement" checked={intent === 'implement'} onChange={() => setIntent('implement')} className="mt-1" />
-            <span>Implementation <span className="block text-xs text-muted-foreground">Changes the project. You approve it, and Axweft records the working tree first so the changes can be compared.</span></span>
+            <span>Implementation <span className="block text-xs text-muted-foreground">Changes the project. You approve it, and Axio records the working tree first so the changes can be compared.</span></span>
           </label>
           <label className="flex items-start gap-2 text-sm">
             <input type="radio" name="intent" value="discuss" checked={intent === 'discuss'} onChange={() => setIntent('discuss')} className="mt-1" />
@@ -124,7 +124,7 @@ export function SessionStart({
         <legend className="text-sm font-medium">Assistant</legend>
         <label className="flex items-start gap-2 text-sm">
           <input type="radio" name="provider" value="claude-code" checked={provider === 'claude-code'} disabled={!claudeUsable || implementing} onChange={() => setProvider('claude-code')} className="mt-1" />
-          <span>Claude Code <span className="block text-xs text-muted-foreground">{implementing ? 'Read-only in Axweft, so not available for implementation. Use Manual with your own Claude Code, which asks before each edit.' : claudeNote}</span></span>
+          <span>Claude Code <span className="block text-xs text-muted-foreground">{implementing ? 'Read-only in Axio, so not available for implementation. Use Manual with your own Claude Code, which asks before each edit.' : claudeNote}</span></span>
         </label>
         <label className="flex items-start gap-2 text-sm">
           <input type="radio" name="provider" value="manual" checked={provider === 'manual'} onChange={() => setProvider('manual')} className="mt-1" />
@@ -162,7 +162,7 @@ export function SessionStart({
           <input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)} className="mt-1" />
           <span>
             I approve changes to this project for this task.
-            <span className="block text-xs text-muted-foreground">Run the prompt in your own Claude Code or IDE, where you confirm each edit. Axweft does not edit, stage or commit anything. Your approval and the current working tree are recorded.</span>
+            <span className="block text-xs text-muted-foreground">Run the prompt in your own Claude Code or IDE, where you confirm each edit. Axio does not edit, stage or commit anything. Your approval and the current working tree are recorded.</span>
           </span>
         </label>
       ) : null}

@@ -6,7 +6,7 @@ import { inlineText, MAX_MARKDOWN_LENGTH, parseMarkdown, type Block, type Inline
 /*
  * Renders an assistant reply's Markdown as React elements. Every string reaches the DOM
  * as text, never as HTML, so a reply cannot inject markup or script. Links are shown
- * with their target and are not clickable: a reply is untrusted, and Axweft does not
+ * with their target and are not clickable: a reply is untrusted, and Axio does not
  * follow addresses on its behalf. Headings are styled paragraphs, so a reply cannot
  * add entries to the page's own heading outline.
  */
@@ -27,7 +27,7 @@ function Inlines({ content }: { content: Inline[] }): ReactNode {
         return (
           <span key={index}>
             {label !== node.href ? <><Inlines content={node.c} /> </> : null}
-            <span className="font-mono text-[0.85em] break-all text-muted-foreground" title="Link from the reply; not opened by Axweft">
+            <span className="font-mono text-[0.85em] break-all text-muted-foreground" title="Link from the reply; not opened by Axio">
               ({node.href})
             </span>
           </span>

@@ -58,8 +58,8 @@ export function isLoopbackHost(host: string | null): boolean {
 const SAFE_METHODS = new Set(['GET', 'HEAD']);
 
 export function decideAccess(request: AccessRequest, token: string | null): AccessDecision {
-  if (!token) return { ok: false, status: 503, reason: 'Axweft was not started by its launcher, so it has no access secret. Run `npm run workbench`.' };
-  if (!isLoopbackHost(request.host)) return { ok: false, status: 403, reason: 'Requests must address Axweft by a loopback host name.' };
+  if (!token) return { ok: false, status: 503, reason: 'Axio was not started by its launcher, so it has no access secret. Run `npm run workbench`.' };
+  if (!isLoopbackHost(request.host)) return { ok: false, status: 403, reason: 'Requests must address Axio by a loopback host name.' };
   if (request.origin !== null) {
     let originHost: string | null = null;
     try {
@@ -72,10 +72,10 @@ export function decideAccess(request: AccessRequest, token: string | null): Acce
       return { ok: false, status: 403, reason: 'Cross-origin requests are refused.' };
     }
   } else if (!SAFE_METHODS.has(request.method.toUpperCase())) {
-    return { ok: false, status: 403, reason: 'A change must come from the Axweft page itself.' };
+    return { ok: false, status: 403, reason: 'A change must come from the Axio page itself.' };
   }
   if (!sameSecret(request.cookieToken, token)) {
-    return { ok: false, status: 403, reason: 'Open Axweft with the link its launcher printed.' };
+    return { ok: false, status: 403, reason: 'Open Axio with the link its launcher printed.' };
   }
   return { ok: true };
 }

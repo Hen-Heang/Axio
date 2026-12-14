@@ -1,4 +1,4 @@
-/** Axweft's original woven mark, shared by the workbench and public showcase. */
+/** Axio's original woven mark, shared by the workbench and public showcase. */
 export function BrandMark({ className = 'size-6' }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden focusable="false">

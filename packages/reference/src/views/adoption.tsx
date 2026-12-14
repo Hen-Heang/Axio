@@ -1,4 +1,4 @@
-// The adoption view of the engineering reference. Mounted by Axweft under /engineering
+// The adoption view of the engineering reference. Mounted by Axio under /engineering
 // and by the static showcase; `base` is the mount point, used for the links it builds.
 import { PageHeader } from '../components/console/page-header';
 import { StackSimulator } from '../components/console/stack-simulator';
@@ -39,7 +39,7 @@ export function AdoptionView(_props: { base: string }) {
         <p className="mt-2 text-sm text-muted-foreground text-pretty">
           The standalone ax command is now provided by the separate CLI package. The
           repository installer builds and links it from source; the package is private
-          and has not been published to npm. The CLI and Axweft share the same core,
+          and has not been published to npm. The CLI and Axio share the same core,
           while Claude Code-specific starter files come from an adapter.
         </p>
       </section>

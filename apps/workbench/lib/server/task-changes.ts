@@ -46,7 +46,7 @@ export async function taskChanges(
   if (!repository.matchesProjectRoot) return { ok: false, reason: 'repository-root-mismatch' };
   if (!repository.statusRead) return { ok: false, reason: 'status-unavailable' };
 
-  // Never return credential-like paths or Axweft's own local run records.
+  // Never return credential-like paths or Axio's own local run records.
   const visible = repository.changes.filter(change => {
     const checkedPath = checkRepositoryPath(change.path);
     return checkedPath.ok && checkedPath.value === change.path && !isSecretPath(change.path) && !isHarnessRecord(change.path);
