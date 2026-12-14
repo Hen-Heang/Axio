@@ -85,7 +85,7 @@ test('adoption writes the full Claude workspace, and re-adoption replaces none o
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const projectRoot = join(base, 'pack-service');
   mkdirSync(projectRoot);
-  writeFileSync(join(projectRoot, 'pom.xml'), '<project/>\n');
+  writeFileSync(join(projectRoot, 'package.json'), JSON.stringify({ name: 'demo', private: true, dependencies: { next: '16.3.4' } }));
 
   assert.equal(run('init', '--write', projectRoot).status, 0);
 

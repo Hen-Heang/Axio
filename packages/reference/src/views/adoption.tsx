@@ -64,8 +64,8 @@ export function AdoptionView(_props: { base: string }) {
       <section className="flex flex-col gap-3" aria-labelledby="simulator">
         <h2 id="simulator" className="text-sm font-semibold tracking-tight">What a stack activates</h2>
         <p className="max-w-2xl text-sm text-muted-foreground text-pretty">
-          Choose a stack to see what its profile would resolve and which gates it could
-          supply. This runs from validated configuration compiled into the page: it
+          See what a stack profile would resolve and which gates it could supply.
+          This runs from validated configuration compiled into the page: it
           resolves nothing at request time, reaches no filesystem, and starts nothing.
         </p>
         <StackSimulator simulations={simulations} />
@@ -77,8 +77,8 @@ export function AdoptionView(_props: { base: string }) {
           Only the profile layer varies by stack. The {stackNeutral.roles.length} roles,
           the {stackNeutral.skillCount} procedures, and the capability policy are the
           same whichever stack is adopted, because the harness core is deliberately free
-          of stack assumptions. A Spring service and a Next.js application are reviewed
-          by the same roles under the same denials.
+          of stack assumptions. Whichever profile a project resolves to, its work is
+          reviewed by the same roles under the same denials.
         </p>
         <ul className="flex flex-wrap gap-1.5">
           {stackNeutral.roles.map(role => (

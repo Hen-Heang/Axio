@@ -19,8 +19,7 @@ and by definition data checked into `harness/`. Written from the repository on
   supported and must not be claimed.
 - **Profile** — stack knowledge as data: which manifests identify it, which runner
   and command forms it supplies, its architecture assumptions and its limitations.
-  `profile.schema.json`. Four exist: `java-spring`, `nextjs-react`, `fullstack`,
-  `harness-tooling`.
+  `profile.schema.json`. Two exist: `nextjs-react` and `harness-tooling`.
 - **Build system** — what a manifest is evidence *of* (`node`, `maven`, `gradle`).
   Detection is a filename lookup. It never proves a framework is installed, a
   wrapper exists, or a build succeeds. Ambiguity fails rather than picking one.

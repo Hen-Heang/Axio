@@ -214,11 +214,11 @@ not do. It stays out of scope until separately approved.
 
 ## Relevance to the Harness
 
-These trees are the natural fixture corpus for the `java-spring` profile: they
-cover Maven and Gradle, wrapper and no wrapper, single-module and multi-module,
-aggregator and leaf, Groovy Gradle multi-project, Java 11/17/21, Boot 2.4 through
-4.0, and paths containing spaces and `#`. That makes them useful for exercising
-build-system detection and ambiguity handling.
+These trees were the natural fixture corpus for the `java-spring` profile, which
+was removed on 2026-12-14. They cover Maven and Gradle, wrapper and no wrapper,
+single-module and multi-module, aggregator and leaf, Groovy Gradle multi-project,
+Java 11/17/21, Boot 2.4 through 4.0, and paths containing spaces and `#`, which
+would still make them useful for exercising core's build-system detection.
 
 Using them that way means reading manifests only. Detecting a manifest is evidence
 of a build system; it is not evidence that the project compiles, that the declared

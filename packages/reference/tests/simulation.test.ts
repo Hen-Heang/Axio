@@ -21,7 +21,7 @@ test('the four outcomes are fixed, so a page cannot invent a fifth', () => {
 });
 
 test('each simulated stack is derived from its profile definition', () => {
-  assert.deepEqual(simulations.map(simulation => simulation.id), ['java-spring', 'nextjs-react', 'fullstack']);
+  assert.deepEqual(simulations.map(simulation => simulation.id), ['nextjs-react']);
   for (const simulation of simulations) {
     const profile = getProfile(simulation.id);
     assert.ok(profile, simulation.id);
@@ -49,15 +49,6 @@ test('a gate is marked supplied only when the profile really supplies that comma
       }
     }
   }
-});
-
-test('the composed stack supplies nothing and names the roles that own each area', () => {
-  const fullstack = simulations.find(simulation => simulation.id === 'fullstack');
-  assert.ok(fullstack);
-  assert.deepEqual(fullstack.buildSystems, []);
-  assert.equal(fullstack.gates.some(gate => gate.source === 'profile'), false);
-  assert.deepEqual(fullstack.areas.map(area => area.id), ['backend', 'frontend']);
-  for (const area of fullstack.areas) assert.ok(area.roles.length > 0, area.id);
 });
 
 test('the Next.js stack shows the gates its project must declare', () => {

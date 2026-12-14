@@ -61,6 +61,8 @@ export function StackSimulator({ simulations }: { simulations: SimulationView[] 
 
   return (
     <div className="flex flex-col gap-5">
+      {/* A choice of one is no choice, so the picker appears only when there are several. */}
+      {simulations.length > 1 && (
       <div role="group" aria-label="Choose a stack" className="flex flex-wrap gap-2">
         {simulations.map(simulation => {
           const active = simulation.id === selected.id;
@@ -81,6 +83,7 @@ export function StackSimulator({ simulations }: { simulations: SimulationView[] 
           );
         })}
       </div>
+      )}
 
       <div className="flex flex-col gap-5 rounded-lg border bg-card px-4 py-4">
         <div className="flex flex-col gap-1.5">

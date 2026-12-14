@@ -27,22 +27,19 @@ async function project(
   const root = join(base, directory);
   const { mkdir } = await import('node:fs/promises');
   await mkdir(root, { recursive: true });
-  // A wrapper script is executable in a real checkout (git records mvnw as 100755);
-  // without the bit, POSIX rightly reports it as not installed.
-  for (const [name, body] of Object.entries(files)) {
-    await writeFile(join(root, name), body, /^(mvnw|gradlew)$/.test(name) ? { mode: 0o755 } : undefined);
-  }
+  for (const [name, body] of Object.entries(files)) await writeFile(join(root, name), body);
   return root;
 }
 
-const POM = '<project><modelVersion>4.0.0</modelVersion></project>\n';
+/** The smallest manifest that confirms the Next.js profile: a dependency, no scripts. */
+const NEXT = JSON.stringify({ name: 'demo-service', private: true, dependencies: { next: '16.3.4' } }) + '\n';
 
 test('planning proposes files without creating any of them', async t => {
-  const root = await project(t, { 'pom.xml': POM, 'mvnw.cmd': '@echo off\n' });
+  const root = await project(t, { 'package.json': NEXT });
   const plan = await planInit({ root });
 
-  assert.deepEqual(plan.detection.manifests, ['pom.xml']);
-  assert.equal(plan.profile?.id, 'java-spring');
+  assert.deepEqual(plan.detection.manifests, ['package.json']);
+  assert.equal(plan.profile?.id, 'nextjs-react');
   assert.equal(plan.profile?.source, 'detected');
   assert.equal(plan.name, 'demo-service');
   // Core proposes the vendor-neutral adoption and nothing else. A particular
@@ -50,16 +47,16 @@ test('planning proposes files without creating any of them', async t => {
   assert.deepEqual(
     plan.files.map(file => file.path),
     ['.ax/project.yaml', '.ax/.gitignore', '.ax/context/architecture.md',
-      '.ax/context/domain.md', '.ax/context/database.md', 'AGENTS.md'],
+      '.ax/context/domain.md', '.ax/context/frontend.md', '.ax/context/database.md', 'AGENTS.md'],
   );
   assert.ok(plan.files.every(file => file.status === 'create'));
 
   // The whole point of a plan: the directory is untouched until something applies it.
-  assert.deepEqual(await readdir(root), ['mvnw.cmd', 'pom.xml']);
+  assert.deepEqual(await readdir(root), ['package.json']);
 });
 
 test('an adapter pack is planned like everything else, not written past the plan', async t => {
-  const root = await project(t, { 'pom.xml': POM });
+  const root = await project(t, { 'package.json': NEXT });
   const pack: AdapterPack = (name, profile) => [
     { path: '.vendor/entry.md', contents: `# ${name} / ${profile}\n`, note: 'vendor entrypoint' },
   ];
@@ -67,15 +64,15 @@ test('an adapter pack is planned like everything else, not written past the plan
 
   const vendor = plan.files.find(file => file.path === '.vendor/entry.md');
   assert.equal(vendor?.status, 'create');
-  assert.equal(vendor?.contents, '# demo-service / java-spring\n');
-  assert.deepEqual(await readdir(root), ['pom.xml'], 'a pack does not write either');
+  assert.equal(vendor?.contents, '# demo-service / nextjs-react\n');
+  assert.deepEqual(await readdir(root), ['package.json'], 'a pack does not write either');
 
   await applyInit(plan);
   assert.match(await readFile(join(root, '.vendor', 'entry.md'), 'utf8'), /demo-service/);
 });
 
 test('a pack file that already exists is kept, exactly like a core one', async t => {
-  const root = await project(t, { 'pom.xml': POM });
+  const root = await project(t, { 'package.json': NEXT });
   const pack: AdapterPack = () => [
     { path: 'VENDOR.md', contents: 'generated\n', note: 'vendor entrypoint' },
   ];
@@ -93,7 +90,7 @@ test('what init generates validates, resolves, and passes the doctor', async t =
    * The strongest thing this phase can assert. A template that produced a
    * declaration the harness then rejected would be worse than no template.
    */
-  const root = await project(t, { 'pom.xml': POM, 'mvnw.cmd': '@echo off\n', mvnw: '#!/bin/sh\n' });
+  const root = await project(t, { 'package.json': NEXT });
   const applied = await applyInit(await planInit({ root }));
   assert.equal(applied.complete, true);
 
@@ -103,13 +100,12 @@ test('what init generates validates, resolves, and passes the doctor', async t =
     actor: HUMAN,
   });
   assert.equal(report.configuration.status, 'pass', JSON.stringify(report.configuration.issues));
-  assert.equal(report.profile?.id, 'java-spring');
-  assert.equal(report.buildSystem?.id, 'maven');
-  assert.equal(report.buildSystem?.wrapper, true);
+  assert.equal(report.profile?.id, 'nextjs-react');
+  assert.equal(report.buildSystem?.id, 'node');
   // Every declared context reference resolves, because init wrote the files too.
-  assert.deepEqual(report.context.map(entry => entry.status), ['present', 'present', 'present']);
+  assert.deepEqual(report.context.map(entry => entry.status), ['present', 'present', 'present', 'present']);
   // A gate is enabled only where the profile or the project supplies a command, so
-  // none is ever enabled without something to run. This pom declares nothing, so
+  // none is ever enabled without something to run. This manifest declares no scripts, so
   // only the profile's gates are on.
   assert.equal(report.quality.find(gate => gate.stage === 'build')?.availability, 'available');
   assert.equal(report.quality.find(gate => gate.stage === 'lint')?.availability, 'disabled');
@@ -117,7 +113,7 @@ test('what init generates validates, resolves, and passes the doctor', async t =
 
 test('an existing file is kept, and AGENTS.md gets a template beside it instead', async t => {
   const root = await project(t, {
-    'pom.xml': POM,
+    'package.json': NEXT,
     'AGENTS.md': '# Existing instructions\n\nWork nobody wants merged automatically.\n',
   });
   const plan = await planInit({ root });
@@ -141,7 +137,7 @@ test('a file appearing between planning and writing is still not overwritten', a
    * Refusing to overwrite is a property of the `wx` open flag rather than of a check
    * performed while planning, so a file created in between is safe too.
    */
-  const root = await project(t, { 'pom.xml': POM });
+  const root = await project(t, { 'package.json': NEXT });
   const plan = await planInit({ root });
   const { mkdir } = await import('node:fs/promises');
   await mkdir(join(root, '.ax'), { recursive: true });
@@ -157,7 +153,10 @@ test('a file appearing between planning and writing is still not overwritten', a
 });
 
 test('several build systems refuse a recommendation rather than picking one', async t => {
-  const root = await project(t, { 'pom.xml': POM, 'package.json': '{"name":"x","private":true}\n' });
+  const root = await project(t, {
+    'pom.xml': '<project><modelVersion>4.0.0</modelVersion></project>\n',
+    'package.json': '{"name":"x","private":true}\n',
+  });
   const plan = await planInit({ root });
 
   assert.equal(plan.profile, null);
@@ -177,19 +176,12 @@ test('no manifest, and an unknown profile, each refuse rather than guess', async
   assert.deepEqual(unknown.files, []);
 });
 
-test('a composed profile is refused, because it cannot come from one directory', async t => {
-  const root = await project(t, { 'pom.xml': POM });
-  const plan = await planInit({ root, profile: 'fullstack' });
-  assert.ok(plan.blockers.some(item => /composes several build roots/.test(item)));
-  assert.deepEqual(plan.files, []);
-});
-
 test('a directory name that cannot be a project name asks for one', async t => {
   assert.equal(toProjectName('/tmp/My Service'), 'my-service');
   assert.equal(toProjectName('/tmp/123'), null, 'a name must start with a letter');
   assert.equal(toProjectName('/tmp/___'), null);
 
-  const root = await project(t, { 'pom.xml': POM }, '123');
+  const root = await project(t, { 'package.json': NEXT }, '123');
   const plan = await planInit({ root });
   assert.ok(plan.blockers.some(item => /Pass --name/.test(item)));
 
@@ -225,32 +217,8 @@ test('generated commands come from the project manifest, not only the profile', 
   assert.match(declaration, /^ {2}integration_tests: true$/m);
 });
 
-test('a Maven project with failsafe gets an integration command using its own wrapper', async t => {
-  const wrapper = process.platform === 'win32' ? 'mvnw.cmd' : 'mvnw';
-  const root = await project(t, {
-    'pom.xml': `<project><build><plugins><plugin>
-      <artifactId>maven-failsafe-plugin</artifactId></plugin></plugins></build></project>\n`,
-    [wrapper]: '@echo off\n',
-  });
-  const plan = await planInit({ root });
-  const declaration = plan.files.find(file => file.path === '.ax/project.yaml')?.contents ?? '';
-
-  assert.match(declaration, /^ {2}integration_test: .*verify$/m);
-  // The wrapper this checkout actually has, in this platform's form — not a bare
-  // `mvn` that may not be on PATH.
-  const expected = process.platform === 'win32' ? 'mvnw.cmd' : './mvnw';
-  assert.ok(
-    declaration.includes(`integration_test: ${expected} `),
-    `expected the ${expected} wrapper form in:
-${declaration}`,
-  );
-  assert.match(declaration, /^ {2}integration_tests: true$/m);
-});
-
 test('a project whose manifest declares nothing keeps the profile defaults alone', async t => {
-  const root = await project(t, {
-    'pom.xml': '<project><modelVersion>4.0.0</modelVersion></project>\n',
-  });
+  const root = await project(t, { 'package.json': NEXT });
   const plan = await planInit({ root });
   const declaration = plan.files.find(file => file.path === '.ax/project.yaml')?.contents ?? '';
 
@@ -329,7 +297,7 @@ test('the inventory is reported even when no adoption can be proposed', async t 
 });
 
 test('a context file that already exists is kept, and its content is untouched', async t => {
-  const root = await project(t, { 'pom.xml': POM });
+  const root = await project(t, { 'package.json': NEXT });
   const { mkdir } = await import('node:fs/promises');
   await mkdir(join(root, '.ax', 'context'), { recursive: true });
   await writeFile(join(root, '.ax', 'context', 'architecture.md'), '# Architecture\n\nWritten by a person, months ago.\n');
@@ -386,7 +354,7 @@ test('adoption keeps recorded runs out of the project history', async t => {
    * appended to the project's own .gitignore, because init must never modify a file
    * the project already owns.
    */
-  const root = await project(t, { 'pom.xml': POM });
+  const root = await project(t, { 'package.json': NEXT });
   const plan = await planInit({ root });
 
   const ignore = plan.files.find(file => file.path === '.ax/.gitignore');

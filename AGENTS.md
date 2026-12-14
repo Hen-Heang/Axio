@@ -10,7 +10,10 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   2026-11-30 with the user's explicit approval, because the project no longer
   focuses on Spring. They remain unchanged outside the repository and in git
   history before that date. Do not bring them back without explicit approval.
-- The `java-spring` profile stays: it serves adopting projects, not this one.
+- The `java-spring` and `fullstack` profiles were removed on 2026-12-14 with the
+  user's explicit approval, because the project now focuses on AI agent tooling
+  rather than Java. Core keeps its generic Maven/Gradle detection. Do not bring the
+  profiles back without explicit approval.
 - Keep changes and commits scoped to the current implementation phase.
 - Do not recursively run legacy applications, tests, database setup, or migrations.
 

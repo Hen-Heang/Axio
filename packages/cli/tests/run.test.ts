@@ -58,14 +58,14 @@ test('per-command help short-circuits the command', async () => {
 test('argument parsing accepts both spellings of a value flag and rejects the rest', () => {
   const spec = { booleans: ['--write'], values: ['--profile'], maxPositionals: 1 } as const;
 
-  const spaced = parseArgs(['--profile', 'java-spring', '--write', '.'], spec);
+  const spaced = parseArgs(['--profile', 'nextjs-react', '--write', '.'], spec);
   assert.equal(spaced.ok, true);
-  assert.equal(spaced.ok && spaced.args.value('--profile'), 'java-spring');
+  assert.equal(spaced.ok && spaced.args.value('--profile'), 'nextjs-react');
   assert.equal(spaced.ok && spaced.args.has('--write'), true);
   assert.deepEqual(spaced.ok ? [...spaced.args.positionals] : [], ['.']);
 
-  const inline = parseArgs(['--profile=java-spring'], spec);
-  assert.equal(inline.ok && inline.args.value('--profile'), 'java-spring');
+  const inline = parseArgs(['--profile=nextjs-react'], spec);
+  assert.equal(inline.ok && inline.args.value('--profile'), 'nextjs-react');
 
   assert.equal(parseArgs(['--profile'], spec).ok, false, 'a value flag with no value is an error');
   assert.equal(parseArgs(['--profile', '--write'], spec).ok, false, 'a flag is not a value');

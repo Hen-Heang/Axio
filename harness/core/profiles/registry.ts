@@ -1,8 +1,6 @@
 import { Ajv } from 'ajv';
 import schema from '../../schemas/profile.schema.json' with { type: 'json' };
-import fullstack from '../../profiles/fullstack/profile.json' with { type: 'json' };
 import harnessTooling from '../../profiles/harness-tooling/profile.json' with { type: 'json' };
-import javaSpring from '../../profiles/java-spring/profile.json' with { type: 'json' };
 import nextjsReact from '../../profiles/nextjs-react/profile.json' with { type: 'json' };
 import type { ProfileDefinition } from '../../config/profile.generated.js';
 import { agentIds } from '../agents/registry.js';
@@ -28,9 +26,7 @@ function register(id: string, source: unknown): ProfileDefinition {
 }
 
 const definitions = new Map<string, ProfileDefinition>([
-  ['fullstack', register('fullstack', fullstack)],
   ['harness-tooling', register('harness-tooling', harnessTooling)],
-  ['java-spring', register('java-spring', javaSpring)],
   ['nextjs-react', register('nextjs-react', nextjsReact)],
 ]);
 

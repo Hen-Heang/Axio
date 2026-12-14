@@ -125,9 +125,7 @@ function simulate(profileId: string, label: string): Simulation {
 }
 
 export const simulations: Simulation[] = [
-  simulate('java-spring', 'Spring Boot service'),
   simulate('nextjs-react', 'Next.js application'),
-  simulate('fullstack', 'Full-stack repository'),
 ];
 
 /** Roles and policy do not vary by stack; only the profile layer does. */

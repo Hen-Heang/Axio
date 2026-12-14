@@ -4,19 +4,19 @@
   "kind": "example",
   "task": "Add cancellation support to an existing order service.",
   "agent": "backend-engineer",
-  "profile": "java-spring",
+  "profile": "nextjs-react",
   "status": "completed",
   "durationSeconds": 612,
   "retries": 1,
   "tools": ["codebase", "docs", "github"],
   "filesRead": [
-    "src/main/java/com/example/order/OrderService.java",
-    "src/main/java/com/example/order/OrderStatus.java",
+    "lib/orders/order-service.ts",
+    "lib/orders/order-status.ts",
     "docs/architecture.md"
   ],
   "filesChanged": [
-    "src/main/java/com/example/order/OrderService.java",
-    "src/test/java/com/example/order/OrderServiceCancellationTest.java"
+    "lib/orders/order-service.ts",
+    "lib/orders/order-service.test.ts"
   ],
   "gates": [
     { "stage": "build", "outcome": "passed" },

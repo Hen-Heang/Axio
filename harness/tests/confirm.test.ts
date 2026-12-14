@@ -28,7 +28,7 @@ async function project(
 }
 
 const nextjs = getProfile('nextjs-react') as ProfileDefinition;
-const javaSpring = getProfile('java-spring') as ProfileDefinition;
+const harnessTooling = getProfile('harness-tooling') as ProfileDefinition;
 
 test('a dependency in any declared map confirms a profile', async t => {
   for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
@@ -63,8 +63,8 @@ test('a Node project with no signal is unconfirmed, and says what was looked for
 });
 
 test('a profile that declares no signals needs none', async t => {
-  const root = await project(t, { 'pom.xml': '<project/>\n' });
-  const report = await confirmProfile(javaSpring, 'maven', root);
+  const root = await project(t, { 'package.json': JSON.stringify({ name: 'tooling' }) });
+  const report = await confirmProfile(harnessTooling, 'node', root);
   assert.equal(report.status, 'not-required');
   assert.deepEqual(report.looked, []);
 });
@@ -121,11 +121,12 @@ test('an explicitly chosen profile is used even unconfirmed, and the gap is repo
   assert.match(plan.notes[0] ?? '', /chosen explicitly, so it is being used anyway/);
 });
 
-test('a Maven project still needs no confirmation beyond its manifest', async t => {
+test('a Maven project is refused, because no built-in profile serves Maven', async t => {
   const root = await project(t, { 'pom.xml': '<project/>\n' });
   const plan = await planInit({ root });
 
-  assert.equal(plan.profile?.id, 'java-spring');
-  assert.deepEqual(plan.blockers, []);
-  assert.ok(plan.confirmations.every(report => report.status === 'not-required'));
+  assert.equal(plan.profile, null);
+  assert.deepEqual(plan.candidates, []);
+  assert.deepEqual(plan.files, []);
+  assert.ok(plan.blockers.some(item => /No profile serves maven/.test(item)));
 });

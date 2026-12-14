@@ -196,21 +196,21 @@ test('CLI init plans without writing, and only writes when told to', t => {
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const projectRoot = join(base, 'demo-service');
   mkdirSync(projectRoot);
-  writeFileSync(join(projectRoot, 'pom.xml'), '<project><modelVersion>4.0.0</modelVersion></project>\n');
+  writeFileSync(join(projectRoot, 'package.json'), JSON.stringify({ name: 'demo', private: true, dependencies: { next: '16.3.4' } }));
 
   const planned = run('init', projectRoot);
   assert.equal(planned.status, 0, planned.stderr);
-  assert.match(planned.stdout, /Profile: java-spring \(detected\)/);
+  assert.match(planned.stdout, /Profile: nextjs-react \(detected\)/);
   assert.match(planned.stdout, /create\s+\.ax\/project\.yaml/);
   assert.match(planned.stdout, /Nothing was written/);
   assert.match(planned.stdout, /`ax init --write`/, 'the advice must name the executable that was run');
-  assert.deepEqual(readdirSync(projectRoot), ['pom.xml'], 'planning must create nothing');
+  assert.deepEqual(readdirSync(projectRoot), ['package.json'], 'planning must create nothing');
 
   const written = run('init', '--write', projectRoot);
   assert.equal(written.status, 0, written.stderr);
   assert.match(written.stdout, /written\s+\.ax\/project\.yaml/);
   assert.match(written.stdout, /Next: ax doctor /);
-  assert.deepEqual(readdirSync(projectRoot).sort(), ['.ax', '.claude', 'AGENTS.md', 'pom.xml']);
+  assert.deepEqual(readdirSync(projectRoot).sort(), ['.ax', '.claude', 'AGENTS.md', 'package.json']);
 
   // The generated declaration is immediately usable, which is the point of it.
   const doctor = run('doctor', join(projectRoot, '.ax', 'project.yaml'));
@@ -268,7 +268,7 @@ test('CLI doctor names an area that exists with no context document', t => {
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const projectRoot = join(base, 'gap-service');
   mkdirSync(projectRoot);
-  writeFileSync(join(projectRoot, 'pom.xml'), '<project><modelVersion>4.0.0</modelVersion></project>\n');
+  writeFileSync(join(projectRoot, 'package.json'), JSON.stringify({ name: 'demo', private: true, dependencies: { next: '16.3.4' } }));
 
   assert.equal(run('init', '--write', projectRoot).status, 0);
   // Something appears after the adoption, which is the ordinary way a gap opens.
@@ -286,7 +286,7 @@ test('CLI doctor fails when a database MCP server contradicts the declaration', 
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const projectRoot = join(base, 'mcp-service');
   mkdirSync(projectRoot);
-  writeFileSync(join(projectRoot, 'pom.xml'), '<project><modelVersion>4.0.0</modelVersion></project>\n');
+  writeFileSync(join(projectRoot, 'package.json'), JSON.stringify({ name: 'demo', private: true, dependencies: { next: '16.3.4' } }));
 
   assert.equal(run('init', '--write', projectRoot).status, 0);
   const declaration = join(projectRoot, '.ax', 'project.yaml');
@@ -335,12 +335,12 @@ test('CLI init defaults to the current directory', t => {
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const projectRoot = join(base, 'cwd-service');
   mkdirSync(projectRoot);
-  writeFileSync(join(projectRoot, 'pom.xml'), '<project/>\n');
+  writeFileSync(join(projectRoot, 'package.json'), JSON.stringify({ name: 'demo', private: true, dependencies: { next: '16.3.4' } }));
 
   const result = runIn(projectRoot, ['init']);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Profile: java-spring \(detected\)/);
-  assert.deepEqual(readdirSync(projectRoot), ['pom.xml']);
+  assert.match(result.stdout, /Profile: nextjs-react \(detected\)/);
+  assert.deepEqual(readdirSync(projectRoot), ['package.json']);
 });
 
 test('CLI init refuses to choose between build systems', t => {

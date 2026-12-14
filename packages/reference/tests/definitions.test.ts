@@ -54,9 +54,6 @@ test('a profile reports what it supplies and what it refuses to assume', () => {
   const supplies = nextjs.sections.find(section => section.label === 'Build systems')?.items.join(' ');
   assert.match(supplies ?? '', /supplies build, security/);
 
-  const composed = detailFor('profile', 'fullstack');
-  assert.ok(composed);
-  assert.ok(composed.sections.some(section => section.label === 'Composed areas'));
 });
 
 test('an unmeasured run value is described as unmeasured rather than shown as zero', () => {

@@ -3,15 +3,39 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { detectBuildSystems, getProfile, selectBuildSystem, type ProfileDefinition } from '../index.js';
+import { detectBuildSystems, selectBuildSystem, type ProfileDefinition } from '../index.js';
 
-function profile(id: string): ProfileDefinition {
-  const definition = getProfile(id);
-  if (!definition) throw new Error(`Missing built-in profile: ${id}`);
-  return definition;
-}
-
-const java = profile('java-spring');
+/**
+ * No built-in profile serves Maven or Gradle any more, but detection and runner
+ * selection are generic and still accept those build systems. This test-only
+ * definition keeps that logic exercised: wrapper forms, fallbacks, ambiguity.
+ */
+const java: ProfileDefinition = {
+  schemaVersion: 1,
+  id: 'test-jvm',
+  status: 'experimental',
+  description: 'Test-only profile for Maven and Gradle detection.',
+  buildSystems: {
+    maven: {
+      manifests: ['pom.xml'],
+      runner: {
+        wrapper: { posix: { file: 'mvnw', command: './mvnw' }, windows: { file: 'mvnw.cmd', command: 'mvnw.cmd' } },
+        fallback: 'mvn',
+      },
+      commands: { build: ['package'], test: ['test'] },
+    },
+    gradle: {
+      manifests: ['build.gradle', 'build.gradle.kts'],
+      runner: {
+        wrapper: { posix: { file: 'gradlew', command: './gradlew' }, windows: { file: 'gradlew.bat', command: 'gradlew.bat' } },
+        fallback: 'gradle',
+      },
+      commands: { build: ['build'], test: ['test'] },
+    },
+  },
+  architecture: ['Test only.'],
+  limitations: ['Test only.'],
+};
 
 async function root(t: { after(fn: () => unknown): void }, files: string[]): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), 'ax-build-'));

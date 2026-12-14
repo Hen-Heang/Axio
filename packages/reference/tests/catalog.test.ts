@@ -75,9 +75,9 @@ test('displayed source is rendered from the definition rather than read from dis
 });
 
 test('an unknown kind or identifier reaches no data', () => {
-  assert.equal(findEntry('profile', 'java-spring')?.id, 'java-spring');
+  assert.equal(findEntry('profile', 'nextjs-react')?.id, 'nextjs-react');
   assert.equal(findEntry('profile', 'does-not-exist'), undefined);
-  assert.equal(findEntry('not-a-kind', 'java-spring'), undefined);
+  assert.equal(findEntry('not-a-kind', 'nextjs-react'), undefined);
   assert.equal(findEntry('__proto__', 'anything'), undefined);
   assert.equal(findEntry('constructor', 'anything'), undefined);
 });
