@@ -31,8 +31,13 @@ function applyWidth(width: number) {
   document.documentElement.style.setProperty('--inspector-width', `${width}px`);
 }
 
-export function TaskInspector({ id, panels }: { id: string; panels: InspectorPanel[] }) {
-  const stored = usePreference(INSPECTOR_TAB_KEY);
+export function TaskInspector({ id, panels, storageKey = INSPECTOR_TAB_KEY }: {
+  id: string;
+  panels: InspectorPanel[];
+  /** Where the chosen tab is remembered; each workspace view keeps its own. */
+  storageKey?: string;
+}) {
+  const stored = usePreference(storageKey);
   const active = panels.find(panel => panel.id === stored) ?? panels[0]!;
   const storedWidth = Number(usePreference(INSPECTOR_WIDTH_KEY));
   const width = Number.isFinite(storedWidth) && storedWidth > 0 ? clampWidth(storedWidth) : INSPECTOR_WIDTH.initial;
@@ -42,7 +47,7 @@ export function TaskInspector({ id, panels }: { id: string; panels: InspectorPan
 
   function choose(index: number) {
     const panel = panels[(index + panels.length) % panels.length]!;
-    setPreference(INSPECTOR_TAB_KEY, panel.id);
+    setPreference(storageKey, panel.id);
     tabs.current[panels.indexOf(panel)]?.focus();
   }
 
@@ -112,6 +117,10 @@ export function TaskInspector({ id, panels }: { id: string; panels: InspectorPan
         onPointerCancel={() => { drag.current = null; }}
         className="absolute inset-y-0 -left-1 z-10 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:bg-transparent hover:after:bg-ring/60 focus-visible:after:bg-ring xl:block"
       />
+      {panels.length === 1 ? (
+        // One panel needs no tabs: a heading names it.
+        <h2 id={`${base}-tab-${active.id}`} className="shrink-0 border-b px-4 py-2.5 text-sm font-medium xl:px-5">{active.label}</h2>
+      ) : (
       <div role="tablist" aria-label="Task panel" className="flex shrink-0 gap-1 overflow-x-auto border-b px-3 pt-2 xl:px-4">
         {panels.map((panel, index) => {
           const selected = panel === active;
@@ -137,6 +146,7 @@ export function TaskInspector({ id, panels }: { id: string; panels: InspectorPan
           );
         })}
       </div>
+      )}
       <div
         role="tabpanel"
         id={`${base}-panel-${active.id}`}

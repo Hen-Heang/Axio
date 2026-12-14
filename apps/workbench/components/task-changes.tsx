@@ -80,14 +80,20 @@ function DiffSection({ title, diff }: { title: string; diff: DiffPart | null }) 
       <pre className="max-w-full overflow-x-auto rounded-lg border bg-muted/40 p-3 text-xs leading-relaxed"><code>{lines.map((line, index) => (
         <span
           key={index}
-          className={line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') ? 'text-muted-foreground' : line.startsWith('+') ? 'bg-green-500/10 text-green-700 dark:text-green-300' : line.startsWith('-') ? 'bg-red-500/10 text-red-700 dark:text-red-300' : undefined}
+          className={line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') ? 'text-muted-foreground' : line.startsWith('+') ? 'bg-green-500/10 text-green-800 dark:text-green-300' : line.startsWith('-') ? 'bg-red-500/10 text-red-800 dark:text-red-300' : undefined}
         >{line}{index < lines.length - 1 ? '\n' : ''}</span>
       ))}</code></pre>
     </section>
   );
 }
 
-export function TaskChanges({ taskId }: { taskId: string }) {
+/**
+ * The task's working-tree changes, read from Git and never written. In the side panel
+ * (`panel`) the list and the selected diff are stacked; as the Code view's main surface
+ * (`main`) they sit side by side when there is room, with an empty state for the diff.
+ */
+export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layout?: 'panel' | 'main' }) {
+  const main = layout === 'main';
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
@@ -176,7 +182,7 @@ export function TaskChanges({ taskId }: { taskId: string }) {
   const openFindings = (path: string) => findings.filter(finding => finding.path === path && finding.status === 'open').length;
 
   return (
-    <section aria-labelledby="task-changes-heading" className="grid min-w-0 gap-4 border-t pt-6">
+    <section aria-labelledby="task-changes-heading" className={main ? 'grid min-w-0 gap-4' : 'grid min-w-0 gap-4 border-t pt-6'}>
       <div className="flex min-w-0 items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="task-changes-heading" className="text-sm font-semibold">Changes</h2>
@@ -216,7 +222,7 @@ export function TaskChanges({ taskId }: { taskId: string }) {
       {loading && !snapshot ? <p role="status" className="text-sm text-muted-foreground">Reading repository status…</p> : null}
 
       {snapshot ? (
-        <>
+        <div className={main ? 'grid min-w-0 gap-4 @3xl:grid-cols-[minmax(15rem,22rem)_minmax(0,1fr)] @3xl:items-start' : 'contents'}>
           <div className="grid min-w-0 gap-3">
             <label className="grid gap-1 text-xs font-medium" htmlFor={`change-search-${taskId}`}>
               Find a changed file
@@ -270,8 +276,12 @@ export function TaskChanges({ taskId }: { taskId: string }) {
                 <AddFinding key={selected} taskId={taskId} path={selected} />
               </div>
             </div>
+          ) : main ? (
+            <p role="status" className="rounded-lg border border-dashed px-4 py-6 text-sm text-muted-foreground">
+              {snapshot.changes.length === 0 ? 'Nothing to inspect: the working tree has no visible changes.' : 'Select a changed file to read its recorded diff. Diffs are read-only; edit in your own editor.'}
+            </p>
           ) : null}
-        </>
+        </div>
       ) : null}
     </section>
   );

@@ -15,6 +15,7 @@ import { Field, FormError, Select, TextArea } from '@/components/fields';
 import { get, send } from '@/lib/client/api';
 import { useDraft } from '@/lib/client/drafts';
 import type { ProviderStatus, SessionDetail, TemplateSummary } from '@/lib/client/types';
+import { withView } from '@/lib/workspace-view';
 
 /**
  * The AI session workspace for one task: pick or start a session, follow the
@@ -62,6 +63,8 @@ export function SessionWorkspace({
   evidence = [],
   pane = 'main',
   beside = null,
+  projectName,
+  otherProject = false,
 }: {
   task: TaskRecord;
   sessions: SessionRecord[];
@@ -88,6 +91,10 @@ export function SessionWorkspace({
     mainPath: string;
     mainSession: string | null;
   };
+  /** The project this pane's task belongs to, so its target is always named. */
+  projectName?: string;
+  /** The beside pane belongs to a different project from the main one. */
+  otherProject?: boolean;
 }) {
   const router = useRouter();
   const uid = useId();
@@ -96,9 +103,10 @@ export function SessionWorkspace({
     const query = new URLSearchParams();
     if (main) query.set('session', main);
     if (other) query.set('beside', other);
-    const text = query.toString();
-    return `${beside?.mainPath ?? `/tasks/${task.id}`}${text ? `?${text}` : ''}`;
+    // The workspace view (Code, Agent, Review) is kept; only the sessions change.
+    return `${beside?.mainPath ?? `/tasks/${task.id}`}${withView(window.location.search, query)}`;
   };
+  const target = projectName ? `${task.title} · ${projectName}` : task.title;
   const [detail, setDetail] = useState<SessionDetail | null>(initial);
   const [starting, setStarting] = useState(initial === null);
   const [liveEvents, setLiveEvents] = useState<SessionEvent[]>([]);
@@ -191,7 +199,7 @@ export function SessionWorkspace({
     setStarting(false);
     setError(null);
     void load(id);
-    router.replace(beside ? mainHref(id, beside.current === id ? null : beside.current) : `/tasks/${task.id}?session=${id}`, { scroll: false });
+    router.replace(mainHref(id, beside?.current === id ? null : beside?.current ?? null), { scroll: false });
   }
 
   function openBeside(id: string) {
@@ -207,6 +215,12 @@ export function SessionWorkspace({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id={`${uid}-sessions`} className="text-sm font-semibold">Beside: {task.title}</h2>
+            {projectName ? (
+              <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span>{projectName}</span>
+                {otherProject ? <span className="rounded-full border border-warning/50 px-2 py-0.5 text-warning">Different project</span> : null}
+              </p>
+            ) : null}
           </div>
           {beside ? (
             <Button type="button" variant="outline" size="sm" onClick={() => router.replace(mainHref(beside.mainSession, null), { scroll: false })}>
@@ -253,7 +267,7 @@ export function SessionWorkspace({
           onStarted={started => {
             setStarting(false);
             setDetail({ session: started, history: [], live: started.status === 'running' });
-            router.replace(beside ? mainHref(started.id, beside.current) : `/tasks/${task.id}?session=${started.id}`, { scroll: false });
+            router.replace(mainHref(started.id, beside?.current ?? null), { scroll: false });
             router.refresh();
           }}
           {...(session ? { onCancel: () => setStarting(false) } : {})}
@@ -301,6 +315,10 @@ export function SessionWorkspace({
           {/* The composer stays at the foot of the conversation while it scrolls. */}
           <div className="sticky bottom-0 z-10 -mx-4 grid gap-2 border-t bg-background/95 px-4 pt-3 pb-4 backdrop-blur supports-backdrop-filter:bg-background/85 lg:-mx-6 lg:px-6">
             <FormError message={error} />
+            {/* Every send, stop and result in this composer acts on this pane's session only. */}
+            <p className="truncate text-xs text-muted-foreground" title={target}>
+              <span className="sr-only">Composer target: </span>To {target}
+            </p>
 
             {clientRunning ? (
               <div className="flex flex-wrap items-center gap-3">

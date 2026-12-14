@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { FolderGit2, GitBranch } from 'lucide-react';
 import type { Metadata } from 'next';
 import { compareToBaseline, getState, isFailurePath, nextPhases, phaseTitle, RESULT_OUTPUT_SCHEMA, workflow } from '@ax-harness/core';
 import { SessionWorkspace } from '@/components/session-workspace';
@@ -13,7 +14,6 @@ import { TaskChanges } from '@/components/task-changes';
 import { TaskVerification } from '@/components/task-verification';
 import { TaskAcceptance } from '@/components/task-acceptance';
 import { TaskHandoff } from '@/components/task-handoff';
-import { TaskInspector } from '@/components/task-inspector';
 import { decisionCards, needsReviewState } from '@/lib/decision-cards';
 import { reviewState, visiblePath } from '@/lib/server/task-review';
 import { evidenceCards } from '@/lib/evidence-cards';
@@ -24,16 +24,21 @@ import { CheckState, checkTally, StatusBadge } from '@/components/task-summary';
 import { formatWhen } from '@/lib/format';
 import { stackEvidence } from '@/lib/server/evidence';
 import { pageAccess, sessions, store } from '@/lib/server/context';
+import { TaskWorkspaceViews, ViewSwitcher } from '@/components/workspace-views';
+import { RecordedOutput, ReviewSummary } from '@/components/workspace-summaries';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Task' };
 
 /**
- * The task workspace: the task and its conversation in the centre, with the composer
- * at the foot of the conversation, and the engineering record (context, changes,
- * evidence, handoff) in a side panel that can be resized and put away.
+ * The task workspace: one task, its project and its sessions, seen through three views
+ * chosen by the `view` query parameter. Agent (the default) is the conversation with
+ * the composer at its foot; Code is the changed files and their recorded diffs; Review
+ * is the checks, acceptance and handoff. The engineering record not in the main surface
+ * sits in a side panel that can be resized and put away. The view is read on the
+ * client, so switching it never reloads this page or anything it started.
  */
-export default async function TaskPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ session?: string | string[]; beside?: string | string[] }> }) {
+export default async function TaskPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ session?: string | string[]; beside?: string | string[]; view?: string | string[] }> }) {
   const access = await pageAccess();
   if (!access.ok) return <Denied reason={access.reason} />;
 
@@ -99,6 +104,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
     if (loaded.ok && owner?.ok) {
       besidePane = {
         task: owner.value,
+        projectName: (await store().getProject(owner.value.projectId))?.name ?? owner.value.projectId,
         sessions: (await store().listSessions({ taskId: owner.value.id })).sessions,
         initial: { session: loaded.value, history: await manager.history(loaded.value), live: manager.isLive(besideRequested) },
       };
@@ -169,101 +175,151 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       )}
     </div>
   );
+  const changesPanel = project ? <TaskChanges key={task.id} taskId={task.id} /> : (
+    <p className="text-sm text-muted-foreground">The task’s project is no longer registered, so its changes cannot be read.</p>
+  );
+  const handoffPanel = <TaskHandoff taskId={task.id} />;
+  const branch = state?.worktree?.branch ?? null;
+
+  // The task's identity, the same in every view: which task, in which project, on which branch.
+  const header = (
+    <header className="grid grid-cols-1 gap-1">
+      <h1 className="text-xl font-semibold tracking-tight break-words">{task.title}</h1>
+      <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1"><FolderGit2 className="size-3.5" aria-hidden /><span className="sr-only">Project </span>{project?.name ?? task.projectId}</span>
+        {branch ? <span className="inline-flex items-center gap-1">· <GitBranch className="size-3.5" aria-hidden /><span className="sr-only">Branch </span><span className="font-mono">{branch}</span></span> : null}
+        <span>· {checkTally(task)} ·</span>
+        <span className="whitespace-nowrap">updated {formatWhen(task.updatedAt)}</span>
+      </p>
+    </header>
+  );
+
+  const agent = (
+    // Two sessions sit side by side only when this column has room for both.
+    <div className={cn('mx-auto grid w-full flex-1 grid-cols-1 content-start gap-6', besidePane ? 'max-w-3xl @[56rem]:max-w-none @[56rem]:grid-cols-2 @[56rem]:items-start' : 'max-w-3xl')}>
+      <div className="grid min-w-0 grid-cols-1 content-start gap-6">
+        <PhaseStepper state={task.phase} stateTitle={phaseTitle(task.phase)} position={position + 1} total={ids.length} />
+
+        <TaskDetails task={task} phaseOptions={phaseOptions}>
+          <div className="grid grid-cols-1 gap-6">
+            {task.description ? (
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">{task.description}</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">No description recorded. Add the requirement, scope and constraints with Edit task.</p>
+            )}
+
+            <section aria-labelledby="checks-heading" className="grid grid-cols-1 gap-2">
+              <h2 id="checks-heading" className="text-sm font-semibold">Acceptance checks</h2>
+              {task.acceptanceChecks.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No acceptance checks yet.</p>
+              ) : (
+                <ul className="divide-y rounded-lg border">
+                  {task.acceptanceChecks.map(check => (
+                    <li key={check.id} className="flex items-start justify-between gap-3 px-3 py-2">
+                      <span className="min-w-0 text-sm">{check.text}</span>
+                      <CheckState state={check.state} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="text-xs text-muted-foreground">Recorded by you. A state here is not evidence that a check ran.</p>
+            </section>
+          </div>
+        </TaskDetails>
+
+        <SessionWorkspace
+          task={task}
+          sessions={taskSessions}
+          templates={templates}
+          providers={providers}
+          initial={initial}
+          resultSchema={RESULT_OUTPUT_SCHEMA}
+          decisions={decisions}
+          evidence={evidenceList}
+          beside={besideProps}
+          projectName={project?.name ?? task.projectId}
+        />
+      </div>
+      {besidePane ? (
+        <>
+          <section aria-label="Session beside" className="hidden min-w-0 content-start rounded-lg border p-4 @[56rem]:sticky @[56rem]:top-0 @[56rem]:grid @[56rem]:max-h-dvh @[56rem]:overflow-y-auto">
+            <SessionWorkspace
+              key={besideRequested}
+              pane="beside"
+              task={besidePane.task}
+              sessions={besidePane.sessions}
+              templates={templates}
+              providers={providers}
+              initial={besidePane.initial}
+              resultSchema={RESULT_OUTPUT_SCHEMA}
+              beside={besideProps}
+              projectName={besidePane.projectName}
+              otherProject={besidePane.task.projectId !== task.projectId}
+            />
+          </section>
+          <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground @[56rem]:hidden">
+            A second session is open beside this one, but there is not room to show both here. Widen the window or hide the task panel, or{' '}
+            <a href={`/tasks/${besidePane.task.id}?session=${besideRequested}`} className="font-medium text-foreground underline">open it on its own</a>.
+          </p>
+        </>
+      ) : null}
+    </div>
+  );
+
+  // Code: the changed paths and the selected recorded diff, with the recorded run output below.
+  const code = project ? (
+    <>
+      <TaskChanges key={task.id} taskId={task.id} layout="main" />
+      <RecordedOutput run={state?.run ?? null} />
+    </>
+  ) : (
+    <p className="rounded-lg border border-dashed px-4 py-6 text-sm text-muted-foreground">The task’s project is no longer registered, so there are no changes to inspect.</p>
+  );
+
+  // Review: where the task stands, then the checks (run only after approving the exact plan), then the handoff.
+  const reviewView = (
+    <div className="grid grid-cols-1 gap-8">
+      <ReviewSummary facts={{
+        changed: state?.worktree ? changedFiles.length : null,
+        baselineAt: state?.review.baseline?.capturedAt ?? null,
+        run: state?.run ?? null,
+        blockers: state ? state.acceptance.blockers.length : null,
+        findings: state?.review.findings.filter(finding => finding.status === 'open').length ?? 0,
+        handoffReady: task.phase === 'handoff' || state?.review.decision?.outcome === 'accepted',
+      }} />
+      {evidencePanel}
+      {handoffPanel}
+    </div>
+  );
 
   return (
     <>
       <PageHeader
         crumbs={project ? [{ href: '/projects', label: 'Projects' }, { href: `/projects/${project.id}`, label: project.name }] : [{ href: '/tasks', label: 'Tasks' }]}
         current={task.title}
-        actions={<><StatusBadge status={task.status} /><ContextToggle controls="task-panel" /></>}
+        actions={<><ViewSwitcher /><StatusBadge status={task.status} /><ContextToggle controls="task-panel" /></>}
       />
-      <div className="flex min-w-0 flex-1 flex-col xl:flex-row">
-        <div className="@container flex min-w-0 flex-1 flex-col px-4 pt-6 lg:px-6">
-          {/* Two sessions sit side by side only when this column has room for both. */}
-          <div className={cn('mx-auto grid w-full flex-1 grid-cols-1 content-start gap-6', besidePane ? 'max-w-3xl @[56rem]:max-w-none @[56rem]:grid-cols-2 @[56rem]:items-start' : 'max-w-3xl')}>
-          <div className="grid min-w-0 grid-cols-1 content-start gap-6">
-            <header className="grid grid-cols-1 gap-1">
-              <h1 className="text-xl font-semibold tracking-tight break-words">{task.title}</h1>
-              <p className="text-xs text-muted-foreground">
-                {project?.name ?? task.projectId} · {checkTally(task)} · <span className="whitespace-nowrap">updated {formatWhen(task.updatedAt)}</span>
-              </p>
-            </header>
-
-            <PhaseStepper state={task.phase} stateTitle={phaseTitle(task.phase)} position={position + 1} total={ids.length} />
-
-            <TaskDetails task={task} phaseOptions={phaseOptions}>
-              <div className="grid grid-cols-1 gap-6">
-                {task.description ? (
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap">{task.description}</p>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No description recorded. Add the requirement, scope and constraints with Edit task.</p>
-                )}
-
-                <section aria-labelledby="checks-heading" className="grid grid-cols-1 gap-2">
-                  <h2 id="checks-heading" className="text-sm font-semibold">Acceptance checks</h2>
-                  {task.acceptanceChecks.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No acceptance checks yet.</p>
-                  ) : (
-                    <ul className="divide-y rounded-lg border">
-                      {task.acceptanceChecks.map(check => (
-                        <li key={check.id} className="flex items-start justify-between gap-3 px-3 py-2">
-                          <span className="min-w-0 text-sm">{check.text}</span>
-                          <CheckState state={check.state} />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <p className="text-xs text-muted-foreground">Recorded by you. A state here is not evidence that a check ran.</p>
-                </section>
-              </div>
-            </TaskDetails>
-
-            <SessionWorkspace
-              task={task}
-              sessions={taskSessions}
-              templates={templates}
-              providers={providers}
-              initial={initial}
-              resultSchema={RESULT_OUTPUT_SCHEMA}
-              decisions={decisions}
-              evidence={evidenceList}
-              beside={besideProps}
-            />
-          </div>
-          {besidePane ? (
-            <>
-              <section aria-label="Session beside" className="hidden min-w-0 content-start rounded-lg border p-4 @[56rem]:sticky @[56rem]:top-0 @[56rem]:grid @[56rem]:max-h-dvh @[56rem]:overflow-y-auto">
-                <SessionWorkspace
-                  key={besideRequested}
-                  pane="beside"
-                  task={besidePane.task}
-                  sessions={besidePane.sessions}
-                  templates={templates}
-                  providers={providers}
-                  initial={besidePane.initial}
-                  resultSchema={RESULT_OUTPUT_SCHEMA}
-                  beside={besideProps}
-                />
-              </section>
-              <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground @[56rem]:hidden">
-                A second session is open beside this one, but there is not room to show both here. Widen the window or hide the task panel, or{' '}
-                <a href={`/tasks/${besidePane.task.id}?session=${besideRequested}`} className="font-medium text-foreground underline">open it on its own</a>.
-              </p>
-            </>
-          ) : null}
-          </div>
-        </div>
-
-        <TaskInspector
-          id="task-panel"
-          panels={[
+      <TaskWorkspaceViews
+        header={header}
+        agent={agent}
+        code={code}
+        review={reviewView}
+        panels={{
+          agent: [
             { id: 'context', label: 'Context', content: context },
-            { id: 'changes', label: 'Changes', content: <TaskChanges key={task.id} taskId={task.id} /> },
+            { id: 'changes', label: 'Changes', content: changesPanel },
             { id: 'evidence', label: 'Evidence', content: evidencePanel },
-            { id: 'handoff', label: 'Handoff', content: <TaskHandoff taskId={task.id} /> },
-          ]}
-        />
-      </div>
+            { id: 'handoff', label: 'Handoff', content: handoffPanel },
+          ],
+          code: [
+            { id: 'context', label: 'Context', content: context },
+          ],
+          review: [
+            { id: 'changes', label: 'Changes', content: changesPanel },
+            { id: 'context', label: 'Context', content: context },
+          ],
+        }}
+      />
     </>
   );
 }

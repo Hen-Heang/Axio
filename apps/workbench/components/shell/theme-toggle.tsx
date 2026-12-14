@@ -30,8 +30,19 @@ export function ThemeToggle() {
   const stored = usePreference(THEME_KEY);
   const preference: ThemePreference = stored === 'light' || stored === 'dark' ? stored : 'system';
 
+  // The pre-paint script sets the class before first paint, but hydrating <html> can
+  // drop it, so the stored choice is applied again once the page is interactive.
   // Following the system means following its changes too.
   useEffect(() => {
+    // Read storage itself: during hydration `preference` is still the server's "system".
+    let actual = preference;
+    try {
+      const saved = window.localStorage.getItem(THEME_KEY);
+      if (saved === 'light' || saved === 'dark') actual = saved;
+    } catch {
+      // Storage blocked: the in-memory preference is all there is.
+    }
+    apply(actual);
     if (preference !== 'system') return;
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const follow = () => apply('system');

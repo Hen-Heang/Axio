@@ -47,7 +47,7 @@ test('a label that starts with the query ranks first', () => {
 test('nothing in the palette starts a session or changes a record', () => {
   for (const entry of paletteEntries(index, engineering, { onTaskPage: true })) {
     if (entry.href) assert.ok(entry.href.startsWith('/') && !entry.href.startsWith('//'), `${entry.id} stays on this app`);
-    else assert.match(entry.action ?? '', /^(theme-(system|light|dark)|toggle-sidebar|toggle-task-panel)$/, `${entry.id} only changes the display`);
+    else assert.match(entry.action ?? '', /^(theme-(system|light|dark)|toggle-sidebar|toggle-task-panel|view-(code|agent|review))$/, `${entry.id} only changes the display`);
   }
   const template = entries.find(entry => entry.id === 'template:debug')!;
   assert.equal(template.href, '/?template=debug', 'a template opens Home with it chosen; the person starts the session');
@@ -56,6 +56,12 @@ test('nothing in the palette starts a session or changes a record', () => {
 test('the task panel command appears only on a task page, and the index is optional', () => {
   assert.ok(!entries.some(entry => entry.action === 'toggle-task-panel'));
   assert.ok(paletteEntries(index, engineering, { onTaskPage: true }).some(entry => entry.action === 'toggle-task-panel'));
+  // The view commands exist only on a task page, where there is a workspace to switch.
+  assert.ok(!entries.some(entry => entry.action?.startsWith('view-')));
+  assert.deepEqual(
+    paletteEntries(index, engineering, { onTaskPage: true }).filter(entry => entry.action?.startsWith('view-')).map(entry => entry.label),
+    ['View: Code', 'View: Agent', 'View: Review'],
+  );
   const bare = paletteEntries(null, engineering, { onTaskPage: false });
   assert.ok(bare.some(entry => entry.group === 'Engineering' && entry.href === '/engineering/quality'));
   assert.ok(!bare.some(entry => entry.group === 'Tasks'));
