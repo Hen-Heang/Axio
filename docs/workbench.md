@@ -247,7 +247,11 @@ below that) holds the navigation, in this order:
   **Projects** heading above the tree opens the projects screen.
 - **Engineering** is a collapsible group for the read-only reference; it starts open on
   its own pages and closed elsewhere, and is a single icon in the collapsed rail.
-- **Settings** and the theme sit at the foot.
+- **Settings** and the theme sit at the foot. Settings holds the AI client switch, the
+  location of the records, **Reset layout** (the sidebar, the task panel's width,
+  visibility and tab in each view, and the open project-tree rows go back to their
+  defaults; drafts, the theme and records are not touched), every keyboard shortcut in
+  one list, and the version.
 
 Tools without a screen (workflows, connections, knowledge) are not listed at all.
 
@@ -341,7 +345,13 @@ reviews/<task-id>.json           TaskReviewRecord: baseline, findings, check-to-
 tasks/<task-id>.quality-link     the task's attached run (+ the working-tree fingerprint for a workbench run)
 ```
 
-Writes go to a temporary sibling and are renamed into place. A record that no longer
+Writes go to a temporary sibling and are renamed into place. On Windows a rename onto a
+file that is open at that moment (a concurrent read, an antivirus scan, the search
+indexer) can fail with EPERM, EACCES or EBUSY although it would succeed a moment
+later, so those three codes are retried up to ten times with a growing delay
+(about 0.8 s in all; `lib/server/replace-file.ts`). Any other error is reported. A
+session that cannot be saved says whether it reached its size limit or the data home
+could not be written. A record that no longer
 validates is listed as unreadable on the page and left on disk untouched. A turn's
 output log may contain whatever the assistant read in the project, so it is as
 sensitive as the project itself. It stays in the data home.
@@ -507,8 +517,28 @@ turn; nothing loops, retries or runs in the background.
   grid containers without an explicit column let long names widen phone layouts, and
   one test depended on another having created the data home.
 
+### Memory
+
+`npm run measure:memory --workspace @ax-harness/workbench` measures the task page in
+Chromium through the DevTools protocol, after forced garbage collection, against the
+same isolated server and scratch records as the browser tests. It reports and does not
+assert, so it is not part of `npm run check`. Measured on 2026-12-14 (Windows, 1920×1080,
+two synthetic projects with six-turn manual sessions; identical in three runs):
+
+| Scenario | JS heap (MB) | DOM nodes | Event listeners |
+| --- | ---: | ---: | ---: |
+| One session (Agent) | 5.0 | 1670 | 425 |
+| Two sessions side by side (Agent) | 5.1 | 2055 | 431 |
+| Two sessions after 60 view switches | 6.4 | 2079 | 431 |
+
+A second session adds about 0.1 MB and 385 DOM nodes. View switching leaves the DOM
+and the listener count flat, so it does not leak listeners or duplicate a session. The
+heap grows once and then stays level (6.5 MB after 120 switches). These figures cover
+the page only, not the Next.js server or an AI client.
+
 ## Known limitations
 
+- Phase 2 evaluated search, language coverage and the product name without changing them; findings and open decisions are in [axio-phase-2.md](axio-phase-2.md).
 - Windows only has been exercised. macOS and Linux are untested.
 - Browser tests run in Chromium only.
 - A browser cannot supply a folder's absolute path, so the path is typed.

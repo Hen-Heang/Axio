@@ -7,6 +7,7 @@ import { Button } from '@ax-harness/reference/components/ui/button';
 import { AddFinding, announceReviewChange, FindingList, REVIEW_CHANGED } from '@/components/review-findings';
 import { FormError } from '@/components/fields';
 import { get, send } from '@/lib/client/api';
+import { formatWhen } from '@/lib/format';
 
 interface ChangeEntry {
   path: string;
@@ -198,7 +199,7 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
 
       {snapshot?.baseline ? (
         <div className="grid gap-1 text-xs text-muted-foreground">
-          <p>Compared with the baseline recorded {new Date(snapshot.baseline.capturedAt).toLocaleString()}. A baseline shows what changed after it, not who changed it.</p>
+          <p>Compared with the baseline recorded {formatWhen(snapshot.baseline.capturedAt)}. A baseline shows what changed after it, not who changed it.</p>
           {snapshot.baseline.headMoved ? <p className="text-warning">HEAD has moved since the baseline. Committed changes no longer appear here.</p> : null}
           {snapshot.baseline.uncompared ? <p>{snapshot.baseline.uncompared} secret-looking path{snapshot.baseline.uncompared === 1 ? ' is' : 's are'} never read, so not compared.</p> : null}
           {snapshot.baseline.truncated ? <p>More than 2000 paths changed; the comparison is incomplete.</p> : null}

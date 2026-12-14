@@ -33,6 +33,17 @@ export function setPreference(key: string, value: string): void {
   for (const listener of listeners) listener();
 }
 
+/** Forgets a choice, so the default applies again. */
+export function clearPreference(key: string): void {
+  memory.delete(key);
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Nothing stored.
+  }
+  for (const listener of listeners) listener();
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

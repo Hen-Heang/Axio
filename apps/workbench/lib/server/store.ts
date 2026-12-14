@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { appendFile, mkdir, open, readdir, rename, rm } from 'node:fs/promises';
+import { appendFile, mkdir, open, readdir, rm } from 'node:fs/promises';
+import { replaceFile } from './replace-file';
 import { basename, join } from 'node:path';
 import {
   applyTaskUpdate, createTaskRecord, emptyTaskReview, validateTaskReview, getSkill, isIdentifier, parseTemplate, skillIds, skillTemplate, validateSessionRecord,
@@ -131,12 +132,19 @@ async function readBounded(file: string, limit: number = MAX_RECORD_BYTES): Prom
   }
 }
 
+/** A record larger than its limit; reported as such, unlike other storage failures. */
+class RecordTooLarge extends Error {
+  constructor() {
+    super('Record exceeds the size limit.');
+  }
+}
+
 async function writeAtomic(file: string, value: unknown, limit: number = MAX_RECORD_BYTES): Promise<void> {
   await writeTextAtomic(file, `${JSON.stringify(value, null, 2)}\n`, limit);
 }
 
 async function writeTextAtomic(file: string, text: string, limit: number): Promise<void> {
-  if (Buffer.byteLength(text) > limit) throw new Error('Record exceeds the size limit.');
+  if (Buffer.byteLength(text) > limit) throw new RecordTooLarge();
   const temporary = `${file}.${randomBytes(4).toString('hex')}.tmp`;
   const handle = await open(temporary, 'wx');
   try {
@@ -146,7 +154,8 @@ async function writeTextAtomic(file: string, text: string, limit: number): Promi
     await handle.close();
   }
   try {
-    await rename(temporary, file);
+    // Retried briefly on Windows, where a rename over an open file can fail for a moment.
+    await replaceFile(temporary, file);
   } catch (error) {
     await rm(temporary, { force: true });
     throw error;
@@ -525,8 +534,11 @@ export class WorkbenchStore {
     try {
       await mkdir(this.sessionsDirectory, { recursive: true });
       await writeAtomic(this.sessionFile(record.id), valid.record, MAX_SESSION_BYTES);
-    } catch {
-      return { ok: false, error: { code: 'storage', message: 'The session could not be saved. It may have reached its size limit.' } };
+    } catch (error) {
+      const message = error instanceof RecordTooLarge
+        ? 'The session could not be saved: it has reached its size limit.'
+        : 'The session could not be saved. The data home could not be written; try again.';
+      return { ok: false, error: { code: 'storage', message } };
     }
     return { ok: true, value: valid.record };
   }

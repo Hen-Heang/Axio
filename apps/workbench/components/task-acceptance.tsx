@@ -7,6 +7,7 @@ import { Button } from '@ax-harness/reference/components/ui/button';
 import { Field, FormError, Select, TextArea } from '@/components/fields';
 import { AddFinding, announceReviewChange, FindingList, REVIEW_CHANGED } from '@/components/review-findings';
 import { get, send } from '@/lib/client/api';
+import { formatWhen } from '@/lib/format';
 
 interface ReviewReply {
   review: TaskReviewRecord;
@@ -133,7 +134,7 @@ export function TaskAcceptance({ taskId, gates }: { taskId: string; gates: Array
             <h3 className="text-sm font-semibold">Decision</h3>
             {state.review.decision ? (
               <p className="text-sm">
-                {state.review.decision.outcome === 'accepted' ? 'Accepted' : 'Changes requested'} on {new Date(state.review.decision.decidedAt).toLocaleString()}
+                {state.review.decision.outcome === 'accepted' ? 'Accepted' : 'Changes requested'} on {formatWhen(state.review.decision.decidedAt)}
                 {state.review.decision.outcome === 'accepted'
                   ? state.review.decision.verifiedByEvidence ? ' · every check verified by a recorded run' : ' · some checks rest on your own record'
                   : ''}

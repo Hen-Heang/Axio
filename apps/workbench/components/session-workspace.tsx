@@ -16,6 +16,7 @@ import { get, send } from '@/lib/client/api';
 import { useDraft } from '@/lib/client/drafts';
 import type { ProviderStatus, SessionDetail, TemplateSummary } from '@/lib/client/types';
 import { withView } from '@/lib/workspace-view';
+import { formatWhen } from '@/lib/format';
 
 /**
  * The AI session workspace for one task: pick or start a session, follow the
@@ -33,7 +34,7 @@ const SESSION_STATUS: Record<SessionRecord['status'], string> = {
 
 function sessionLabel(session: SessionRecord): string {
   const who = session.approval ? 'Implementation' : session.provider === 'manual' ? 'Manual' : 'Claude Code';
-  return `${who} · ${session.template?.id ?? 'no template'} · ${new Date(session.createdAt).toLocaleString()} · ${SESSION_STATUS[session.status]}`;
+  return `${who} · ${session.template?.id ?? 'no template'} · ${formatWhen(session.createdAt)} · ${SESSION_STATUS[session.status]}`;
 }
 
 /** ⌘/Ctrl+Enter sends from a composer field, as in most chat and code tools. */
@@ -277,7 +278,7 @@ export function SessionWorkspace({
       {!starting && session && detail ? (
         <div className="grid min-w-0 grid-cols-1 gap-5">
           <p className="text-xs text-muted-foreground">
-            {session.approval ? `Implementation · approved ${new Date(session.approval.approvedAt).toLocaleString()} · manual` : session.provider === 'manual' ? 'Manual session' : 'Claude Code · read-only plan mode'} · {SESSION_STATUS[session.status]}
+            {session.approval ? `Implementation · approved ${formatWhen(session.approval.approvedAt)} · manual` : session.provider === 'manual' ? 'Manual session' : 'Claude Code · read-only plan mode'} · {SESSION_STATUS[session.status]}
             {session.template ? ` · template ${session.template.id}${session.template.edited ? ' (edited)' : ''}` : ''}
           </p>
           <Conversation session={session} history={detail.history} liveEvents={liveEvents} streaming={streaming} label={besideMode ? 'Conversation beside' : 'Conversation'} />
