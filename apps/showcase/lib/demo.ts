@@ -26,7 +26,7 @@ export interface DemoTemplate {
   body: string;
 }
 
-/** Abbreviated versions of three built-in templates; Axweft's own are longer. */
+/** Abbreviated versions of three built-in templates; Axio's own are longer. */
 export const DEMO_TEMPLATES: readonly DemoTemplate[] = [
   {
     id: 'investigate',

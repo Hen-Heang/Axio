@@ -11,7 +11,7 @@ export function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === '/unlock') {
     const token = configuredToken();
     if (!token || !isLoopbackHost(request.headers.get('host')) || !sameSecret(request.nextUrl.searchParams.get('token'), token)) {
-      return new NextResponse('This link is not valid for the running Axweft. Use the link printed when it started.', {
+      return new NextResponse('This link is not valid for the running Axio. Use the link printed when it started.', {
         status: 403,
         headers: { 'content-type': 'text/plain; charset=utf-8', 'referrer-policy': 'no-referrer' },
       });

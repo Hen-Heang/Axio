@@ -27,7 +27,7 @@ and validating agent harnesses, MCP, evaluation, and delivery practices.
 - Quality pipeline planning that keeps passed, failed, unavailable and unrun
   distinct, a lifecycle with bounded retries, eval scoring, and handoff checking.
 - An installable `ax` command with `--help`, `--version`, and a usage exit code for
-  anything it does not recognise, published from its own package so the library Axweft
+  anything it does not recognise, published from its own package so the library Axio
   consumes carries no CLI code.
 - `ax init` creates a complete starter surface for Claude Code: entrypoint,
   conservative settings, project metadata, rules, ten `ax-` prefixed commands,
@@ -47,16 +47,16 @@ and validating agent harnesses, MCP, evaluation, and delivery practices.
 - Profile confirmation for build systems that more than one profile could serve: a
   `package.json` alone no longer selects a stack, and an unconfirmed root says what
   it looked for instead of guessing.
-- A read-only **engineering reference** inside Axweft, under `/engineering`: an
+- A read-only **engineering reference** inside Axio, under `/engineering`: an
   overview whose status labels come from the definitions, architecture and workflow
   diagrams with a full text alternative, pages for every building block, a
   configuration explorer, quality, evals, example runs, adoption with a stack
   simulator, and docs. It renders an allowlisted catalog, and tests assert it can reach
   no repository file. It replaced the public AX Engineering Console, retired on
   2026-11-30 (kept as the tag `archive/web-console-v0.3.0`).
-- Browser verification of every Axweft screen and engineering page at six widths, with
+- Browser verification of every Axio screen and engineering page at six widths, with
   automated accessibility checks in light and dark, run as part of `npm run check`.
-- **Axweft (Experimental, formerly AX Workbench).** `npm run axweft` starts a local-only AI
+- **Axio (Experimental, formerly Axweft and AX Workbench).** `npm run axio` starts a local-only AI
   development workspace on `127.0.0.1` and opens it. Capture a task, start a session
   from a prompt template generated from the harness skills (or your own), and talk to
   your installed Claude Code about it in read-only plan mode. You can also copy the
@@ -64,7 +64,7 @@ and validating agent harnesses, MCP, evaluation, and delivery practices.
   structured results, shown as unverified claims, stay with the task in a per-user
   data directory outside any repository. Claude Code is off until you turn it on. The
   workbench does not edit code, run checks or write to Git yet. See
-  [Axweft](docs/workbench.md).
+  [Axio](docs/workbench.md).
 
 The harness **runs the quality gates a project declares** through
 `ax quality --execute`, and **carries out Git, pull request and deployment plans** a
@@ -91,7 +91,7 @@ Core owns the contracts and depends on nothing above it:
                     ▲
         ┌───────────┴───────────┐
    @ax-harness/cli       @ax-harness/workbench
-      (the ax command)      (Axweft, local only)
+      (the ax command)      (Axio, local only)
 ```
 
 Adapters translate the neutral contracts for one client and are never the source of
@@ -201,7 +201,7 @@ Run `npx playwright install chromium` once before the browser tests can run.
 git clone https://github.com/Hen-Heang/ax-engineering-harness
 cd ax-engineering-harness
 npm ci
-npm run build                 # core, CLI, and Axweft
+npm run build                 # core, CLI, and Axio
 npm link --workspace @ax-harness/cli
 ```
 
@@ -239,19 +239,19 @@ rather than telling you to type a command you have not installed.
 Repository verification:
 
 ```sh
-npm run axweft              # build if needed, start Axweft on 127.0.0.1 and open it
-npm run dev                 # develop Axweft locally
-npm run build               # core, CLI, Axweft and the static showcase
-npm test                    # core, CLI and Axweft unit tests
+npm run axio                # build if needed, start Axio on 127.0.0.1 and open it
+npm run dev                 # develop Axio locally
+npm run build               # core, CLI, Axio and the static showcase
+npm test                    # core, CLI and Axio unit tests
 npm run typecheck
 npm run lint
-npm run e2e                 # Axweft and showcase browser tests, with accessibility checks
+npm run e2e                 # Axio and showcase browser tests, with accessibility checks
 npm run showcase            # export the static showcase to apps/showcase/out/
 npm run showcase:publish    # upload it to production (a deployment: approve each time)
 npm run check               # build, typecheck, lint, test, e2e, in that order
 ```
 
-`npm run workbench` still works and is the same as `npm run axweft`.
+`npm run axweft` and `npm run workbench` still work and are the same as `npm run axio`.
 
 `check` runs the Harness typecheck, tests, and build, not legacy Java builds.
 
@@ -448,7 +448,7 @@ harness/evals/        Evaluation definitions
 harness/runs/         Example run records, never real executions
 packages/cli/         The `ax` command, its tests, and its stack fixtures
 packages/reference/   The read-only engineering reference (catalog, views, UI), shared and pure
-apps/workbench/       Axweft, the local-only application and its engineering reference (never deployed)
+apps/workbench/       Axio, the local-only application and its engineering reference (never deployed)
 apps/showcase/        The static public showcase: landing page and reference views, plain files only
 docs/                 Architecture, audit, configuration, building blocks, plan
 AGENTS.md             Shared instructions and preservation boundaries
@@ -511,11 +511,11 @@ includes explicitly allowlisted safe files.
 
 ### Unified local workspace
 
-Start Axweft with `npm run axweft` (`npm run workbench` also works). The **Engineering**
+Start Axio with `npm run axio` (`npm run workbench` also works). The **Engineering**
 group in the sidebar holds the read-only reference: overview, architecture and workflow,
 agents, skills, profiles, policies and tools, quality gates, evals and example runs,
 adoption, configuration and docs. These views describe the harness; they are not
-evidence about your tasks. Axweft is local only: never deploy it.
+evidence about your tasks. Axio is local only: never deploy it.
 
 ## Engineering reference and roadmap
 
@@ -525,7 +525,7 @@ command, and records no execution, and tests enforce that. Gate execution lives 
 CLI, not here. Example runs and evals stay labelled as examples.
 
 The public **AX Engineering Console** (`apps/web`) that first showed these views was
-retired on 2026-11-30, when Axweft took them over. Its last version is the tag
+retired on 2026-11-30, when Axio took them over. Its last version is the tag
 `archive/web-console-v0.3.0`, and [its documentation](docs/web-console.md) is kept as a
 record. Its public role passes to the static [showcase](docs/showcase.md)
 (`apps/showcase`), live at https://ax-engineering-harness.henheang.site: a product page

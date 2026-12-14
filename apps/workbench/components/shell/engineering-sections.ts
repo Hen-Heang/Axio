@@ -4,7 +4,7 @@ import {
 } from '@ax-harness/reference/lib/sections';
 
 /**
- * Axweft's view of the shared reference sections, mounted under /engineering. The
+ * Axio's view of the shared reference sections, mounted under /engineering. The
  * grouping itself lives in the reference package, so the static showcase lists the
  * same sections. A section with more than one page gets a row of tabs above its pages,
  * so the sidebar stays short while every reference view remains one click away.

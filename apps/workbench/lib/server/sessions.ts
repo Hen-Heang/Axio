@@ -80,12 +80,12 @@ export interface StartInput {
 }
 
 /**
- * Why Claude Code cannot be the client for an implementation session in Axweft.
+ * Why Claude Code cannot be the client for an implementation session in Axio.
  * Editing headlessly needs `acceptEdits` or a bypass, which this repository forbids,
  * so the person's own interactive client, which asks before each change, does it.
  */
 export const IMPLEMENTATION_PROVIDER_REFUSAL =
-  'Axweft starts Claude Code read-only, and never with acceptEdits or a bypass. Choose Manual: run the prompt in your own Claude Code or IDE, which asks you before each edit, then paste the reply back.';
+  'Axio starts Claude Code read-only, and never with acceptEdits or a bypass. Choose Manual: run the prompt in your own Claude Code or IDE, which asks you before each edit, then paste the reply back.';
 
 export class SessionManager {
   private readonly live = new Map<string, Live>();
@@ -128,7 +128,7 @@ export class SessionManager {
       const ended = finishTurn(current, {
         status: 'failed',
         exitCode: null,
-        error: 'Axweft stopped while this turn was running. Output received before that is kept.',
+        error: 'Axio stopped while this turn was running. Output received before that is kept.',
       }, this.now());
       return ended.valid ? ended.record : null;
     });
@@ -316,7 +316,7 @@ export class SessionManager {
     if (busy !== null) {
       return conflict(busy === session.id
         ? 'A turn is already running in this session.'
-        : 'Another session is running. Axweft runs one AI client at a time; wait for it or stop it.');
+        : 'Another session is running. Axio runs one AI client at a time; wait for it or stop it.');
     }
     // Claim the single slot before anything asynchronous can let another turn in.
     const live: Live = { turn: 0, events: [], listeners: new Set(), cancel: () => undefined };

@@ -32,7 +32,7 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   pure — no server code, no filesystem access at run time, no records — because a
   static public showcase may render it. Apps import it by subpath, never through a
   barrel, so a client component cannot pull the catalog in by accident.
-- `apps/workbench` is **Axweft**, the one application: a local-only workspace that reads
+- `apps/workbench` is **Axio**, the one application: a local-only workspace that reads
   the person's records and registered project roots, with the read-only engineering
   reference under `/engineering`. Never deploy it, never bind it beyond 127.0.0.1, and
   never add deployment configuration. See `docs/workbench.md`.
@@ -40,7 +40,7 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   only as the tag `archive/web-console-v0.3.0`. Do not restore it.
 - `apps/showcase` is the only public surface: a static export (`output: 'export'`) of a
   landing page and the reference views. It must never gain a server route, server
-  action, middleware, environment read, record access or an import of Axweft; its tests
+  action, middleware, environment read, record access or an import of Axio; its tests
   enforce that. It is published by uploading its built `out/` files with
   `npm run showcase:publish`, which strips the token file the Vercel CLI writes there —
   never by a hosted build of this repository. Publishing it is a deployment and needs explicit approval

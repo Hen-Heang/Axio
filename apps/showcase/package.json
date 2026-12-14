@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Static public showcase of Axweft and the AX Engineering Harness. Exported to plain files: no server, no API routes, no records.",
+  "description": "Static public showcase of Axio and the AX Engineering Harness. Exported to plain files: no server, no API routes, no records.",
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 4320",
     "build": "next build",

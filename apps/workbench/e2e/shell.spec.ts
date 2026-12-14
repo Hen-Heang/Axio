@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 
 test('the sidebar lists only screens that exist, with New session first', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: 'Main' });
-  const sidebar = page.getByRole('complementary', { name: 'Axweft' });
+  const sidebar = page.getByRole('complementary', { name: 'Axio' });
   await expect(sidebar.getByRole('link', { name: 'New session' })).toHaveAttribute('href', '/');
   for (const name of ['Home', 'Tasks', 'AI Sessions', 'Prompt Library']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Projects', exact: true })).toHaveAttribute('href', '/projects');
@@ -25,8 +25,8 @@ test('the sidebar lists only screens that exist, with New session first', async 
 });
 
 test('the sidebar collapses to an icon rail and stays collapsed after a reload', async ({ page }) => {
-  const sidebar = page.getByRole('complementary', { name: 'Axweft' });
-  const brand = sidebar.getByRole('link', { name: 'Axweft' });
+  const sidebar = page.getByRole('complementary', { name: 'Axio' });
+  const brand = sidebar.getByRole('link', { name: 'Axio' });
   await expect(brand.locator('svg')).toHaveAttribute('aria-hidden', 'true');
   const collapse = page.getByRole('button', { name: 'Collapse sidebar' });
   await expect(collapse).toHaveAttribute('aria-expanded', 'true');
@@ -150,11 +150,11 @@ test('the command palette finds work and commands, by keyboard, without leaving 
   await page.goto('/tasks');
 
   // The Search button opens it; Escape closes it and focus goes back to the button.
-  const searchButton = page.getByRole('complementary', { name: 'Axweft' }).getByRole('button', { name: 'Search' });
+  const searchButton = page.getByRole('complementary', { name: 'Axio' }).getByRole('button', { name: 'Search' });
   await searchButton.click();
   const dialog = page.getByRole('dialog', { name: 'Command palette' });
   await expect(dialog).toBeVisible();
-  const field = dialog.getByRole('combobox', { name: 'Search Axweft' });
+  const field = dialog.getByRole('combobox', { name: 'Search Axio' });
   await expect(field).toBeFocused();
   await expect(dialog.getByRole('group', { name: 'Commands' })).toBeVisible();
   expect(await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze().then(result => result.violations.map(violation => violation.id))).toEqual([]);
@@ -213,7 +213,7 @@ test('Settings resets the layout without touching drafts or the theme, and lists
   await page.goto('/settings');
   await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
   await expect(page.getByText('⌘K / Ctrl+K')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'About' })).toContainText(/Axweft \d+\.\d+\.\d+ · Experimental · Local only/);
+  await expect(page.getByRole('region', { name: 'About' })).toContainText(/Axio \d+\.\d+\.\d+ · Experimental · Local only/);
   await page.getByRole('button', { name: 'Reset layout' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Layout reset.' })).toBeVisible();
   await expect(page.locator('html')).not.toHaveAttribute('data-sidebar', 'collapsed');

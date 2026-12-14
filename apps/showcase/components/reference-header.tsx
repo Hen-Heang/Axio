@@ -11,7 +11,7 @@ const SECTIONS = referenceSections(REFERENCE_BASE);
 
 /**
  * Above every reference page: where you are (Reference › section › entry), then tabs
- * between the section's pages when it has more than one — the same tabs Axweft shows.
+ * between the section's pages when it has more than one — the same tabs Axio shows.
  */
 export function ReferenceHeader() {
   const pathname = usePathname();

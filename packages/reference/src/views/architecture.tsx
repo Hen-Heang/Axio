@@ -1,4 +1,4 @@
-// The architecture view of the engineering reference. Mounted by Axweft under /engineering
+// The architecture view of the engineering reference. Mounted by Axio under /engineering
 // and by the static showcase; `base` is the mount point, used for the links it builds.
 import { GraphView } from '../components/console/graph-view';
 import { architectureGraph } from '../lib/graph';

@@ -1,12 +1,12 @@
-# Axweft (Experimental)
+# Axio (Experimental)
 
-Axweft is the product name of the local AI engineering workspace. Package names, data directories, environment variables, session records and API routes remain unchanged.
+Axio is the product name of the local AI engineering workspace. Package names, data directories, environment variables, session records and API routes remain unchanged.
 
 ## Unified engineering reference
 
-Run `npm run axweft` or the compatible `npm run workbench`. Open the **Engineering** group in the sidebar to browse the former console's reference views inside the local application. They are grouped into ten sections (Overview, Architecture, Agents, Skills, Profiles, Policies & Tools, Quality, Adoption, Configuration, Docs); a section with several pages, such as Quality (gates, evals, example runs), shows tabs between them. The reference routes are namespaced under `/engineering` so they do not conflict with local projects or tasks. They use the existing allowlisted catalog and do not read project records or execute tools. Each page checks the local access guard. Example runs, evaluations and simulations remain examples, not evidence of actual execution.
+Run `npm run axio` or the compatible `npm run workbench`. Open the **Engineering** group in the sidebar to browse the former console's reference views inside the local application. They are grouped into ten sections (Overview, Architecture, Agents, Skills, Profiles, Policies & Tools, Quality, Adoption, Configuration, Docs); a section with several pages, such as Quality (gates, evals, example runs), shows tabs between them. The reference routes are namespaced under `/engineering` so they do not conflict with local projects or tasks. They use the existing allowlisted catalog and do not read project records or execute tools. Each page checks the local access guard. Example runs, evaluations and simulations remain examples, not evidence of actual execution.
 
-Axweft is the repository's only application. The public `apps/web` console was retired on 2026-11-30 after its views, tests and navigation had moved here; its last version is the tag `archive/web-console-v0.3.0`, and [its documentation](web-console.md) is kept as a record. `npm run axweft` starts Axweft, `npm run dev` develops it, and `npm run build`, `test`, `lint`, `e2e` and `check` cover the harness core, the CLI and Axweft.
+Axio is the repository's only application. The public `apps/web` console was retired on 2026-11-30 after its views, tests and navigation had moved here; its last version is the tag `archive/web-console-v0.3.0`, and [its documentation](web-console.md) is kept as a record. `npm run axio` starts Axio, `npm run dev` develops it, and `npm run build`, `test`, `lint`, `e2e` and `check` cover the harness core, the CLI and Axio.
 
 A local AI development workspace for one person. You register local repositories,
 capture a task, and talk to an assistant about it in a session that starts from a
@@ -66,10 +66,10 @@ development server through the same launcher.
    unrun.
 5. **Decide.** The decisions a task waits on appear as cards in the conversation,
    each with what is asked, the project and scope, the reason, the risks and the real
-   status, and only decisions Axweft enforces:
+   status, and only decisions Axio enforces:
    - **Approve the plan** (in Plan): moves the lifecycle to Implement through the task
      route, which refuses a move the lifecycle does not allow. The newest structured
-     result is shown as the assistant's unverified plan. Axweft records the new phase;
+     result is shown as the assistant's unverified plan. Axio records the new phase;
      it keeps no separate approval record yet.
    - **Approve changes for this task** (in Implement): opens the implementation session
      form, where the approval is given and recorded with the time and the working tree.
@@ -77,11 +77,11 @@ development server through the same launcher.
    - **Run the quality gates** (in Verify) and **Accept the change** (in Review): show
      the attached run's state and the review record's blockers or decision, and open
      the Evidence tab, where runs are authorised and the decision is made.
-   There is no card for tool permissions inside an assistant: Axweft does not enforce
+   There is no card for tool permissions inside an assistant: Axio does not enforce
    them.
 
    Beside them, **Evidence** cards summarise the task's technical record. Each card
-   names its source and is marked as one of three kinds: *observed by Axweft*,
+   names its source and is marked as one of three kinds: *observed by Axio*,
    *reported by the assistant · unverified*, or *recorded by you*:
    - **Changed files**: observed. This comes from Git status, read when the page loads.
      It shows the branch and HEAD, and when there is a baseline it leaves out files
@@ -102,10 +102,10 @@ development server through the same launcher.
      gate result.
    - **Ready to hand off**: appears once the task reaches Handoff or is accepted, and
      opens the Handoff tab.
-   A task with no record of any work shows no evidence cards. Axweft keeps no
+   A task with no record of any work shows no evidence cards. Axio keeps no
    screenshot or artifact records, so there is no card for them.
 6. **Implement (V0.4).** In the Implement phase, a new session is an
-   **Implementation** session by default. It is always manual: Axweft never starts
+   **Implementation** session by default. It is always manual: Axio never starts
    Claude Code with `acceptEdits` or a bypass, so Claude Code is not offered. Tick
    *I approve changes to this project for this task* and choose **Approve and start**.
    The approval is recorded on the session, and the working tree is recorded as the
@@ -395,7 +395,7 @@ The pure logic is in `harness/core/tasks/task.ts`; storage and HTTP are in the a
   real path with links and junctions resolved. Registering reads nothing inside it.
 - **Implementation approval**: core refuses a session record whose approval is on a
   non-manual provider or outside the Implement phase; the route also requires an
-  explicit `approved: true`. Axweft itself never edits the project.
+  explicit `approved: true`. Axio itself never edits the project.
 - **Quality execution**: only commands resolved from the project's own declaration
   run, only after a request carrying the digest of the plan the person reviewed, one
   run at a time, through AX Core's executor and its authorization check, with

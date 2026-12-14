@@ -318,7 +318,7 @@ test('a view never bypasses the access check', async ({ browser }) => {
   for (const view of ['code', 'agent', 'review']) {
     const response = await page.goto(`${ORIGIN}/tasks/anything?view=${view}`);
     expect(response?.status()).toBe(403);
-    await expect(page.getByText('Open Axweft with the link its launcher printed.')).toBeVisible();
+    await expect(page.getByText('Open Axio with the link its launcher printed.')).toBeVisible();
   }
   await context.close();
 });

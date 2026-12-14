@@ -10,13 +10,13 @@ import { formatWhen } from '@/lib/format';
 
 /*
  * The task's evidence as cards in the conversation. Each card says what kind of
- * evidence it is (observed by Axweft, reported by the assistant, or recorded by you)
+ * evidence it is (observed by Axio, reported by the assistant, or recorded by you)
  * and where it came from. The cards only read; their buttons open the panel where the
  * record lives.
  */
 
 const ORIGIN: Record<EvidenceOrigin, { label: string; icon: typeof Eye; className: string }> = {
-  observed: { label: 'Observed by Axweft', icon: Eye, className: 'text-foreground' },
+  observed: { label: 'Observed by Axio', icon: Eye, className: 'text-foreground' },
   assistant: { label: 'Reported by the assistant · unverified', icon: Bot, className: 'border-dashed text-muted-foreground' },
   human: { label: 'Recorded by you', icon: UserRound, className: 'text-foreground' },
 };
@@ -206,7 +206,7 @@ export function EvidenceCards({ cards }: { cards: EvidenceCard[] }) {
       <div className="grid gap-1">
         <h3 id={id} className="text-sm font-semibold">Evidence</h3>
         <p className="text-xs text-muted-foreground">
-          Each card says where it came from. Only what Axweft observed counts as a result; what the assistant reported stays a claim.
+          Each card says where it came from. Only what Axio observed counts as a result; what the assistant reported stays a claim.
         </p>
       </div>
       {cards.map(render)}

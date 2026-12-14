@@ -38,7 +38,7 @@ export default function Home() {
             <a href={SITE.repository} className={secondaryAction}><GitHubIcon /> View on GitHub</a>
           </div>
           <p className="text-xs text-muted-foreground">
-            Axweft runs only on your computer. This website is a static description of it; nothing here runs, records or calls an AI.
+            Axio runs only on your computer. This website is a static description of it; nothing here runs, records or calls an AI.
           </p>
         </header>
         <section aria-label="Product preview">
@@ -46,17 +46,17 @@ export default function Home() {
         </section>
       </div>
 
-      <Section id="why" eyebrow="Why Axweft" title="AI assistants are fast. Keeping their work reviewable is the hard part."
-        lead="Axweft does not replace your assistant. It gives each task a place where the requirement, the prompt, the conversation and the claimed result stay together and stay honest.">
+      <Section id="why" eyebrow="Why Axio" title="AI assistants are fast. Keeping their work reviewable is the hard part."
+        lead="Axio does not replace your assistant. It gives each task a place where the requirement, the prompt, the conversation and the claimed result stay together and stay honest.">
         <ul className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-2 lg:grid-cols-3">
           {PROBLEMS.map(item => (
             <li key={item.problem} className="flex flex-col gap-3 bg-background p-5">
               <h3 className="text-sm font-semibold">{item.problem}</h3>
               <p className="flex gap-2 text-sm text-muted-foreground">
-                <Minus className="mt-0.5 size-4 shrink-0" aria-hidden /><span><span className="sr-only">Without Axweft: </span>{item.before}</span>
+                <Minus className="mt-0.5 size-4 shrink-0" aria-hidden /><span><span className="sr-only">Without Axio: </span>{item.before}</span>
               </p>
               <p className="flex gap-2 text-sm">
-                <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /><span><span className="sr-only">With Axweft: </span>{item.after}</span>
+                <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /><span><span className="sr-only">With Axio: </span>{item.after}</span>
               </p>
             </li>
           ))}
@@ -82,7 +82,7 @@ export default function Home() {
       </Section>
 
       <Section id="workflow" eyebrow="Workflow" title="One task, from requirement to delivery"
-        lead="The lifecycle is defined by the harness. Axweft supports its first three stages today; the rest you carry out with your own tools, and Axweft says so instead of pretending.">
+        lead="The lifecycle is defined by the harness. Axio supports its first three stages today; the rest you carry out with your own tools, and Axio says so instead of pretending.">
         <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
           {STAGES.map((stage, index) => (
             <li key={stage.name} className={`flex flex-col gap-2 rounded-lg border p-4 ${stage.status === 'Planned' ? 'border-dashed' : 'bg-card'}`}>
@@ -99,7 +99,7 @@ export default function Home() {
       </Section>
 
       <Section id="security" eyebrow="Security and architecture" title="Built to stay on your machine, and to say what it did not check"
-        lead={<>The public site and the private workspace are separate programs. This one is a static export of the <Link href="/reference/" className={textLink}>engineering reference</Link>; Axweft is a local server only you can open.</>}>
+        lead={<>The public site and the private workspace are separate programs. This one is a static export of the <Link href="/reference/" className={textLink}>engineering reference</Link>; Axio is a local server only you can open.</>}>
         <ul className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
           {SECURITY.map(item => (
             <li key={item.title} className="flex flex-col gap-1.5 border-l-2 border-primary/50 pl-4">
@@ -113,7 +113,7 @@ export default function Home() {
       <Section id="start" eyebrow="Get started" title="Running in four commands"
         lead="You need Git and Node.js 24 to 26. The first start builds the application, then opens it in your browser on 127.0.0.1. No AI subscription is needed to try it: manual sessions work with any assistant.">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-          <CommandBlock commands={INSTALL} label="Commands to install and start Axweft" />
+          <CommandBlock commands={INSTALL} label="Commands to install and start Axio" />
           <ol className="grid grid-cols-1 gap-3 text-sm">
             {['Register a repository you work in, by its path.', 'Paste a task; its first line becomes the name.', 'Choose a prompt template and start a manual session, or turn on Claude Code.', 'Keep the reply and the structured result with the task, and decide the next move.'].map((step, index) => (
               <li key={step} className="flex gap-3">

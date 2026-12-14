@@ -45,7 +45,7 @@ test('there are no route handlers, middleware, proxy or server actions', async (
   }
 });
 
-test('nothing reads the filesystem, the environment or request data, or reaches Axweft', async () => {
+test('nothing reads the filesystem, the environment or request data, or reaches Axio', async () => {
   const files = [...await sources(join(appRoot, 'app')), ...await sources(join(appRoot, 'components')), ...await sources(join(appRoot, 'lib'))];
   assert.ok(files.length >= 18, `expected the app's sources, found ${files.length}`);
   for (const file of files) {
@@ -63,7 +63,7 @@ test('nothing reads the filesystem, the environment or request data, or reaches 
   }
 });
 
-test('the showcase depends on the reference package, never on Axweft', async () => {
+test('the showcase depends on the reference package, never on Axio', async () => {
   const manifest = JSON.parse(await readFile(join(appRoot, 'package.json'), 'utf8')) as {
     dependencies: Record<string, string>; devDependencies?: Record<string, string>; scripts: Record<string, string>;
   };

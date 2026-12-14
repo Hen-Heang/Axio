@@ -15,8 +15,9 @@
   },
   "scripts": {
     "prepare": "npm run build --workspace @ax-harness/core",
-    "axweft": "node apps/workbench/scripts/launch.mjs start --build-if-needed",
-    "workbench": "npm run axweft --",
+    "axio": "node apps/workbench/scripts/launch.mjs start --build-if-needed",
+    "axweft": "npm run axio --",
+    "workbench": "npm run axio --",
     "dev": "npm run build --workspace @ax-harness/core && npm run dev --workspace @ax-harness/workbench",
     "build": "npm run build --workspace @ax-harness/core && npm run build --workspace @ax-harness/cli && npm run build --workspace @ax-harness/workbench && npm run build --workspace @ax-harness/showcase",
     "typecheck": "npm run typecheck --workspace @ax-harness/core && npm run typecheck --workspace @ax-harness/cli && npm run typecheck --workspace @ax-harness/reference && npm run typecheck --workspace @ax-harness/workbench && npm run typecheck --workspace @ax-harness/showcase",

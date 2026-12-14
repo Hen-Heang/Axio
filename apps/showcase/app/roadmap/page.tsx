@@ -7,7 +7,7 @@ import { pageMetadata } from '@/lib/metadata';
 
 export const metadata = pageMetadata({
   title: 'Roadmap',
-  description: 'Which Axweft and AX Harness capabilities are implemented, experimental or planned, checked against the source.',
+  description: 'Which Axio and AX Harness capabilities are implemented, experimental or planned, checked against the source.',
   path: '/roadmap/',
 });
 
@@ -89,7 +89,7 @@ export default function RoadmapPage() {
             <h2 className="text-lg font-semibold tracking-tight">About subscriptions</h2>
             <div className="flex flex-col gap-3 text-sm text-muted-foreground text-pretty">
               <p>
-                Axweft starts your own installed, unmodified Claude Code program, signed in with your own account. It never reads that
+                Axio starts your own installed, unmodified Claude Code program, signed in with your own account. It never reads that
                 program’s credentials, never offers a Claude login of its own and never routes anyone’s plan for them.
               </p>
               <p>
@@ -99,7 +99,7 @@ export default function RoadmapPage() {
               </p>
               <p>
                 Usage counts against your own plan’s limits. Nothing here offers unlimited or free model access, and manual sessions work
-                with any assistant without Axweft starting anything.
+                with any assistant without Axio starting anything.
               </p>
             </div>
           </div>

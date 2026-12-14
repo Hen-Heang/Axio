@@ -52,7 +52,7 @@ async function probe() {
 
 const before = await probe();
 if (before === 'workbench') {
-  console.log(`\nAxweft is already running at ${origin}.`);
+  console.log(`\nAxio is already running at ${origin}.`);
   console.log('Use the link it printed when it started; every run has its own secret.');
   console.log('To start a fresh one, stop that one first (Ctrl+C in its terminal).\n');
   process.exit(0);
@@ -125,7 +125,7 @@ const child = spawn(process.execPath, [nextBin, mode, '--hostname', '127.0.0.1',
   env: { ...process.env, AX_WORKBENCH_TOKEN: token, NEXT_TELEMETRY_DISABLED: '1' },
 });
 
-console.log(`\nAxweft (${mode}) — open this link to unlock it for this run:\n\n  ${link}\n`);
+console.log(`\nAxio (${mode}) — open this link to unlock it for this run:\n\n  ${link}\n`);
 
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
 child.on('exit', code => process.exit(code ?? 0));

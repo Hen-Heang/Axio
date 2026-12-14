@@ -25,7 +25,7 @@ const COLUMNS = [
     title: 'Source',
     links: [
       { href: SITE.repository, label: 'GitHub repository' },
-      { href: docs('docs/workbench.md'), label: 'Axweft documentation' },
+      { href: docs('docs/workbench.md'), label: 'Axio documentation' },
       { href: docs('docs/showcase.md'), label: 'How this site is built' },
       { href: docs('LICENSE'), label: 'MIT licence' },
     ],
@@ -37,7 +37,7 @@ export function SiteFooter() {
     <footer className="border-t bg-muted/40">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr] lg:px-6">
         <div className="flex flex-col gap-3">
-          <p className="flex items-center gap-2 font-semibold tracking-tight"><BrandMark /> Axweft</p>
+          <p className="flex items-center gap-2 font-semibold tracking-tight"><BrandMark /> Axio</p>
           <p className="max-w-xs text-sm text-muted-foreground text-pretty">
             A local-first AI engineering workspace, built on the AX Engineering Harness. An experimental learning project.
           </p>

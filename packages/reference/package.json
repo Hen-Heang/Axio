@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Read-only engineering reference shared by Axweft and the static showcase: the allowlisted catalog, its views and UI primitives. No server code and no filesystem access at run time.",
+  "description": "Read-only engineering reference shared by Axio and the static showcase: the allowlisted catalog, its views and UI primitives. No server code and no filesystem access at run time.",
   "exports": {
     "./lib/*": "./src/lib/*.ts",
     "./components/*": "./src/components/*.tsx",

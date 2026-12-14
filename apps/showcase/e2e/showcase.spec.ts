@@ -37,7 +37,7 @@ test('every page loads, fits, has one main and one heading, and links only withi
     await expect(page.locator('h1'), path).toHaveCount(1);
     await expect(page.locator('h1'), path).not.toBeEmpty();
     await noSidewaysScroll(page, path);
-    // Links are built from the showcase's own base path, never Axweft's.
+    // Links are built from the showcase's own base path, never Axio's.
     await expect(page.locator('a[href^="/engineering"]'), path).toHaveCount(0);
   }
   expect(offsite, `requests left the site (${origin})`).toEqual([]);

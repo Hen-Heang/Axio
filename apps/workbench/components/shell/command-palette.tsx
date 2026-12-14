@@ -24,7 +24,7 @@ import { goToView } from '@/lib/client/workspace-view';
  * back where it was.
  */
 
-export const OPEN_PALETTE = 'axweft:open-palette';
+export const OPEN_PALETTE = 'axio:open-palette';
 
 const ENGINEERING_LINKS = ENGINEERING_SECTIONS.flatMap(section => section.pages.map(page => ({ section: section.label, label: page.label, href: page.href })));
 
@@ -169,7 +169,7 @@ export function CommandPalette() {
             aria-controls={listId}
             aria-autocomplete="list"
             aria-activedescendant={current ? optionId(current) : undefined}
-            aria-label="Search Axweft"
+            aria-label="Search Axio"
             value={query}
             onChange={event => { setQuery(event.target.value); setActive(0); }}
             onKeyDown={onKeyDown}

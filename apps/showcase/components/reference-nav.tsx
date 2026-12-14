@@ -8,7 +8,7 @@ import { REFERENCE_BASE } from './reference-base';
 
 const SECTIONS = referenceSections(REFERENCE_BASE);
 
-/** Every reference page, grouped as in Axweft. Pages of a multi-page section are indented under it. */
+/** Every reference page, grouped as in Axio. Pages of a multi-page section are indented under it. */
 export function ReferenceNav() {
   const pathname = usePathname();
   const current = activeSection(SECTIONS, pathname, REFERENCE_BASE);

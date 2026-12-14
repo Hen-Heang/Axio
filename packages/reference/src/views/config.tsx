@@ -1,4 +1,4 @@
-// The config view of the engineering reference. Mounted by Axweft under /engineering
+// The config view of the engineering reference. Mounted by Axio under /engineering
 // and by the static showcase; `base` is the mount point, used for the links it builds.
 import { ConfigTree } from '../components/console/config-tree';
 import { PageHeader } from '../components/console/page-header';

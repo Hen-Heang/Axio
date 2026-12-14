@@ -10,7 +10,7 @@ export default function NotFound() {
       <p className="font-mono text-xs text-muted-foreground">404</p>
       <h1 className="text-2xl font-semibold tracking-tight">Page not found</h1>
       <p className="max-w-xl text-sm text-muted-foreground">
-        There is no page at this address. This site is a static description of Axweft; the application itself runs only on your computer.
+        There is no page at this address. This site is a static description of Axio; the application itself runs only on your computer.
       </p>
       <div className="flex flex-wrap gap-2 pt-2">
         <Link href="/" className={primaryAction}>Home</Link>

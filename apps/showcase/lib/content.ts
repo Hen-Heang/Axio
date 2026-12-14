@@ -1,5 +1,5 @@
 /*
- * What the showcase says about Axweft, in one place so the home page, the features page
+ * What the showcase says about Axio, in one place so the home page, the features page
  * and the roadmap cannot disagree. Every statement here was checked against the source
  * and docs/workbench.md when it was written; a status says what exists, not what is hoped.
  *
@@ -9,12 +9,12 @@
 export type Status = 'Implemented' | 'Experimental' | 'Planned';
 
 export const SITE = {
-  name: 'Axweft',
+  name: 'Axio',
   url: 'https://ax-engineering-harness.henheang.site',
   repository: 'https://github.com/Hen-Heang/ax-engineering-harness',
   tagline: 'From requirements to reliable software.',
   description:
-    'Axweft is a local-first AI engineering workspace: your projects, AI assistants, reusable prompts and engineering workflows in one place on your own machine. Experimental.',
+    'Axio is a local-first AI engineering workspace: your projects, AI assistants, reusable prompts and engineering workflows in one place on your own machine. Experimental.',
 } as const;
 
 export const docs = (path: string) => `${SITE.repository}/blob/main/${path}`;
@@ -22,26 +22,26 @@ export const docs = (path: string) => `${SITE.repository}/blob/main/${path}`;
 export const INSTALL = `git clone ${SITE.repository}.git
 cd ax-engineering-harness
 npm ci
-npm run axweft`;
+npm run axio`;
 
-/** The screenshots in public/screens, captured from the real Axweft build with synthetic records. */
+/** The screenshots in public/screens, captured from the real Axio build with synthetic records. */
 export const SCREENS = [
   {
     id: 'task',
     label: 'Task workspace',
-    alt: 'Axweft task page for “Improve API request validation”: a lifecycle bar at Investigate, the next permitted move, the requirement, one unrun acceptance check and an AI session, with a context panel for the project.',
+    alt: 'Axio task page for “Improve API request validation”: a lifecycle bar at Investigate, the next permitted move, the requirement, one unrun acceptance check and an AI session, with a context panel for the project.',
     caption: 'A task with its lifecycle position, the one move the lifecycle permits next, the requirement and its checks.',
   },
   {
     id: 'home',
     label: 'Home',
-    alt: 'Axweft home page: a box to paste a new task, the task to continue and the other open tasks across two demo projects.',
+    alt: 'Axio home page: a box to paste a new task, the task to continue and the other open tasks across two demo projects.',
     caption: 'Home: paste a task to capture it, or continue the one you worked on last.',
   },
   {
     id: 'prompts',
     label: 'Prompt Library',
-    alt: 'Axweft Prompt Library listing built-in templates grouped by phase, with an editor for a personal template.',
+    alt: 'Axio Prompt Library listing built-in templates grouped by phase, with an editor for a personal template.',
     caption: 'Built-in templates come from the harness’s skills; your own are Markdown files you write here.',
   },
   {
@@ -59,7 +59,7 @@ export const SCREENS = [
   {
     id: 'reference',
     label: 'Engineering reference',
-    alt: 'The engineering reference inside Axweft showing the architecture diagram of the harness.',
+    alt: 'The engineering reference inside Axio showing the architecture diagram of the harness.',
     caption: 'The read-only engineering reference, the same views this site publishes.',
   },
 ] as const;
@@ -183,7 +183,7 @@ export const FEATURES: readonly Feature[] = [
     problem: 'An assistant’s “done” is easy to mistake for verified work.',
     how: 'Click Produce result, or paste a result into a manual session. Choose which proposed checks to add to the task.',
     output: 'Goal, completed work, files changed, decisions, blockers, failed attempts, next steps, validation and proposed checks, marked as unverified.',
-    limits: 'A result that does not match the schema is refused. Claims stay unverified: Axweft does not run the checks for you yet.',
+    limits: 'A result that does not match the schema is refused. Claims stay unverified: Axio does not run the checks for you yet.',
     screen: 'result',
   },
   {
@@ -192,7 +192,7 @@ export const FEATURES: readonly Feature[] = [
     status: 'Implemented',
     summary: 'The harness’s roles, procedures, policies and gates, read-only.',
     problem: 'Engineering rules kept only in people’s heads are applied inconsistently.',
-    how: 'Open Engineering in Axweft’s sidebar, or the reference on this site.',
+    how: 'Open Engineering in Axio’s sidebar, or the reference on this site.',
     output: 'Architecture and workflow diagrams, agent roles, skills, profiles, policies, quality gates, evals and a configuration explorer.',
     limits: 'Renders an allowlisted catalog only. Example runs and scores are labelled as examples, not records of real work.',
     screen: 'reference',
@@ -228,22 +228,22 @@ export interface Capability {
 
 /** Checked against the source; see docs/workbench.md and README.md. */
 export const CAPABILITIES: readonly Capability[] = [
-  { name: 'Claude Code read-only sessions', status: 'Experimental', where: 'Axweft', note: 'Your installed client, plan mode, Read/Grep/Glob only. Off until you turn it on.' },
-  { name: 'Manual AI provider', status: 'Implemented', where: 'Axweft', note: 'Copy the prompt out, paste the reply and result back. Works with any assistant.' },
-  { name: 'Prompt generation from templates', status: 'Implemented', where: 'Axweft', note: 'Filled from the task; missing values block sending.' },
-  { name: 'Custom prompt templates', status: 'Implemented', where: 'Axweft', note: 'Markdown files with front matter in the data folder.' },
-  { name: 'AI conversation history', status: 'Implemented', where: 'Axweft', note: 'Turns, outcomes and raw output kept with the task.' },
-  { name: 'Structured results', status: 'Implemented', where: 'Axweft', note: 'Schema-checked; always shown as unverified claims.' },
-  { name: 'Quality gate execution', status: 'Experimental', where: 'AX CLI', note: 'ax quality --execute runs the gates a project declares. Not yet available from Axweft.' },
+  { name: 'Claude Code read-only sessions', status: 'Experimental', where: 'Axio', note: 'Your installed client, plan mode, Read/Grep/Glob only. Off until you turn it on.' },
+  { name: 'Manual AI provider', status: 'Implemented', where: 'Axio', note: 'Copy the prompt out, paste the reply and result back. Works with any assistant.' },
+  { name: 'Prompt generation from templates', status: 'Implemented', where: 'Axio', note: 'Filled from the task; missing values block sending.' },
+  { name: 'Custom prompt templates', status: 'Implemented', where: 'Axio', note: 'Markdown files with front matter in the data folder.' },
+  { name: 'AI conversation history', status: 'Implemented', where: 'Axio', note: 'Turns, outcomes and raw output kept with the task.' },
+  { name: 'Structured results', status: 'Implemented', where: 'Axio', note: 'Schema-checked; always shown as unverified claims.' },
+  { name: 'Quality gate execution', status: 'Experimental', where: 'AX CLI', note: 'ax quality --execute runs the gates a project declares. Not yet available from Axio.' },
   { name: 'Controlled Git, pull request and deployment plans', status: 'Experimental', where: 'AX CLI', note: 'Preview first; force push, default-branch push, merge and production deploy have no execution path.' },
-  { name: 'Codex integration', status: 'Planned', where: 'Axweft', note: 'Use a manual session meanwhile.' },
-  { name: 'AI-assisted implementation (editing sessions)', status: 'Planned', where: 'Axweft', note: 'Sessions are read-only today; editing needs per-tool approvals first.' },
-  { name: 'Git diff viewer', status: 'Planned', where: 'Axweft', note: 'Axweft never writes to Git.' },
-  { name: 'Running checks from Axweft', status: 'Planned', where: 'Axweft', note: 'Check states are recorded by you until then.' },
+  { name: 'Codex integration', status: 'Planned', where: 'Axio', note: 'Use a manual session meanwhile.' },
+  { name: 'AI-assisted implementation (editing sessions)', status: 'Planned', where: 'Axio', note: 'Sessions are read-only today; editing needs per-tool approvals first.' },
+  { name: 'Git diff viewer', status: 'Planned', where: 'Axio', note: 'Axio never writes to Git.' },
+  { name: 'Running checks from Axio', status: 'Planned', where: 'Axio', note: 'Check states are recorded by you until then.' },
   { name: 'MCP integration', status: 'Planned', where: 'Harness', note: 'No MCP server is connected; sessions load none.' },
-  { name: 'Custom workflows', status: 'Planned', where: 'Axweft', note: 'Shown as Planned in the sidebar; one built-in lifecycle today.' },
-  { name: 'External task providers', status: 'Planned', where: 'Axweft', note: 'Tasks are pasted in by hand.' },
-  { name: 'Obsidian export', status: 'Planned', where: 'Axweft', note: 'Records are local JSON and Markdown files you can read directly.' },
+  { name: 'Custom workflows', status: 'Planned', where: 'Axio', note: 'Shown as Planned in the sidebar; one built-in lifecycle today.' },
+  { name: 'External task providers', status: 'Planned', where: 'Axio', note: 'Tasks are pasted in by hand.' },
+  { name: 'Obsidian export', status: 'Planned', where: 'Axio', note: 'Records are local JSON and Markdown files you can read directly.' },
 ];
 
 export interface Stage {
@@ -252,31 +252,31 @@ export interface Stage {
   today: string;
 }
 
-/** The task lifecycle as Axweft supports it today. Only the first three stages run inside Axweft. */
+/** The task lifecycle as Axio supports it today. Only the first three stages run inside Axio. */
 export const STAGES: readonly Stage[] = [
   { name: 'Task', status: 'Implemented', today: 'Capture the requirement and its acceptance checks.' },
   { name: 'Investigation', status: 'Implemented', today: 'A read-only session from the Investigate template.' },
   { name: 'Planning', status: 'Implemented', today: 'A planning session, then you approve the plan.' },
-  { name: 'Implementation', status: 'Planned', today: 'Done by you, outside Axweft. Editing sessions are planned.' },
-  { name: 'Verification', status: 'Planned', today: 'You record check states. The AX CLI can run declared gates; Axweft cannot yet.' },
+  { name: 'Implementation', status: 'Planned', today: 'Done by you, outside Axio. Editing sessions are planned.' },
+  { name: 'Verification', status: 'Planned', today: 'You record check states. The AX CLI can run declared gates; Axio cannot yet.' },
   { name: 'Review', status: 'Planned', today: 'Your own review of the result’s claims. Independent review is planned.' },
   { name: 'Delivery', status: 'Planned', today: 'Through your usual Git tools, or the AX CLI’s previewed plans.' },
 ];
 
 export const SECURITY = [
-  { title: 'Local-first', body: 'Axweft runs on your computer and is never hosted. Its records stay in a folder outside your repositories.' },
+  { title: 'Local-first', body: 'Axio runs on your computer and is never hosted. Its records stay in a folder outside your repositories.' },
   { title: 'Loopback only', body: 'It listens on 127.0.0.1 and refuses requests addressed to any other host name, which blocks DNS-rebinding tricks.' },
   { title: 'Unlocked per launch', body: 'Each start creates a new secret and opens a link that carries it. Without it the pages stay locked, and after a restart an old link or cookie stops working.' },
-  { title: 'Public site, private workspace', body: 'This site is static files built from the reference package. It cannot reach Axweft, read a record or run anything.' },
+  { title: 'Public site, private workspace', body: 'This site is static files built from the reference package. It cannot reach Axio, read a record or run anything.' },
   { title: 'Read-only assistant', body: 'Claude Code runs in plan mode with read and search tools only: no edits, no commands, no MCP servers. Its arguments are fixed; the prompt goes on standard input.' },
   { title: 'Nothing runs on its own', body: 'Every assistant turn and every phase move starts with your click. Nothing loops, retries or runs in the background.' },
-  { title: 'Your own sign-in', body: 'Axweft never reads Claude Code’s credentials and withholds API keys from it, so it cannot bill an API account silently.' },
+  { title: 'Your own sign-in', body: 'Axio never reads Claude Code’s credentials and withholds API keys from it, so it cannot bill an API account silently.' },
   { title: 'Claims are not evidence', body: 'Structured results are labelled unverified, and an unrun check is never reported as passed.' },
 ] as const;
 
 export const PREREQUISITES = [
   { name: 'Git', note: 'To clone the repository.' },
   { name: 'Node.js 24, 25 or 26', note: 'The repository declares >=24 <27; .nvmrc selects 24. npm comes with it.' },
-  { name: 'A current browser', note: 'Axweft opens in your default browser.' },
+  { name: 'A current browser', note: 'Axio opens in your default browser.' },
   { name: 'Optional: Claude Code', note: 'Installed and signed in with your own account. Everything else works without it, through manual sessions.' },
 ] as const;

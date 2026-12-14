@@ -36,7 +36,7 @@ test('adding a project explains every refusal, then lists the project', async ({
     ['orders-service', /Use an absolute path/],
     [join(REPOS, 'does-not-exist'), /No directory exists at that path/],
     [file, /That path is a file, not a directory/],
-    [HOME, /belongs to Axweft’s own records/],
+    [HOME, /belongs to Axio’s own records/],
   ];
   for (const [input, message] of refusals) {
     await path.fill(input);
@@ -158,8 +158,8 @@ test('a task goes from creation through edits, and every change survives a reloa
 test('the task Changes panel reads selected Git diffs without changing the repository', async ({ page }) => {
   const root = await freshRepo('changes');
   git(root, 'init', '-q', '-b', 'main');
-  git(root, 'config', 'user.name', 'Axweft E2E');
-  git(root, 'config', 'user.email', 'axweft@example.invalid');
+  git(root, 'config', 'user.name', 'Axio E2E');
+  git(root, 'config', 'user.email', 'axio@example.invalid');
   git(root, 'config', 'commit.gpgsign', 'false');
   await writeFile(join(root, 'app.ts'), 'export const value = 1;\n');
   git(root, 'add', '--', 'pom.xml', 'app.ts');
@@ -203,8 +203,8 @@ test('an attached CLI result becomes stale when the checkout changes', async ({ 
   await writeFile(join(root, 'package.json'), '{"name":"verification-demo"}');
   await writeFile(join(root, 'check.mjs'), 'process.exit(0);\n');
   git(root, 'init', '-q', '-b', 'main');
-  git(root, 'config', 'user.name', 'Axweft E2E');
-  git(root, 'config', 'user.email', 'axweft@example.invalid');
+  git(root, 'config', 'user.name', 'Axio E2E');
+  git(root, 'config', 'user.email', 'axio@example.invalid');
   git(root, 'config', 'commit.gpgsign', 'false');
   git(root, 'add', '--', '.');
   git(root, 'commit', '-q', '-m', 'initial');
@@ -244,8 +244,8 @@ test('an approved implementation is compared with its baseline, verified, accept
   await writeFile(join(root, 'package.json'), '{"name":"v04-flow"}');
   await writeFile(join(root, 'check.mjs'), "import { existsSync } from 'node:fs';\nconsole.log('checking ok.txt');\nprocess.exit(existsSync('ok.txt') ? 0 : 1);\n");
   git(root, 'init', '-q', '-b', 'main');
-  git(root, 'config', 'user.name', 'Axweft E2E');
-  git(root, 'config', 'user.email', 'axweft@example.invalid');
+  git(root, 'config', 'user.name', 'Axio E2E');
+  git(root, 'config', 'user.email', 'axio@example.invalid');
   git(root, 'config', 'commit.gpgsign', 'false');
   git(root, 'add', '--', '.');
   git(root, 'commit', '-q', '-m', 'initial');
@@ -291,7 +291,7 @@ test('an approved implementation is compared with its baseline, verified, accept
   await page.reload();
   const evidence = page.getByRole('region', { name: 'Evidence', exact: true });
   const changed = evidence.getByRole('region', { name: 'Changed files' });
-  await expect(changed).toContainText('Observed by Axweft');
+  await expect(changed).toContainText('Observed by Axio');
   await expect(changed.getByRole('list', { name: 'Changed files' })).toContainText('ok.txt');
   await expect(changed).toContainText('Source: Git status of V04 flow, branch main');
   await expect(changed).toContainText('compared with the baseline recorded at approval');
@@ -300,7 +300,7 @@ test('an approved implementation is compared with its baseline, verified, accept
   const gateList = gates.getByRole('list', { name: 'Gate results' });
   await expect(gateList).toContainText(/Unit tests\s*Passed/);
   await expect(gateList).toContainText(/Human approval\s*Not run/);
-  await expect(gates).toContainText(/Source: Quality run run-[0-9a-f-]{36} · run from Axweft/);
+  await expect(gates).toContainText(/Source: Quality run run-[0-9a-f-]{36} · run from Axio/);
   await expect(evidence.getByRole('region', { name: 'Acceptance checklist' })).toContainText('Observed: gate Unit tests');
   await evidence.getByRole('region', { name: 'Ready to hand off' }).getByRole('button', { name: 'Open Handoff' }).click();
   await expect(page.getByRole('tab', { name: 'Handoff' })).toBeFocused();
@@ -397,7 +397,7 @@ test('a damaged record is reported on the page, not hidden', async ({ page }) =>
 test('decision cards ask for each decision in the conversation, through the controls that enforce it', async ({ page }) => {
   const root = await freshRepo('decisions');
   git(root, 'init', '-q', '-b', 'main');
-  git(root, 'config', 'user.name', 'Axweft E2E');
+  git(root, 'config', 'user.name', 'Axio E2E');
   git(root, 'config', 'user.email', 'e2e@example.invalid');
   git(root, 'config', 'commit.gpgsign', 'false');
   git(root, 'add', '.');

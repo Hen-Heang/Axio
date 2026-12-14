@@ -166,4 +166,4 @@ export const TASK_STATUS_LABEL: Record<TaskRecord['status'], string> = {
 };
 
 /** The event a successful change sends, so views built from records can reload. */
-export const RECORDS_CHANGED = 'axweft:records-changed';
+export const RECORDS_CHANGED = 'axio:records-changed';

@@ -10,8 +10,8 @@ import './globals.css';
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
   ...pageMetadata({ description: SITE.description, path: '/' }),
-  title: { default: `Axweft — ${SITE.tagline}`, template: '%s · Axweft' },
-  applicationName: 'Axweft',
+  title: { default: `Axio — ${SITE.tagline}`, template: '%s · Axio' },
+  applicationName: 'Axio',
   authors: [{ name: 'Hen Heang', url: SITE.repository }],
 };
 

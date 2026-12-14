@@ -8,7 +8,7 @@ import { pageMetadata } from '@/lib/metadata';
 
 export const metadata = pageMetadata({
   title: 'Features',
-  description: 'What Axweft does today: local projects, tasks with a lifecycle, a prompt library, read-only Claude Code and manual sessions, structured results and the engineering reference — with the limits of each.',
+  description: 'What Axio does today: local projects, tasks with a lifecycle, a prompt library, read-only Claude Code and manual sessions, structured results and the engineering reference — with the limits of each.',
   path: '/features/',
 });
 
@@ -22,11 +22,11 @@ const ROWS = [
 export default function FeaturesPage() {
   return (
     <>
-      <PageIntro eyebrow="Features" title="What Axweft does, and where it stops">
+      <PageIntro eyebrow="Features" title="What Axio does, and where it stops">
         <p>
           Each capability below exists in the local application and is covered by its tests. Screenshots are captures of the
           real build with synthetic records. For what is not built yet, see the <Link href="/roadmap/" className={textLink}>roadmap</Link>;
-          for every detail, the <a href={docs('docs/workbench.md')} className={textLink}>Axweft documentation</a>.
+          for every detail, the <a href={docs('docs/workbench.md')} className={textLink}>Axio documentation</a>.
         </p>
       </PageIntro>
       <nav aria-label="Features on this page" className="mx-auto max-w-6xl px-4 pb-10 lg:px-6">

@@ -14,13 +14,13 @@ import {
  */
 
 const STEPS = [
-  { id: 'project', title: 'Select the project', does: 'Axweft lists the repositories you registered. Each task belongs to one of them.' },
+  { id: 'project', title: 'Select the project', does: 'Axio lists the repositories you registered. Each task belongs to one of them.' },
   { id: 'task', title: 'Read the task', does: 'The task holds the requirement and the acceptance checks agreed so far. It starts in the Define phase.' },
   { id: 'template', title: 'Choose a template', does: 'Templates come from the harness’s skills. The one that fits the task’s phase is suggested.' },
   { id: 'prompt', title: 'Preview the prompt', does: 'The template is filled from the project and the task. The whole prompt is shown before anything is sent, and you may edit it.' },
-  { id: 'reply', title: 'Read the reply', does: 'In Axweft the reply would stream from your Claude Code, read-only, or be pasted back from any assistant in a manual session.' },
+  { id: 'reply', title: 'Read the reply', does: 'In Axio the reply would stream from your Claude Code, read-only, or be pasted back from any assistant in a manual session.' },
   { id: 'plan', title: 'Review the plan', does: 'A planning session proposes the change. Moving on needs your click on Approve plan; nothing advances by itself.' },
-  { id: 'result', title: 'Check the structured result', does: 'The assistant summarises in a fixed shape. Axweft validates the shape and labels every claim as unverified.' },
+  { id: 'result', title: 'Check the structured result', does: 'The assistant summarises in a fixed shape. Axio validates the shape and labels every claim as unverified.' },
   { id: 'checks', title: 'Choose acceptance checks', does: 'You choose which proposed checks to add to the task. Each one starts unrun until you record otherwise.' },
   { id: 'next', title: 'Decide the next step', does: 'The task now has a requirement, findings, a plan and checks. What happens next is up to you.' },
 ] as const;
@@ -200,7 +200,7 @@ function PromptStep({ text, title }: { text: string; title: string }) {
     <div className="flex flex-col gap-2">
       <Label>Prompt to send · {title} (abbreviated)</Label>
       <pre tabIndex={0} role="region" aria-label="Prompt preview" className="max-h-80 overflow-auto rounded-md border bg-muted p-3 font-mono text-[0.8125rem] leading-6 whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring">{text}</pre>
-      <p className="text-xs text-muted-foreground">Choose another template in the previous step and this preview changes. Axweft’s built-in templates are longer.</p>
+      <p className="text-xs text-muted-foreground">Choose another template in the previous step and this preview changes. Axio’s built-in templates are longer.</p>
     </div>
   );
 }
@@ -252,7 +252,7 @@ function PlanStep() {
         ))}
       </ol>
       <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-        <p><span className="font-medium text-foreground">Next step in Axweft:</span> Move to Plan, then <span className="font-medium text-foreground">Approve plan</span>. Only the moves the lifecycle permits are offered.</p>
+        <p><span className="font-medium text-foreground">Next step in Axio:</span> Move to Plan, then <span className="font-medium text-foreground">Approve plan</span>. Only the moves the lifecycle permits are offered.</p>
       </div>
     </div>
   );
@@ -324,12 +324,12 @@ function NextStep({ added }: { added: string[] }) {
   return (
     <div className="flex flex-col gap-4 text-sm">
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <li className="rounded-md border p-3"><span className="font-medium">Done in Axweft</span><p className="mt-1 text-muted-foreground">Requirement, investigation, plan, a structured result and {DEMO_TASK.checks.length + added.length} acceptance checks, all kept with the task.</p></li>
-        <li className="rounded-md border border-dashed p-3"><span className="font-medium">Done by you</span><p className="mt-1 text-muted-foreground">Approve the plan, then implement it with your own tools. Editing sessions inside Axweft are planned, not built.</p></li>
-        <li className="rounded-md border border-dashed p-3"><span className="font-medium">Verify</span><p className="mt-1 text-muted-foreground">Run the project’s tests and record each check’s real outcome. Axweft does not run them yet.</p></li>
-        <li className="rounded-md border border-dashed p-3"><span className="font-medium">Deliver</span><p className="mt-1 text-muted-foreground">Commit and open a pull request with your usual tools. Axweft never writes to Git.</p></li>
+        <li className="rounded-md border p-3"><span className="font-medium">Done in Axio</span><p className="mt-1 text-muted-foreground">Requirement, investigation, plan, a structured result and {DEMO_TASK.checks.length + added.length} acceptance checks, all kept with the task.</p></li>
+        <li className="rounded-md border border-dashed p-3"><span className="font-medium">Done by you</span><p className="mt-1 text-muted-foreground">Approve the plan, then implement it with your own tools. Editing sessions inside Axio are planned, not built.</p></li>
+        <li className="rounded-md border border-dashed p-3"><span className="font-medium">Verify</span><p className="mt-1 text-muted-foreground">Run the project’s tests and record each check’s real outcome. Axio does not run them yet.</p></li>
+        <li className="rounded-md border border-dashed p-3"><span className="font-medium">Deliver</span><p className="mt-1 text-muted-foreground">Commit and open a pull request with your usual tools. Axio never writes to Git.</p></li>
       </ul>
-      <p className="text-muted-foreground">That is the whole loop today: Axweft keeps the thinking reviewable, and you stay in charge of every change.</p>
+      <p className="text-muted-foreground">That is the whole loop today: Axio keeps the thinking reviewable, and you stay in charge of every change.</p>
     </div>
   );
 }

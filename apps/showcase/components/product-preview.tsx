@@ -8,7 +8,7 @@ import { Screenshot } from '@/components/screenshot';
 /**
  * The product screenshots behind tabs, with the WAI-ARIA tabs keyboard model: arrow keys,
  * Home and End move between tabs, and the panel follows. Each image is a real capture of
- * Axweft with synthetic data; the caption says what it shows.
+ * Axio with synthetic data; the caption says what it shows.
  */
 export function ProductPreview() {
   const [selected, setSelected] = useState(0);
@@ -28,7 +28,7 @@ export function ProductPreview() {
   return (
     <div className="flex flex-col gap-4">
       {/* The tab row scrolls sideways on a phone rather than widening the page. */}
-      <div role="tablist" aria-label="Axweft screens" onKeyDown={onKeyDown} className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0">
+      <div role="tablist" aria-label="Axio screens" onKeyDown={onKeyDown} className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0">
         {SCREENS.map((screen, index) => (
           <button
             key={screen.id}

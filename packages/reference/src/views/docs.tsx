@@ -1,4 +1,4 @@
-// The docs view of the engineering reference. Mounted by Axweft under /engineering
+// The docs view of the engineering reference. Mounted by Axio under /engineering
 // and by the static showcase; `base` is the mount point, used for the links it builds.
 import Link from 'next/link';
 import { PageHeader } from '../components/console/page-header';
@@ -68,7 +68,7 @@ export function DocsView({ base }: { base: string }) {
         </h2>
         <div className="rounded-lg border bg-card px-4 py-3">
           <p className="text-sm text-muted-foreground text-pretty">
-            The CLI now lives in its own package beside the shared core and Axweft.
+            The CLI now lives in its own package beside the shared core and Axio.
             Installers build and link it locally, and the Claude Code starter pack is
             supplied through an adapter rather than imported by the vendor-neutral core.
             This makes the harness easier to try in another repository while keeping

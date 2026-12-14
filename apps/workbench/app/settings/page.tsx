@@ -47,7 +47,7 @@ export default async function SettingsPage() {
       <section aria-labelledby="about-heading" className="grid grid-cols-1 gap-2 border-t pt-6">
         <h2 id="about-heading" className="text-sm font-semibold">About</h2>
         <p className="text-sm text-muted-foreground">
-          Axweft {packageJson.version} · Experimental · Local only: it serves 127.0.0.1, is never deployed, and starts an AI client only when you click.
+          Axio {packageJson.version} · Experimental · Local only: it serves 127.0.0.1, is never deployed, and starts an AI client only when you click.
         </p>
       </section>
       </PageBody>

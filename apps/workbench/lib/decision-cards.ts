@@ -3,7 +3,7 @@ import type { SessionRecord, TaskRecord } from '@ax-harness/core';
 /*
  * Decision cards: the person's decisions a task is waiting on, shown in the
  * conversation where the work happens. Each card is derived from the records every
- * time and offers only decisions Axweft actually enforces:
+ * time and offers only decisions Axio actually enforces:
  *
  *   plan approval        the lifecycle move out of Plan (canTransition decides)
  *   implementation       an implementation session's approval, recorded with the time
@@ -11,7 +11,7 @@ import type { SessionRecord, TaskRecord } from '@ax-harness/core';
  *   verification         a quality run, authorised by the digest of the reviewed plan
  *   acceptance           the review decision, refused while anything blocks it
  *
- * There is deliberately no card for tool permissions inside an assistant: Axweft does
+ * There is deliberately no card for tool permissions inside an assistant: Axio does
  * not enforce them, so it does not pretend to. Pure, with type-only imports, so the
  * page, its client components and the unit tests share it.
  */
@@ -106,7 +106,7 @@ export function decisionCards(input: DecisionInput): DecisionCard[] {
       forward: input.forward[0],
       back: input.back[0] ?? null,
       risks: [
-        `Approving lets an implementation session change files in ${input.projectName}. The changes happen in your own client, which asks before each edit; Axweft never edits, stages or commits.`,
+        `Approving lets an implementation session change files in ${input.projectName}. The changes happen in your own client, which asks before each edit; Axio never edits, stages or commits.`,
         ...noChecks,
       ],
       claims: result ? { goal: result.goal, nextSteps: [...result.nextSteps] } : null,

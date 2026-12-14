@@ -1,4 +1,4 @@
-// The overview view of the engineering reference. Mounted by Axweft under /engineering
+// The overview view of the engineering reference. Mounted by Axio under /engineering
 // and by the static showcase; `base` is the mount point, used for the links it builds.
 import { ArrowRight } from 'lucide-react';
 import { StatusBadge } from '../components/console/status-badge';

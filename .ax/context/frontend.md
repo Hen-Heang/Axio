@@ -3,7 +3,7 @@
 Two frontends, sharing `packages/reference` (`@ax-harness/reference`) for the
 engineering reference, the UI primitives and the theme (`src/styles/theme.css`):
 
-- `apps/workbench` (`@ax-harness/workbench`), **Axweft**, a local-only AI engineering
+- `apps/workbench` (`@ax-harness/workbench`), **Axio**, a local-only AI engineering
   workspace. It is never deployed and binds `127.0.0.1` only. Most of this note is
   about it.
 - `apps/showcase` (`@ax-harness/showcase`), the public static showcase: a landing page
@@ -44,7 +44,7 @@ The sidebar (`components/shell/sidebar.tsx`) has two parts.
 ## Where the content comes from
 
 The engineering reference lives in `packages/reference` (`@ax-harness/reference`); each
-`app/engineering/**/page.tsx` in Axweft is a thin wrapper that checks access and renders
+`app/engineering/**/page.tsx` in Axio is a thin wrapper that checks access and renders
 a view from it with `base="/engineering"`. The reference does not hardcode documentation.
 `src/lib/catalog.ts` is the explicit allowlist; `src/lib/definitions.ts` turns a
 definition into the labelled sections a view renders, so a view cannot describe a field
@@ -66,7 +66,7 @@ through another module; and no public deployment configuration may return.
   `capability-matrix`, `stack-simulator`, `status-badge`, `outcome-badge`,
   `example-notice`, `delivery-workflows`.
 - `@ax-harness/reference/components/ui/` — shadcn-style primitives: `badge`, `button`,
-  `card`, `separator`, `sheet`, used by Axweft's own screens too. Prefer adding a
+  `card`, `separator`, `sheet`, used by Axio's own screens too. Prefer adding a
   primitive there over rebuilding one.
 
 ## Expectations a change has to meet

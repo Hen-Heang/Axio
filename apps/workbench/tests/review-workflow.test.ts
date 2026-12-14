@@ -138,7 +138,7 @@ test('approve, implement, compare, verify, review, accept and hand off one task'
   assert.equal((await start({ provider: 'manual', intent: 'implement', approved: true })).status, 409);
   assert.equal((await task.PATCH(request('PATCH', `/api/tasks/${id}`, { phase: 'implement' }), params(id))).status, 200);
 
-  // Claude Code is read-only in Axweft, so it is refused for implementation.
+  // Claude Code is read-only in Axio, so it is refused for implementation.
   const claude = await start({ provider: 'claude-code', intent: 'implement', approved: true });
   assert.equal(claude.status, 400);
   assert.match((await claude.json() as { error: string }).error, /read-only/);
@@ -225,7 +225,7 @@ test('approve, implement, compare, verify, review, accept and hand off one task'
   assert.ok(built.record.validation.some(line => /^Check: Tests pass — passed \(gate /.test(line)));
   assert.match(built.markdown, /^Goal: Make the check pass$/m);
 
-  // Axweft wrote nothing to Git: same HEAD, nothing staged.
+  // Axio wrote nothing to Git: same HEAD, nothing staged.
   assert.equal(git('rev-parse', 'HEAD'), head);
   assert.equal(git('diff', '--cached', '--name-only'), '');
 });

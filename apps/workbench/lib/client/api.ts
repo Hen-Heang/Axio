@@ -13,7 +13,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     if (!response.ok) return { ok: false, error: data.error ?? `The request failed (${response.status}).` };
     return { ok: true, data: data as T };
   } catch {
-    return { ok: false, error: 'Axweft did not respond. Is it still running?' };
+    return { ok: false, error: 'Axio did not respond. Is it still running?' };
   }
 }
 
