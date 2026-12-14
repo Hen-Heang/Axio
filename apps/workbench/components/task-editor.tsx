@@ -7,6 +7,7 @@ import type { AcceptanceCheck, TaskRecord } from '@ax-harness/core';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { Field, FormError, Select, TextArea, TextInput } from '@/components/fields';
 import { send } from '@/lib/client/api';
+import { formatWhen } from '@/lib/format';
 
 const STATUSES: TaskRecord['status'][] = ['open', 'blocked', 'done', 'abandoned'];
 const CHECK_STATES: { value: AcceptanceCheck['state']; label: string }[] = [
@@ -173,7 +174,7 @@ function TaskEditor({ task, phaseOptions, onDone }: { task: TaskRecord; phaseOpt
       setError(result.error);
       return;
     }
-    onDone(`Saved ${new Date(result.data.task.updatedAt).toLocaleTimeString()}`);
+    onDone(`Saved ${formatWhen(result.data.task.updatedAt)}`);
     router.refresh();
   }
 

@@ -6,6 +6,7 @@ import type { SessionRecord, TaskRecord } from '@ax-harness/core';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { FormError } from '@/components/fields';
 import { send } from '@/lib/client/api';
+import { formatWhen } from '@/lib/format';
 
 /**
  * The assistant's structured summary. Every line is a claim the assistant made about
@@ -69,7 +70,7 @@ export function SessionResult({ session, task }: { session: SessionRecord; task:
       <div>
         <h2 id={headingId} className="text-sm font-semibold">Result</h2>
         <p className="text-xs text-muted-foreground">
-          The assistant’s own summary, {new Date(result.producedAt).toLocaleString()}. Unverified claims: nothing here has been checked by a run.
+          The assistant’s own summary, {formatWhen(result.producedAt)}. Unverified claims: nothing here has been checked by a run.
         </p>
       </div>
       <dl className="grid gap-2 text-sm">

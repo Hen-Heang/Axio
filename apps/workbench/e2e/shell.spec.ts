@@ -192,3 +192,38 @@ test('the command palette finds work and commands, by keyboard, without leaving 
 
   expect(outside, 'no request leaves the app').toEqual([]);
 });
+
+test('Settings resets the layout without touching drafts or the theme, and lists the shortcuts', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  const { task } = await seed(page, 'Layout service', { task: { title: 'Layout task' } });
+  const created = await page.request.post('/api/sessions', { headers: { origin: ORIGIN }, data: { taskId: task!.id, provider: 'manual', templateId: 'investigate', prompt: 'Look.' } });
+  const { session } = (await created.json()) as { session: { id: string } };
+  expect((await page.request.post(`/api/sessions/${session.id}/reply`, { headers: { origin: ORIGIN }, data: { reply: 'Seen.' } })).status()).toBe(202);
+
+  // Change the layout, the theme and a draft.
+  await page.goto(`/tasks/${task!.id}?session=${session.id}`);
+  await page.getByLabel('Next prompt').fill('Draft kept across a reset');
+  await page.getByRole('tablist', { name: 'Task panel' }).getByRole('tab', { name: 'Handoff' }).click();
+  await page.getByRole('button', { name: 'Hide task panel' }).click();
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await page.getByRole('button', { name: /^Theme: System/ }).click(); // the collapsed rail cycles System → Light
+  await page.getByRole('button', { name: /^Theme: Light/ }).click(); // → Dark
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await expect(page.getByText('⌘K / Ctrl+K')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'About' })).toContainText(/Axweft \d+\.\d+\.\d+ · Experimental · Local only/);
+  await page.getByRole('button', { name: 'Reset layout' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Layout reset.' })).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-sidebar', 'collapsed');
+  await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible();
+
+  // The panel is back, on its first tab; the draft and the dark theme are untouched.
+  await page.goto(`/tasks/${task!.id}?session=${session.id}`);
+  await expect(page.locator('#task-panel')).toBeVisible();
+  await expect(page.getByRole('tablist', { name: 'Task panel' }).getByRole('tab', { name: 'Context' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByLabel('Next prompt')).toHaveValue('Draft kept across a reset');
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }).click();
+});

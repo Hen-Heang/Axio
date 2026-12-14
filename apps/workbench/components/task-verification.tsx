@@ -4,6 +4,7 @@ import { attachedRun, readWorktree } from '@/lib/server/task-review';
 import type { WorkbenchProject } from '@ax-harness/core';
 import { AttachQualityRun } from './attach-quality-run';
 import { RunQualityGates } from './run-quality-gates';
+import { formatWhen } from '@/lib/format';
 
 const FRESHNESS: Record<string, string> = {
   current: 'Matches the current clean commit',
@@ -49,7 +50,7 @@ export async function TaskVerification({ project, taskId, plan }: { project: Wor
             <span className={`text-xs ${run.current ? 'text-muted-foreground' : 'text-warning'}`}>{FRESHNESS[run.freshness]}</span>
           </div>
           <p className="break-all text-xs text-muted-foreground">
-            {run.record.id} · {run.startedInWorkbench ? 'run from Axweft' : 'attached from AX CLI'} · finished {run.record.finishedAt ? new Date(run.record.finishedAt).toLocaleString() : 'unknown'}
+            {run.record.id} · {run.startedInWorkbench ? 'run from Axweft' : 'attached from AX CLI'} · finished {run.record.finishedAt ? formatWhen(run.record.finishedAt) : 'unknown'}
             {run.record.repository ? ` · ${run.record.repository.commit.slice(0, 12)}` : ''}
           </p>
           <ul aria-label="Gate results" className="divide-y rounded-md border">
