@@ -15,7 +15,7 @@ export const GROUPS = ['Commands', 'Projects', 'Tasks', 'Sessions', 'Templates',
 export type PaletteGroup = (typeof GROUPS)[number];
 
 /** Actions that change only this browser's display, never a record. */
-export type PaletteAction = 'theme-system' | 'theme-light' | 'theme-dark' | 'toggle-sidebar' | 'toggle-task-panel';
+export type PaletteAction = 'theme-system' | 'theme-light' | 'theme-dark' | 'toggle-sidebar' | 'toggle-task-panel' | 'view-code' | 'view-agent' | 'view-review';
 
 export interface PaletteEntry {
   id: string;
@@ -48,7 +48,13 @@ export function paletteEntries(index: PaletteIndex | null, engineering: readonly
     { id: 'cmd:prompts', group: 'Commands', label: 'Go to Prompt Library', keywords: 'templates', href: '/prompts' },
     { id: 'cmd:sidebar', group: 'Commands', label: 'Toggle sidebar', detail: 'Collapse or expand the navigation', keywords: 'collapse expand rail', action: 'toggle-sidebar' },
     ...(options.onTaskPage
-      ? [{ id: 'cmd:task-panel', group: 'Commands', label: 'Toggle task panel', detail: 'Show or hide Context, Changes, Evidence and Handoff', keywords: 'inspector side panel', action: 'toggle-task-panel' } satisfies PaletteEntry]
+      ? [
+        { id: 'cmd:task-panel', group: 'Commands', label: 'Toggle task panel', detail: 'Show or hide the side panel', keywords: 'inspector side panel context changes evidence handoff', action: 'toggle-task-panel' } satisfies PaletteEntry,
+        // Switching view changes the layout only: the session, its drafts and the project stay as they are.
+        { id: 'cmd:view-code', group: 'Commands', label: 'View: Code', detail: 'Changed files and recorded diffs', keywords: 'workspace mode diff files output', action: 'view-code' } satisfies PaletteEntry,
+        { id: 'cmd:view-agent', group: 'Commands', label: 'View: Agent', detail: 'Conversations and the composer', keywords: 'workspace mode chat session conversation', action: 'view-agent' } satisfies PaletteEntry,
+        { id: 'cmd:view-review', group: 'Commands', label: 'View: Review', detail: 'Checks, acceptance and handoff', keywords: 'workspace mode quality gates evidence verify', action: 'view-review' } satisfies PaletteEntry,
+      ]
       : []),
     { id: 'set:settings', group: 'Settings', label: 'Open Settings', detail: 'Providers and local configuration', keywords: 'claude code provider', href: '/settings' },
     { id: 'set:theme-system', group: 'Settings', label: 'Theme: System', keywords: 'appearance', action: 'theme-system' },

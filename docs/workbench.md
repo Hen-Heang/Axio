@@ -227,8 +227,9 @@ below that) holds the navigation, in this order:
   move, Enter opens, Escape closes and focus returns where it was. Its index comes from
   `GET /api/palette` when it opens (names, titles, statuses and times, never
   descriptions, prompts or replies), and it asks no other host. An entry opens a screen
-  or changes this browser's display (theme, sidebar, task panel); none starts a session
-  or changes a record. **Use template** opens Home with the template chosen, where you
+  or changes this browser's display (theme, sidebar, task panel, and on a task page the
+  workspace view: **View: Code**, **View: Agent**, **View: Review**); none starts a
+  session or changes a record. **Use template** opens Home with the template chosen, where you
   still start the session yourself.
 - **Projects** is a tree: each registered project, its open and blocked tasks (up to 12)
   and its three most recently finished ones, and under each task its five most recent
@@ -256,7 +257,38 @@ Tools without a screen (workflows, connections, knowledge) are not listed at all
 | `/tasks` | Every task across projects, filtered by status and project with plain links (bookmarkable, no script needed) |
 | `/projects` | The registry. Registering sits behind a button, open by default only while there are no projects |
 | `/projects/[id]` | A project's tasks, a new-task form behind a button, and stack evidence from the inventory |
-| `/tasks/[id]` | The task workspace, conversation first. The centre holds the lifecycle position, the next permitted move as one button, the requirement and checks as text, then the session: its conversation, its result (unverified claims) and a composer that stays at the foot of the conversation while it scrolls (⌘/Ctrl+Enter sends; unsent text is kept per session in this browser tab). A side panel holds four tabs: **Context** (project, stack, exact lifecycle state, record), **Changes** (baseline comparison and findings), **Evidence** (Verification, and Review and acceptance) and **Handoff**. From 1280 px it is a column on the right that can be resized (300–560 px, by dragging its edge or with the arrow keys) and hidden; below that it follows the conversation. Only the open tab loads. The tab, width and visibility are remembered. **Open beside** puts a second existing session (from any task, for example an independent review) next to the task's own: `?session=…&beside=…`, so it survives a reload. Each pane has its own conversation, result, composer, draft and Stop; **Close this session** removes the second one. They sit side by side when the centre column has room (56 rem, a container query, so hiding the task panel makes room); otherwise the page says so and links to the second session on its own |
+| `/tasks/[id]` | The task workspace: one task, its project and its sessions, seen through three views (see [Task workspace views](#task-workspace-views)). **Agent**, the default, is conversation first: the lifecycle position, the next permitted move as one button, the requirement and checks as text, then the session: its conversation, its result (unverified claims) and a composer that stays at the foot of the conversation while it scrolls and names the task and project it sends to (⌘/Ctrl+Enter sends; unsent text is kept per session in this browser tab). A side panel holds four tabs: **Context** (project, stack, exact lifecycle state, record), **Changes** (baseline comparison and findings), **Evidence** (Verification, and Review and acceptance) and **Handoff**. From 1280 px it is a column on the right that can be resized (300–560 px, by dragging its edge or with the arrow keys) and hidden; below that it follows the main surface. Only the open tab loads. The tab (per view), width and visibility are remembered. **Open beside** puts a second existing session (from any task, for example an independent review) next to the task's own: `?session=…&beside=…`, so it survives a reload. The second pane names its project and says **Different project** when it is not the task's own. Each pane has its own conversation, result, composer, draft and Stop; **Close this session** removes the second one. They sit side by side when the centre column has room (56 rem, a container query, so hiding the task panel makes room); otherwise the page says so and links to the second session on its own |
+
+### Task workspace views
+
+The header of a task page holds one **Code / Agent / Review** switcher (ARIA tabs:
+arrow keys, Home and End; an icon with its name, the name kept for screen readers on a
+phone). Above every view the page names the task, its project and, when Git reports
+one, its branch. A view is a layout, never a record:
+
+| View | Main surface | Side panel |
+| --- | --- | --- |
+| **Agent** (default) | The conversation, decisions, evidence cards and composer, as before | Context, Changes, Evidence, Handoff |
+| **Code** | The changed paths beside the selected file's recorded diff (read-only, from Git; an empty state when nothing is selected or changed, and the no-baseline notice), then a collapsible **Output**: the attached quality run's recorded summary (outcome, command, exit code, duration and reason per gate, and whether it is current or stale) | Context |
+| **Review** | *Where this task stands* (changed files since the baseline, the attached run and its freshness, acceptance blockers and open findings, handoff readiness), then Verification with its exact-plan approval, Review and acceptance, and Handoff | Changes, Context |
+
+- The view is the `view` query parameter: `code`, `agent` or `review`. A missing or
+  invalid value, including every link from before views existed, opens Agent, and Agent
+  is not written into the URL. `session` and `beside` are kept when the view changes,
+  and choosing a session keeps the view.
+- Switching uses the History API, which Next.js keeps in step with `useSearchParams`:
+  the page is not fetched again, Back and Forward move between views, and a reload
+  restores the view from the URL.
+- The Agent surface stays mounted and is only hidden in the other views, so a running
+  Claude Code turn keeps its one event stream and every draft stays in its field. Code
+  and Review mount their main surface only while chosen, so their reads (the Git
+  snapshot, the review record) happen on demand and once.
+- A view change starts nothing: no AI request, quality run, Git read beyond the
+  surface's own GETs, or write. Every send, stop, result, check and decision stays with
+  the pane or the named task it belongs to.
+- **Output is not a terminal.** A run's full command output is shown once by the run
+  that produced it and is not stored, so the Code view shows only the recorded summary
+  and says so. Raw logs are never displayed.
 
 The lifecycle's twelve states are shown as seven working phases (Define, Investigate,
 Plan, Implement, Verify, Review, Deliver) with the exact state written underneath. The
@@ -267,7 +299,8 @@ rather than inventing it. The only approval records are an implementation sessio
 approval and a review decision (V0.4); a phase move itself is still not recorded.
 
 Theme (system, light, dark), the sidebar's collapsed state, which project-tree rows are
-open, and the task panel's tab, width and visibility are per-browser preferences in `localStorage`, applied before first paint.
+open, and the task panel's tab (one per workspace view), width and visibility are per-browser preferences in `localStorage`, applied before first paint.
+The workspace view is not a preference: it lives in the URL.
 They are conveniences, not records, and everything works when storage is blocked.
 
 ## The workspace and the engineering reference
@@ -448,7 +481,16 @@ turn; nothing loops, retries or runs in the background.
   session, and writing and using a personal template. A synthetic Git task verifies
   staged, unstaged and untracked diffs, hides a secret-looking path, and confirms the
   repository remains unchanged. The new pages and a task with a conversation are in
-  the width and axe checks. Every engineering reference page,
+  the width and axe checks. `workspace-views.spec.ts` covers the Code, Agent and
+  Review views: old and invalid links opening Agent, the URL keeping `session` and
+  `beside`, Back, Forward and reload, separate drafts and targets for two projects'
+  sessions side by side across every view, a running stream that keeps one connection
+  (and can still be stopped) while views change, no write, session request or server
+  re-render on a view change, the changed-file list and a recorded diff with no
+  baseline and no run, a stale attached run in Review and in Code's Output, the
+  exact-plan confirmation still required before a run, the keyboard and the palette
+  switching views, a 390 px layout without sideways scrolling, axe checks of the Code
+  and Review views, and the access check for every view. Every engineering reference page,
   listed in `e2e/engineering-routes.ts` with two configuration details, is in the width,
   landmark and axe checks at every width and in both schemes, and is reachable from the
   navigation sheet. `engineering.spec.ts` covers the sidebar group, the section tabs, and
@@ -494,5 +536,9 @@ turn; nothing loops, retries or runs in the background.
 - Findings are records in the data home, not comments in the code, and are not
   anchored to diff hunks: a line number is what you typed.
 - Codex is not integrated yet. Use a manual session.
+- The Code view shows only changed files and their recorded diffs. There is no file
+  explorer, no editing and no terminal; edit in your own editor. Output is the attached
+  run's recorded summary, because full output is not stored.
+- Views are per task page. Home, Tasks and the project screens have no view switcher.
 - There is no loading screen: a loading boundary would start the response before a
   missing record can return 404. Local reads are fast enough that none is needed yet.

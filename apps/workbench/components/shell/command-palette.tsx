@@ -9,6 +9,7 @@ import { paletteEntries, searchPalette, type PaletteEntry, type PaletteIndex } f
 import { ENGINEERING_SECTIONS } from './engineering-sections';
 import { CONTEXT_KEY, setPreference, SIDEBAR_KEY } from './preferences';
 import { setTheme } from './theme-toggle';
+import { goToView } from '@/lib/client/workspace-view';
 
 /*
  * The command palette: ⌘K / Ctrl+K anywhere, or the Search button. It finds projects,
@@ -40,6 +41,9 @@ function run(entry: PaletteEntry, navigate: (href: string) => void) {
       else root.dataset['sidebar'] = 'collapsed';
       return;
     }
+    case 'view-code': goToView('code'); return;
+    case 'view-agent': goToView('agent'); return;
+    case 'view-review': goToView('review'); return;
     case 'toggle-task-panel': {
       const closed = root.dataset['context'] === 'closed';
       setPreference(CONTEXT_KEY, closed ? 'open' : 'closed');

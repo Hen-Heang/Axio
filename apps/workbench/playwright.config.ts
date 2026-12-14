@@ -3,7 +3,7 @@ import { FAKE_CLAUDE, HOME, ORIGIN, PORT, TOKEN } from './e2e/support';
 
 const chrome = devices['Desktop Chrome'];
 const everyWidth = /(responsive|accessibility)\.spec\.ts/;
-const once = /(access|engineering|journey|keyboard|shell|sessions)\.spec\.ts/;
+const once = /(access|engineering|journey|keyboard|shell|sessions|workspace-views)\.spec\.ts/;
 
 /**
  * Browser verification for the workbench.

@@ -12,12 +12,14 @@ export const metadata: Metadata = {
 
 /*
  * Local fonts only: the workbench is local and should build and render without
- * reaching any network. Inter is used when it is installed, then the system UI font.
- * Korean falls back to the platform's Hangul face.
+ * reaching any network. Inter is used when it is installed, then each platform's own
+ * UI face, named before the generic ones: on some Windows locales `system-ui`
+ * resolves to a face whose Latin letters are cramped, so Segoe UI must come first.
+ * Code uses JetBrains Mono when it is installed, then the platform's monospace.
  */
 const fonts = {
-  '--font-sans': 'Inter, "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif',
-  '--font-mono': 'ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Consolas, "D2Coding", monospace',
+  '--font-sans': 'Inter, "Inter Variable", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Noto Sans", Roboto, Ubuntu, ui-sans-serif, system-ui, sans-serif',
+  '--font-mono': '"JetBrains Mono", "Cascadia Code", "Cascadia Mono", "SF Mono", Menlo, Consolas, ui-monospace, monospace',
 } as CSSProperties;
 
 export default function RootLayout({ children }: { children: ReactNode }) {

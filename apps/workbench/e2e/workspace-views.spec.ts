@@ -1,0 +1,341 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page, type Request } from '@playwright/test';
+import { freshRepo, ORIGIN, seed, setClaude, unlock } from './support';
+
+/*
+ * The task workspace's Code, Agent and Review views. A view is a layout over one task:
+ * switching it must keep the URL's other parameters, every draft, the target project
+ * and any running stream, and must never start a job, send an AI request or reload the
+ * page from the server. All data is synthetic: fresh repositories under the e2e scratch
+ * directory and the fake Claude client from tests/fixtures.
+ */
+
+test.beforeEach(async ({ page }) => {
+  await unlock(page);
+});
+
+async function axe(page: Page) {
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  return result.violations.map(violation => `${violation.id}: ${violation.nodes.map(node => node.target.join(' ')).join(', ')}`);
+}
+
+function git(root: string, ...args: string[]) {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  expect(result.status, result.stderr).toBe(0);
+}
+
+/** A synthetic repository with one commit, then one modified and one new file. */
+async function changedRepo(label: string): Promise<string> {
+  const root = await freshRepo(label);
+  await writeFile(join(root, 'README.md'), '# Atlas\n\nFirst line.\n');
+  git(root, 'init', '-q', '-b', 'main');
+  git(root, 'config', 'user.name', 'Axio E2E');
+  git(root, 'config', 'user.email', 'axio@example.invalid');
+  git(root, 'config', 'commit.gpgsign', 'false');
+  git(root, 'add', '--', '.');
+  git(root, 'commit', '-q', '-m', 'initial');
+  await writeFile(join(root, 'README.md'), '# Atlas\n\nFirst line.\nA prepared change.\n');
+  await writeFile(join(root, 'src', 'main', 'java', 'Order.java'), 'class Order {}\n');
+  return root;
+}
+
+async function manualSession(page: Page, taskId: string, prompt: string, reply?: string): Promise<string> {
+  const headers = { origin: ORIGIN };
+  const created = await page.request.post('/api/sessions', { headers, data: { taskId, provider: 'manual', templateId: 'investigate', prompt } });
+  expect(created.status(), await created.text()).toBe(201);
+  const id = ((await created.json()) as { session: { id: string } }).session.id;
+  if (reply) expect((await page.request.post(`/api/sessions/${id}/reply`, { headers, data: { reply } })).status()).toBe(202);
+  return id;
+}
+
+function views(page: Page) {
+  const list = page.getByRole('tablist', { name: 'Workspace view' });
+  return {
+    list,
+    code: list.getByRole('tab', { name: 'Code' }),
+    agent: list.getByRole('tab', { name: 'Agent' }),
+    review: list.getByRole('tab', { name: 'Review' }),
+  };
+}
+
+/**
+ * Records every request after this point that would mean a view change did more than
+ * change the layout: a write, anything about sessions, or a server re-render.
+ */
+function watchForWork(page: Page): () => string[] {
+  const seen: string[] = [];
+  const listener = (request: Request) => {
+    const url = new URL(request.url());
+    // Link prefetches (the sidebar's, as links scroll into view) are not caused by a view change.
+    if (request.headers()['next-router-prefetch']) return;
+    const rsc = request.headers()['rsc'] === '1' || url.searchParams.has('_rsc');
+    if (request.method() !== 'GET' || url.pathname.startsWith('/api/sessions') || rsc) seen.push(`${request.method()} ${url.pathname}${url.search}`);
+  };
+  page.on('request', listener);
+  return () => {
+    page.off('request', listener);
+    return seen;
+  };
+}
+
+test('old and invalid links open Agent; views keep the URL, history and reload', async ({ page }) => {
+  const { task } = await seed(page, 'Views service', { task: { title: 'Views task' } });
+  const session = await manualSession(page, task!.id, 'Investigate the views.', 'Recorded reply.');
+  const { code, agent, review } = views(page);
+
+  // A link from before views existed, and an invalid view, both land on Agent.
+  for (const path of [`/tasks/${task!.id}?session=${session}`, `/tasks/${task!.id}?session=${session}&view=terminal`]) {
+    await page.goto(path);
+    await expect(agent).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('region', { name: 'AI sessions' })).toBeVisible();
+  }
+
+  await page.goto(`/tasks/${task!.id}?session=${session}`);
+  const done = watchForWork(page);
+  await code.click();
+  await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${session}&view=code`);
+  await expect(code).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Changes', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'AI sessions' })).toBeHidden();
+  await review.click();
+  await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${session}&view=review`);
+  await expect(page.getByRole('heading', { name: 'Where this task stands' })).toBeVisible();
+
+  // Back and Forward move between views without asking the server for the page.
+  await page.goBack();
+  await expect(code).toHaveAttribute('aria-selected', 'true');
+  await page.goBack();
+  await expect(agent).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${session}`);
+  await page.goForward();
+  await expect(code).toHaveAttribute('aria-selected', 'true');
+  expect(done(), 'switching views wrote nothing, touched no session and re-rendered nothing on the server').toEqual([]);
+
+  // Reload keeps the view, and the identity stays visible in every view.
+  await page.reload();
+  await expect(code).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Views task', level: 1 })).toBeVisible();
+  await expect(page.getByRole('main').getByText('Views service').first()).toBeVisible();
+  await agent.click();
+  await expect(page.getByRole('list', { name: 'Conversation', exact: true })).toContainText('Recorded reply.');
+});
+
+test('Atlas and Birch keep separate drafts and targets across every view', async ({ page }) => {
+  const { task: atlas } = await seed(page, 'Atlas', { task: { title: 'Atlas checkout fails' } });
+  const { task: birch } = await seed(page, 'Birch', { task: { title: 'Birch invoice export' } });
+  const main = await manualSession(page, atlas!.id, 'Why does checkout fail?', 'Investigating Atlas.');
+  const other = await manualSession(page, birch!.id, 'Export invoices.', 'Investigating Birch.');
+
+  await page.goto(`/tasks/${atlas!.id}?session=${main}&beside=${other}`);
+  // Make room for both panes.
+  await page.getByRole('button', { name: 'Hide task panel' }).click();
+  const mainPane = page.getByRole('region', { name: 'AI sessions' });
+  const besidePane = page.getByRole('region', { name: 'Session beside' });
+  await expect(besidePane.getByText('Different project')).toBeVisible();
+  await expect(besidePane.getByText('Birch', { exact: true })).toBeVisible();
+  // Each composer names the session it acts on.
+  await expect(mainPane.getByText('To Atlas checkout fails · Atlas')).toBeVisible();
+  await expect(besidePane.getByText('To Birch invoice export · Birch')).toBeVisible();
+
+  await mainPane.getByLabel('Next prompt').fill('Atlas draft: check the payment client');
+  await besidePane.getByLabel('Next prompt').fill('Birch draft: confirm the CSV columns');
+
+  const done = watchForWork(page);
+  const { code, agent, review } = views(page);
+  await code.click();
+  await review.click();
+  await agent.click();
+  expect(done()).toEqual([]);
+  await expect(page).toHaveURL(`${ORIGIN}/tasks/${atlas!.id}?session=${main}&beside=${other}`);
+  await expect(mainPane.getByLabel('Next prompt')).toHaveValue('Atlas draft: check the payment client');
+  await expect(besidePane.getByLabel('Next prompt')).toHaveValue('Birch draft: confirm the CSV columns');
+
+  // Sending in one pane leaves the other's draft and conversation alone.
+  await besidePane.getByRole('button', { name: 'Add prompt' }).click();
+  await expect(besidePane.getByRole('list', { name: 'Conversation beside' })).toContainText('Birch draft: confirm the CSV columns');
+  await expect(mainPane.getByLabel('Next prompt')).toHaveValue('Atlas draft: check the payment client');
+  await expect(mainPane.getByRole('list', { name: 'Conversation', exact: true })).not.toContainText('Birch draft');
+
+  // Choosing a session in Code or Review keeps that view.
+  await page.goto(`/tasks/${atlas!.id}?session=${main}&view=review`);
+  await expect(review).toHaveAttribute('aria-selected', 'true');
+  expect(await axe(page), 'review view').toEqual([]);
+  await page.getByRole('button', { name: 'Show task panel' }).click();
+});
+
+test('a running stream keeps one connection while views change, and can still be stopped', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Native = window.EventSource;
+    (window as unknown as { __streams: number }).__streams = 0;
+    window.EventSource = class extends Native {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        (window as unknown as { __streams: number }).__streams += 1;
+      }
+    };
+  });
+  await setClaude(page, true);
+  const { task } = await seed(page, 'Stream service', { task: { title: 'Stream task' } });
+  await page.goto(`/tasks/${task!.id}`);
+  await page.getByLabel('Prompt to send').fill('FAKE:SLOW investigate');
+  await page.getByRole('button', { name: 'Start with Claude Code' }).click();
+  const conversation = page.getByRole('list', { name: 'Conversation', exact: true });
+  await expect(conversation).toContainText('Reading the order service first.');
+  // Starting a session navigates to it and refreshes once; let that settle first.
+  await expect(page).toHaveURL(/\?session=session-/);
+  await page.waitForLoadState('domcontentloaded');
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  const before = await page.evaluate(() => (window as unknown as { __streams: number }).__streams);
+
+  const done = watchForWork(page);
+  const { code, agent, review } = views(page);
+  for (const tab of [code, review, agent, review, code, agent]) await tab.click();
+  expect(done(), 'no AI request, job or reload').toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as { __streams: number }).__streams), 'no second stream').toBe(before);
+
+  await expect(conversation).toContainText('Reading the order service first.');
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(conversation).toContainText('Stopped by you.');
+  await setClaude(page, false);
+});
+
+test('Code shows changed paths and a recorded diff, read-only, with no baseline and no run', async ({ page }) => {
+  const root = await changedRepo('atlas-code');
+  const { task } = await seed(page, 'Atlas code', { root, task: { title: 'Inspect the prepared change' } });
+  await page.goto(`/tasks/${task!.id}?view=code`);
+
+  await expect(page.getByText(/main/).and(page.locator('.font-mono')).first()).toBeVisible();
+  await expect(page.getByText(/No baseline yet, so these changes may predate this task/)).toBeVisible();
+  const files = page.getByRole('list', { name: 'Changed files' });
+  await expect(files).toContainText('README.md');
+  await expect(files).toContainText('src/main/java/Order.java');
+  await expect(page.getByText('Select a changed file to read its recorded diff.', { exact: false })).toBeVisible();
+
+  await files.getByRole('button', { name: /README\.md/ }).click();
+  await expect(page.getByRole('region', { name: 'Unstaged diff' })).toContainText('+A prepared change.');
+
+  // The Output area is the recorded summary only, and says so.
+  const output = page.getByText('Recorded run summary · read-only');
+  await expect(output).toBeVisible();
+  await output.click();
+  await expect(page.getByText(/No run is attached to this task, so there is no recorded output/)).toBeVisible();
+
+  // There is nothing here that writes a project file or runs a command.
+  const main = page.getByRole('tabpanel', { name: 'Code' });
+  await expect(main.getByRole('button', { name: /Run|Stage|Commit|Save|Discard/ })).toHaveCount(0);
+  expect(await axe(page), 'code view').toEqual([]);
+  git(root, 'status', '--porcelain=v1');
+  expect(spawnSync('git', ['diff', '--cached', '--name-only'], { cwd: root, encoding: 'utf8' }).stdout.trim()).toBe('');
+});
+
+test('Review shows stale evidence and keeps the exact-plan approval before any run', async ({ page }) => {
+  const root = await freshRepo('atlas-review');
+  const declaration = await readFile(new URL('../../../.ax/project.yaml', import.meta.url), 'utf8');
+  await mkdir(join(root, '.ax'));
+  await writeFile(join(root, '.ax', 'project.yaml'), declaration
+    .replace('test: npm test', 'test: node check.mjs')
+    .replace(/^(  (?:build|lint|typecheck|integration_tests|security):) true$/gm, '$1 false'));
+  await writeFile(join(root, 'package.json'), '{"name":"review-demo"}');
+  await writeFile(join(root, 'check.mjs'), 'process.exit(0);\n');
+  git(root, 'init', '-q', '-b', 'main');
+  git(root, 'config', 'user.name', 'Axio E2E');
+  git(root, 'config', 'user.email', 'axio@example.invalid');
+  git(root, 'config', 'commit.gpgsign', 'false');
+  git(root, 'add', '--', '.');
+  git(root, 'commit', '-q', '-m', 'initial');
+  const cli = fileURLToPath(new URL('../../../packages/cli/dist/index.js', import.meta.url));
+  const run = spawnSync(process.execPath, [cli, 'quality', '--execute'], { cwd: root, encoding: 'utf8' });
+  expect(run.stdout, run.stderr).toContain('Status: PASSED');
+  const runId = run.stdout.match(/run-[a-f0-9-]{36}/)![0];
+
+  const { task } = await seed(page, 'Atlas review', { root, task: { title: 'Review the checkout fix' } });
+  await page.goto(`/tasks/${task!.id}?view=review`);
+  const summary = page.getByRole('region', { name: 'Where this task stands' });
+  await expect(summary).toContainText('No recorded run.');
+
+  const verification = page.getByRole('region', { name: 'Verification' });
+  await verification.getByText('Attach a run from AX CLI instead').click();
+  await verification.getByLabel('CLI run ID').fill(runId);
+  await verification.getByRole('button', { name: 'Attach CLI run' }).click();
+  await expect(verification.getByText('Matches the current clean commit')).toBeVisible();
+  await page.reload();
+  // The summary reports the run's recorded status as the Verification panel does.
+  const latest = (await verification.getByRole('heading', { name: /Latest result/ }).textContent())!.replace('Latest result: ', '');
+  await expect(summary).toContainText(`${latest} · current: matches the clean commit`);
+
+  // The checkout changes: the same run is now stale, in the summary and in Code's Output.
+  await writeFile(join(root, 'check.mjs'), 'process.exit(1);\n');
+  await page.reload();
+  await expect(summary).toContainText('stale: the tree changed after this run');
+  await views(page).code.click();
+  await expect(page.getByRole('list', { name: 'Recorded gate output' })).toContainText('$ node check.mjs');
+  await views(page).review.click();
+
+  // Running still needs the exact plan to be approved, and a view change never runs it.
+  await expect(verification.getByRole('button', { name: 'Run now' })).toHaveCount(0);
+  await verification.getByRole('button', { name: 'Run quality gates…' }).click();
+  await expect(verification.getByText(/Run 1 command in this project as you\?/)).toBeVisible();
+  await verification.getByRole('button', { name: 'Cancel' }).click();
+});
+
+test('keyboard and the command palette switch views; a phone shows one surface', async ({ page }) => {
+  const { task } = await seed(page, 'Keys service', { task: { title: 'Keyboard task' } });
+  await page.goto(`/tasks/${task!.id}`);
+  const { agent, code, review } = views(page);
+
+  await agent.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(review).toBeFocused();
+  await expect(review).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
+  await expect(code).toBeFocused();
+  await expect(page).toHaveURL(/view=code/);
+
+  await page.keyboard.press('ControlOrMeta+k');
+  const search = page.getByRole('combobox');
+  await search.fill('view agent');
+  await page.keyboard.press('Enter');
+  await expect(agent).toHaveAttribute('aria-selected', 'true');
+  await expect(page).not.toHaveURL(/view=/);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await review.click();
+  await expect(page.getByRole('heading', { name: 'Where this task stands' })).toBeVisible();
+  // Icon-only on a phone, but every tab keeps its name and nothing overflows sideways.
+  await expect(code).toHaveAccessibleName('Code');
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(await axe(page), 'review view on a phone').toEqual([]);
+});
+
+test('a view never bypasses the access check', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  for (const view of ['code', 'agent', 'review']) {
+    const response = await page.goto(`${ORIGIN}/tasks/anything?view=${view}`);
+    expect(response?.status()).toBe(403);
+    await expect(page.getByText('Open Axweft with the link its launcher printed.')).toBeVisible();
+  }
+  await context.close();
+});
+
+test('a stored dark theme survives a reload and every view switch', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  const { task } = await seed(page, 'Theme service', { task: { title: 'Theme task' } });
+  await page.goto(`/tasks/${task!.id}`);
+  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' }).click();
+  await page.reload();
+  // Once the page is interactive (a view switch needs hydration), the class is still there.
+  const { code, review, agent } = views(page);
+  for (const tab of [code, review, agent]) {
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  }
+  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }).click();
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+});
