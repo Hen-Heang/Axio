@@ -5,6 +5,7 @@ import { ProviderSettings } from '@/components/provider-settings';
 import { LayoutSettings } from '@/components/layout-settings';
 import packageJson from '../../package.json';
 import { pageAccess, store } from '@/lib/server/context';
+import { t } from '@/lib/i18n';
 import { providerStatus } from '@/lib/server/workspace';
 
 export const dynamic = 'force-dynamic';
@@ -12,11 +13,13 @@ export const metadata: Metadata = { title: 'Settings' };
 
 /** Every keyboard shortcut the workbench has, in one place. */
 const SHORTCUTS: { keys: string; action: string }[] = [
-  { keys: '⌘K / Ctrl+K', action: 'Open the command palette: projects, tasks, sessions, templates, views and settings' },
-  { keys: '⌘ / Ctrl + Enter', action: 'Send from a composer, or record a pasted reply' },
-  { keys: '← → Home End', action: 'Move between Code, Agent and Review, or between task panel tabs, when one has focus' },
-  { keys: '← → (Shift for larger steps)', action: 'Resize the task panel when its edge has focus' },
-  { keys: 'Esc', action: 'Close the command palette and return focus' },
+  { keys: '⌘K / Ctrl+K', action: t('shortcuts.palette') },
+  { keys: '⌘ / Ctrl + Enter', action: t('shortcuts.send') },
+  { keys: 'Alt+1 / Alt+2 / Alt+3 (⌥ on a Mac)', action: t('shortcuts.views') },
+  { keys: '⌘F / Ctrl+F', action: t('shortcuts.findInConversation') },
+  { keys: '← → Home End', action: t('shortcuts.tabs') },
+  { keys: '← → (Shift for larger steps)', action: t('shortcuts.resize') },
+  { keys: 'Esc', action: t('shortcuts.escape') },
 ];
 
 export default async function SettingsPage() {

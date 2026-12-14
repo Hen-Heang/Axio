@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { CSSProperties, ReactNode } from 'react';
 import { AppShell } from '@/components/shell/app-shell';
 import { PRE_PAINT } from '@/components/shell/pre-paint';
+import { DEFAULT_LOCALE, LOCALE_INFO } from '@/lib/i18n';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -24,7 +25,7 @@ const fonts = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="font-sans" style={fonts} suppressHydrationWarning>
+    <html lang={LOCALE_INFO[DEFAULT_LOCALE].tag} className="font-sans" style={fonts} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PRE_PAINT }} />
       </head>

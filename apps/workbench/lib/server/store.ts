@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { appendFile, mkdir, open, readdir, rm } from 'node:fs/promises';
+import { FileGate } from './file-gate';
 import { replaceFile } from './replace-file';
 import { basename, join } from 'node:path';
 import {
@@ -115,7 +116,14 @@ export function newSessionId(): string {
   return `session-${randomBytes(5).toString('hex')}`;
 }
 
-async function readBounded(file: string, limit: number = MAX_RECORD_BYTES): Promise<{ ok: true; text: string } | { ok: false; code: string }> {
+/** Reads and renames of one record take turns, so the process never blocks its own writes. */
+const gate = new FileGate();
+
+function readBounded(file: string, limit: number = MAX_RECORD_BYTES): Promise<{ ok: true; text: string } | { ok: false; code: string }> {
+  return gate.run(file, () => readUnguarded(file, limit));
+}
+
+async function readUnguarded(file: string, limit: number): Promise<{ ok: true; text: string } | { ok: false; code: string }> {
   let handle;
   try {
     handle = await open(file, 'r');
@@ -155,7 +163,7 @@ async function writeTextAtomic(file: string, text: string, limit: number): Promi
   }
   try {
     // Retried briefly on Windows, where a rename over an open file can fail for a moment.
-    await replaceFile(temporary, file);
+    await gate.run(file, () => replaceFile(temporary, file));
   } catch (error) {
     await rm(temporary, { force: true });
     throw error;
@@ -535,9 +543,12 @@ export class WorkbenchStore {
       await mkdir(this.sessionsDirectory, { recursive: true });
       await writeAtomic(this.sessionFile(record.id), valid.record, MAX_SESSION_BYTES);
     } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      // The code and the operation only: never the record, which holds the conversation.
+      if (!(error instanceof RecordTooLarge)) console.error(`[axio] session ${record.id} could not be written: ${code ?? 'unknown'} (${(error as NodeJS.ErrnoException).syscall ?? 'write'})`);
       const message = error instanceof RecordTooLarge
         ? 'The session could not be saved: it has reached its size limit.'
-        : 'The session could not be saved. The data home could not be written; try again.';
+        : `The session could not be saved. The data home could not be written (${code ?? 'unknown error'}); try again.`;
       return { ok: false, error: { code: 'storage', message } };
     }
     return { ok: true, value: valid.record };

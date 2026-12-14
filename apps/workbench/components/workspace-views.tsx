@@ -1,13 +1,14 @@
 'use client';
 
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ClipboardCheck, Code2, MessagesSquare } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { INSPECTOR_TAB_KEY } from '@/components/shell/preferences';
 import { TaskInspector, type InspectorPanel } from '@/components/task-inspector';
 import { goToView } from '@/lib/client/workspace-view';
-import { parseView, VIEW_DESCRIPTION, VIEW_LABEL, WORKSPACE_VIEWS, type WorkspaceView } from '@/lib/workspace-view';
+import { t } from '@/lib/i18n';
+import { parseView, VIEW_DESCRIPTION, VIEW_LABEL, VIEW_SHORTCUT, viewForShortcut, WORKSPACE_VIEWS, type WorkspaceView } from '@/lib/workspace-view';
 
 /*
  * One task workspace, three views over it. The view comes from the URL and changes
@@ -30,10 +31,36 @@ function useView(): WorkspaceView {
   return parseView(useSearchParams().get('view'));
 }
 
+function isMac(): boolean {
+  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ?? navigator.platform;
+  return /mac/i.test(platform);
+}
+
+function isEditing(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+}
+
+/** Alt+1 / 2 / 3 choose a view from anywhere on the task page; see VIEW_SHORTCUT. */
+function useViewShortcuts(current: WorkspaceView) {
+  useEffect(() => {
+    const mac = isMac();
+    function onKey(event: globalThis.KeyboardEvent) {
+      if (event.defaultPrevented) return;
+      const next = viewForShortcut(event, { mac, editing: isEditing(event.target) });
+      if (!next) return;
+      event.preventDefault();
+      if (next !== current) goToView(next);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [current]);
+}
+
 /** The Code / Agent / Review switcher in the task header, as ARIA tabs. */
 export function ViewSwitcher() {
   const view = useView();
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  useViewShortcuts(view);
 
   function choose(index: number) {
     const next = WORKSPACE_VIEWS[(index + WORKSPACE_VIEWS.length) % WORKSPACE_VIEWS.length]!;
@@ -50,7 +77,7 @@ export function ViewSwitcher() {
   }
 
   return (
-    <div role="tablist" aria-label="Workspace view" className="flex shrink-0 items-center rounded-lg border bg-muted/40 p-0.5">
+    <div role="tablist" aria-label={t('views.switcher')} className="flex shrink-0 items-center rounded-lg border bg-muted/40 p-0.5">
       {WORKSPACE_VIEWS.map((item, index) => {
         const Icon = ICON[item];
         const selected = item === view;
@@ -64,7 +91,8 @@ export function ViewSwitcher() {
             aria-selected={selected}
             aria-controls={panelId(item)}
             tabIndex={selected ? 0 : -1}
-            title={`${VIEW_LABEL[item]}: ${VIEW_DESCRIPTION[item]}`}
+            aria-keyshortcuts={VIEW_SHORTCUT[item].label}
+            title={t('views.tabTitle', { label: VIEW_LABEL[item], description: VIEW_DESCRIPTION[item], shortcut: VIEW_SHORTCUT[item].label })}
             onClick={() => choose(index)}
             onKeyDown={event => onKey(event, index)}
             className={cn(

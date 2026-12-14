@@ -267,7 +267,15 @@ Tools without a screen (workflows, connections, knowledge) are not listed at all
 
 The header of a task page holds one **Code / Agent / Review** switcher (ARIA tabs:
 arrow keys, Home and End; an icon with its name, the name kept for screen readers on a
-phone). Above every view the page names the task, its project and, when Git reports
+phone). **Alt+1, Alt+2 and Alt+3** (Option on a Mac) choose Code, Agent and Review from
+anywhere on the task page. Before choosing these keys, the existing shortcuts were checked
+for conflicts: the workbench binds no other Alt chord, and browsers use Ctrl or Cmd with a
+digit for tabs (except Firefox on Linux, which uses Alt and is overridden only on this
+page). A chord that also holds Ctrl, Shift or Meta is ignored, because Windows reports
+AltGr as Ctrl+Alt and that types characters on many keyboard layouts. On a Mac,
+Option+digit types a character, so a text field keeps it. Keys are matched by position
+(`Digit1`), so a Korean or Khmer layout works the same way, and nothing fires while an
+input method is composing. Above every view the page names the task, its project and, when Git reports
 one, its branch. A view is a layout, never a record:
 
 | View | Main surface | Side panel |
@@ -290,6 +298,14 @@ one, its branch. A view is a layout, never a record:
 - A view change starts nothing: no AI request, quality run, Git read beyond the
   surface's own GETs, or write. Every send, stop, result, check and decision stays with
   the pane or the named task it belongs to.
+- **Find in conversation.** Each conversation pane has its own search: a button, or
+  Ctrl+F / ⌘F once the conversation has focus. Pressing it again in the search box opens
+  the browser's own find. It matches text already rendered in that pane, ignoring case,
+  and steps with Enter and Shift+Enter. It counts matches, opens folded sections that
+  hold one, and paints matches with the CSS Custom Highlight API, so a streaming turn's
+  DOM is never changed. Nothing is sent, indexed or stored, and the palette still lists
+  sessions by title only. A match cannot span text split by formatting, and raw output
+  logs that are not shown on the page are not searched.
 - **Output is not a terminal.** A run's full command output is shown once by the run
   that produced it and is not stored, so the Code view shows only the recorded summary
   and says so. Raw logs are never displayed.
@@ -306,6 +322,19 @@ Theme (system, light, dark), the sidebar's collapsed state, which project-tree r
 open, and the task panel's tab (one per workspace view), width and visibility are per-browser preferences in `localStorage`, applied before first paint.
 The workspace view is not a preference: it lives in the URL.
 They are conveniences, not records, and everything works when storage is blocked.
+
+### Interface text and languages
+
+New interface text goes in `lib/i18n/messages/en.ts`. It is grouped by the surface that
+shows it, and a sentence is always one message, never built from fragments. Korean
+(`ko.ts`) and Khmer (`km.ts`) catalogs exist but are intentionally empty, so every
+message falls back to English. Their type accepts only keys that English has, and
+`tests/i18n.test.ts` checks that every translation keeps English's `{placeholders}`.
+`t()` is English until a language preference exists. The view switcher, the
+conversation search and the Settings shortcut list use the catalog. Other text is still
+inline and moves over surface by surface. Adding a language preference later means a
+cookie (most pages render on the server), `<html lang>` (already read from the locale
+table), and each script's font in the stack.
 
 ## The workspace and the engineering reference
 
@@ -346,12 +375,16 @@ tasks/<task-id>.quality-link     the task's attached run (+ the working-tree fin
 ```
 
 Writes go to a temporary sibling and are renamed into place. On Windows a rename onto a
-file that is open at that moment (a concurrent read, an antivirus scan, the search
-indexer) can fail with EPERM, EACCES or EBUSY although it would succeed a moment
-later, so those three codes are retried up to ten times with a growing delay
-(about 0.8 s in all; `lib/server/replace-file.ts`). Any other error is reported. A
-session that cannot be saved says whether it reached its size limit or the data home
-could not be written. A record that no longer
+file fails with EPERM for as long as any handle has that file open. The workbench's own
+reads were the usual cause: in a measurement with two busy readers, a rename failed up
+to 33 times in a row. So every read of a record and the final rename of a write of the
+same file take turns through one per-file queue (`lib/server/file-gate.ts`). Different
+files never wait for each other. Other programs that open the file (an antivirus scan,
+the search indexer) are covered separately: EPERM, EACCES and EBUSY are retried up to ten
+times with a growing delay, about 0.8 s in all (`lib/server/replace-file.ts`). A
+session that cannot be saved says whether it reached its size limit, or names the
+error code when the data home could not be written, and the server log records that
+code (never the record's content). A record that no longer
 validates is listed as unreadable on the page and left on disk untouched. A turn's
 output log may contain whatever the assistant read in the project, so it is as
 sensitive as the project itself. It stays in the data home.
@@ -538,7 +571,8 @@ the page only, not the Next.js server or an AI client.
 
 ## Known limitations
 
-- Phase 2 evaluated search, language coverage and the product name without changing them; findings and open decisions are in [axio-phase-2.md](axio-phase-2.md).
+- Phase 2 evaluated search, language coverage and the product name; findings are in [axio-phase-2.md](axio-phase-2.md). Phase 2.1 built conversation search, the view shortcuts and the catalog structure. The interface is still English only.
+- An interactive terminal is not built. The research and the open decisions are in [axio-phase-3-terminal.md](axio-phase-3-terminal.md).
 - Windows only has been exercised. macOS and Linux are untested.
 - Browser tests run in Chromium only.
 - A browser cannot supply a folder's absolute path, so the path is typed.

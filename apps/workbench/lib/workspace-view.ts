@@ -6,6 +6,8 @@
  * the unit tests share one definition.
  */
 
+import { t } from './i18n';
+
 export const WORKSPACE_VIEWS = ['code', 'agent', 'review'] as const;
 export type WorkspaceView = (typeof WORKSPACE_VIEWS)[number];
 
@@ -13,16 +15,53 @@ export type WorkspaceView = (typeof WORKSPACE_VIEWS)[number];
 export const DEFAULT_VIEW: WorkspaceView = 'agent';
 
 export const VIEW_LABEL: Record<WorkspaceView, string> = {
-  code: 'Code',
-  agent: 'Agent',
-  review: 'Review',
+  code: t('views.code.label'),
+  agent: t('views.agent.label'),
+  review: t('views.review.label'),
 };
 
 export const VIEW_DESCRIPTION: Record<WorkspaceView, string> = {
-  code: 'Changed files and their recorded diffs, read-only',
-  agent: 'Conversations, decisions and the composer',
-  review: 'Changes, checks, acceptance and handoff',
+  code: t('views.code.description'),
+  agent: t('views.agent.description'),
+  review: t('views.review.description'),
 };
+
+/**
+ * Alt+1, Alt+2 and Alt+3 (Option on a Mac) choose Code, Agent and Review, in the
+ * switcher's order. Checked against the shortcuts this could shadow:
+ * - The workbench binds no other Alt chord.
+ * - Chrome and Edge use Ctrl+1–9 (Cmd on a Mac) for tabs, not Alt; Firefox on Linux
+ *   uses Alt+1–9 for tabs, and the page takes the chord only while the task page has
+ *   focus.
+ * - Windows reports AltGr as Ctrl+Alt, which types characters on many layouts, so any
+ *   chord with Ctrl, Shift or Meta is left alone.
+ * - On a Mac, Option+digit types a character (¡ ™ £), so it is left to the text field
+ *   when one has focus.
+ * - Keys are matched by physical position (`Digit1`), not by the character produced,
+ *   so a Korean or Khmer keyboard layout behaves the same, and nothing fires while an
+ *   input method is composing.
+ */
+export const VIEW_SHORTCUT: Record<WorkspaceView, { code: string; label: string }> = {
+  code: { code: 'Digit1', label: 'Alt+1' },
+  agent: { code: 'Digit2', label: 'Alt+2' },
+  review: { code: 'Digit3', label: 'Alt+3' },
+};
+
+export interface ShortcutKey {
+  code: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  isComposing: boolean;
+  repeat: boolean;
+}
+
+export function viewForShortcut(key: ShortcutKey, context: { mac: boolean; editing: boolean }): WorkspaceView | null {
+  if (!key.altKey || key.ctrlKey || key.metaKey || key.shiftKey || key.isComposing || key.repeat) return null;
+  if (context.mac && context.editing) return null;
+  return WORKSPACE_VIEWS.find(view => VIEW_SHORTCUT[view].code === key.code) ?? null;
+}
 
 export function parseView(value: string | string[] | null | undefined): WorkspaceView {
   const text = Array.isArray(value) ? value[0] : value;
