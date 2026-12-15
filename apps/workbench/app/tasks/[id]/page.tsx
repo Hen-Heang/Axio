@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { FolderGit2, GitBranch } from 'lucide-react';
+import { TerminalPanel } from '@/components/terminal-panel';
 import type { Metadata } from 'next';
 import { compareToBaseline, getState, isFailurePath, nextPhases, phaseTitle, RESULT_OUTPUT_SCHEMA, workflow } from '@ax-harness/core';
 import { SessionWorkspace } from '@/components/session-workspace';
@@ -263,6 +264,8 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           </p>
         </>
       ) : null}
+      {/* The task's own terminals, under the conversation, across both columns when a session is beside. */}
+      {project ? <TerminalPanel taskId={task.id} root={project.root} /> : null}
     </div>
   );
 

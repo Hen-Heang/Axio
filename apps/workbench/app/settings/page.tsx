@@ -17,6 +17,7 @@ const SHORTCUTS: { keys: string; action: string }[] = [
   { keys: '⌘ / Ctrl + Enter', action: t('shortcuts.send') },
   { keys: 'Alt+1 / Alt+2 / Alt+3 (⌥ on a Mac)', action: t('shortcuts.views') },
   { keys: '⌘F / Ctrl+F', action: t('shortcuts.findInConversation') },
+  { keys: 'Ctrl+`', action: t('shortcuts.terminal') },
   { keys: '← → Home End', action: t('shortcuts.tabs') },
   { keys: '← → (Shift for larger steps)', action: t('shortcuts.resize') },
   { keys: 'Esc', action: t('shortcuts.escape') },

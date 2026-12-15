@@ -1,9 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
-import { FAKE_CLAUDE, HOME, ORIGIN, PORT, TOKEN } from './e2e/support';
+import { FAKE_CLAUDE, FAKE_SHELL, HOME, ORIGIN, PORT, TOKEN } from './e2e/support';
 
 const chrome = devices['Desktop Chrome'];
 const everyWidth = /(responsive|accessibility)\.spec\.ts/;
-const once = /(access|engineering|journey|keyboard|shell|sessions|workspace-views)\.spec\.ts/;
+const once = /(access|engineering|journey|keyboard|shell|sessions|terminals|workspace-views)\.spec\.ts/;
 
 /**
  * Browser verification for the workbench.
@@ -46,7 +46,7 @@ export default defineConfig({
     // AI sessions use the fake client in tests/fixtures, never a real model or subscription.
     env: {
       AX_WORKBENCH_TOKEN: TOKEN, AX_WORKBENCH_HOME: HOME, NEXT_TELEMETRY_DISABLED: '1',
-      AX_WORKBENCH_TEST: '1', AX_WORKBENCH_CLAUDE_BIN: FAKE_CLAUDE,
+      AX_WORKBENCH_TEST: '1', AX_WORKBENCH_CLAUDE_BIN: FAKE_CLAUDE, AX_WORKBENCH_TERMINAL_SHELL: FAKE_SHELL,
     },
   },
 });

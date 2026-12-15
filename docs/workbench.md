@@ -310,6 +310,29 @@ one, its branch. A view is a layout, never a record:
   that produced it and is not stored, so the Code view shows only the recorded summary
   and says so. Raw logs are never displayed.
 
+#### Task terminals
+
+Under the conversation in the Agent view, **Terminal** holds the task's own shells
+(xterm.js in the page, node-pty on the server). **New terminal** starts your shell in the
+project folder. Each terminal is a button in the strip, with its state and a × that stops
+and closes it. With more than one, **Single**, **Split** and **Grid** show one, two or
+all of them. **Ctrl+`** shows or hides the panel from anywhere on the task page, even
+inside a terminal. Whether it is shown and the layout are per-browser preferences.
+
+- Terminals belong to the task on the server, not to the page. Hiding the panel,
+  switching views, leaving the page or reloading it keeps them running, and the page
+  redraws what they printed when it comes back. They end when you close them, when the
+  shell exits (the tab then says *exited* and the screen shows the code), or when Axio
+  stops.
+- Keys typed in a terminal go to the shell, including Ctrl+K and Ctrl+F. Only Alt+1–3 and
+  Ctrl+` stay with Axio.
+- Output arrives as server-sent events and keystrokes as small POSTs through the same
+  Next.js server, so there is no new port and no WebSocket. On a reconnect, xterm's
+  automatic answers to queries in the redrawn output are dropped, so nothing old reaches
+  the shell as typed text.
+- Claude stays in the conversation. Nothing starts `claude` in a terminal, and nothing
+  reads what a terminal shows into a prompt.
+
 The lifecycle's twelve states are shown as seven working phases (Define, Investigate,
 Plan, Implement, Verify, Review, Deliver) with the exact state written underneath. The
 record still stores the exact state and only `canTransition` decides moves; the grouping
@@ -440,6 +463,20 @@ The pure logic is in `harness/core/tasks/task.ts`; storage and HTTP are in the a
   top level to match it. Status and one selected diff use AX Core's fixed Git argument
   vectors; shell execution, external diff drivers and text conversion are disabled.
   Secret-looking paths and AX run records are omitted. The panel never stages or writes.
+- **Task terminals** (Agent view) start your own shell through node-pty, on a click, in
+  the task's registered root after checking it again: PowerShell 7 if `pwsh.exe` is on
+  an absolute PATH entry, else Windows PowerShell (`-NoLogo`); elsewhere `$SHELL`, else
+  zsh or bash, as a login shell. The request names only the task and the visible size;
+  the program, its arguments, the folder and the environment are chosen by the server,
+  `shell` is never used, and the token and API keys are withheld (`AXIO_TERMINAL=1` is
+  set so a profile can tell). A task may have four terminals and Axio twelve. Every
+  terminal route checks the token cookie, Host and Origin. Keystrokes are at most 16 KB
+  a request. The last 512 KB of output is kept in memory so a reopened page can redraw
+  it, and is never written to disk. The server types nothing into a shell, except
+  answering the startup query ConPTY sends on Windows. Closing a terminal ends its
+  process tree; stopping Axio ends them all. A unit test lists the only files that may
+  start a process or load node-pty. This is not isolation: the shell runs as you and
+  can go anywhere.
 - **Identifiers** become file names only after matching `^[a-z][a-z0-9_-]{0,63}$`.
 - **Edits** take only `title`, `description`, `status`, `phase` and
   `acceptanceChecks` from a request; a task's identity, project and creation time
@@ -572,7 +609,7 @@ the page only, not the Next.js server or an AI client.
 ## Known limitations
 
 - Phase 2 evaluated search, language coverage and the product name; findings are in [axio-phase-2.md](axio-phase-2.md). Phase 2.1 built conversation search, the view shortcuts and the catalog structure. The interface is still English only.
-- An interactive terminal is not built. The research and the open decisions are in [axio-phase-3-terminal.md](axio-phase-3-terminal.md).
+- Task terminals were checked on Windows 11 with Windows PowerShell 5.1 and Node 26. macOS and Linux shells are chosen by unit-tested code only. Terminals live in the server's memory: a restart of Axio ends them and loses their output. A terminal's text is not searchable from Axio, there is no copy-to-prompt, and there is no per-terminal title or folder choice. node-pty is a native module; its prebuilt Windows binary is used, and npm reports that its install script did not run (it does not need to). Research and decisions are in [axio-phase-3-terminal.md](axio-phase-3-terminal.md).
 - Windows only has been exercised. macOS and Linux are untested.
 - Browser tests run in Chromium only.
 - A browser cannot supply a folder's absolute path, so the path is typed.
@@ -601,7 +638,7 @@ the page only, not the Next.js server or an AI client.
   anchored to diff hunks: a line number is what you typed.
 - Codex is not integrated yet. Use a manual session.
 - The Code view shows only changed files and their recorded diffs. There is no file
-  explorer, no editing and no terminal; edit in your own editor. Output is the attached
+  explorer and no editing; edit in your own editor (the task terminals are in the Agent view). Output is the attached
   run's recorded summary, because full output is not stored.
 - Views are per task page. Home, Tasks and the project screens have no view switcher.
 - There is no loading screen: a loading boundary would start the response before a

@@ -47,10 +47,22 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   each time. See `docs/showcase.md`.
 - The workbench starts the person's own `claude` only on their click, with a fixed
   read-only argument vector, the prompt on stdin, and API keys withheld. Never add
-  shell execution, request-supplied arguments, `bypassPermissions`/`acceptEdits`,
+  shell execution (beyond the task terminals below), request-supplied arguments, `bypassPermissions`/`acceptEdits`,
   automatic or looping turns, or reads of a client's credential or transcript files.
   An implementation session is therefore always manual: the person approves it, the
   workbench records a working-tree baseline, and the person's own client edits.
+- **Task terminals** are the one shell the workbench embeds, by the person's decision of
+  2026-12-15. On a click, a task may open up to four terminals (twelve in all): the
+  person's own shell (PowerShell 7, else Windows PowerShell; `$SHELL` elsewhere), with a
+  fixed argument vector, in the task's registered project root checked again, through
+  node-pty, with the token and API keys withheld. Nothing in a request chooses the
+  program, its arguments, the folder or the environment, and the server types nothing
+  into a terminal except the answer to the startup query ConPTY asks on Windows. Keystrokes, output and size travel only through the token- and
+  origin-checked routes under `/api/terminals`; output is kept in memory for redrawing
+  and never written to disk; every terminal ends when it is closed or the workbench
+  stops. Claude is not started in a terminal by the workbench, and no client's settings
+  (such as `~/.claude`) are changed. A terminal runs as the person and is not a sandbox.
+  See `docs/axio-phase-3-terminal.md`.
 - The workbench runs a project's declared quality gates only on a click that carries
   the digest of the exact plan the person reviewed, through AX Core's executor as the
   `human-workbench` actor (`read_code`, `read_docs`, `run_tests` only), with API keys

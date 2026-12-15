@@ -1,4 +1,11 @@
-# Axio Phase 3: interactive terminal research (Planned, not built)
+# Axio Phase 3: interactive terminal research
+
+> **Status (2026-12-15).** The owner chose **A**, and a variant of it is **Implemented
+> (Experimental)**: task terminals under the conversation (xterm.js and node-pty), with
+> the AGENTS.md rule changed by that decision. See [what was built](#what-was-built). C's
+> button was built first, tried, and removed before it was committed: a separate window
+> was not what the owner wanted. B is not started. The research below is kept as it was
+> written, so it still says "nothing here is implemented".
 
 This is research only. It compares three ways Axio could give a developer a terminal
 next to a task, against the boundaries in [AGENTS.md](../AGENTS.md). Nothing here is
@@ -146,7 +153,35 @@ flowchart LR
 
 Solid lines are the recommended step. Dotted lines are designed but not built.
 
-## Decisions for the owner
+## What was built
+
+The owner's answers on 2026-12-15, after a review of three other local agent workspaces'
+terminal designs: build an embedded terminal (tabs, Split and Grid, under the chat, in
+the project folder, 127.0.0.1 only with the token checks, at most four per task, closed
+when Axio stops); keep Claude in the conversation rather than in a terminal; remove the
+*Open terminal here* button.
+
+It differs from A as written above in four ways, each to keep the existing boundaries:
+
+- **No WebSocket and no second port.** Output streams as server-sent events, and
+  keystrokes and resizes are small POSTs, through the same Next.js server and the same
+  access check (token cookie, Host, Origin) as every other route. The latency is fine
+  for typing; the per-terminal secret the research suggested is unnecessary because
+  there is no separate channel to protect.
+- **Per task, not per project.** Four per task and twelve in all; a terminal starts in
+  the task's project root, checked again at the click.
+- **No idle timeout yet, and no setting.** A terminal lasts until it is closed, its
+  shell exits or Axio stops. The panel shows on the Agent view; it starts nothing until
+  **New terminal** is clicked.
+- **The Windows ConPTY that node-pty ships** (`useConptyDll`) rather than the one in
+  Windows. With Windows' own, a shell that exits by itself left its console host
+  running and closing one ran a helper that fails on Node 26. The shipped one asks the
+  terminal to identify itself before drawing, so the server answers that one query.
+
+Memory is still not measured for terminals. Details are in
+[workbench.md](workbench.md#task-terminals) and its security boundaries.
+
+## Decisions for the owner (as asked before the choice)
 
 1. **Allow C?** May Axio open the person's terminal app in a registered project root on a click? That needs a new AGENTS.md line: "The workbench may launch the person's terminal application with a fixed argument vector in a registered root; it never passes a command to it."
 2. **Which terminal on each platform?** Windows Terminal first, then PowerShell 7, then Windows PowerShell 5.1. On macOS, Terminal.app, or a setting.
