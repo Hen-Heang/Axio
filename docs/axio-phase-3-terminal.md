@@ -178,7 +178,9 @@ It differs from A as written above in four ways, each to keep the existing bound
   running and closing one ran a helper that fails on Node 26. The shipped one asks the
   terminal to identify itself before drawing, so the server answers that one query.
 
-Memory is still not measured for terminals. Details are in
+Memory was measured on 2026-12-15: about 80 MB of operating-system memory per idle
+Windows PowerShell terminal, and 1.6 MB of page memory per full terminal; see
+[workbench.md](workbench.md#memory). Details are in
 [workbench.md](workbench.md#task-terminals) and its security boundaries.
 
 ## Decisions for the owner (as asked before the choice)

@@ -34,6 +34,11 @@ test('a project can be added with the keyboard alone, with focus always visible'
   await page.goto('/projects');
   const path = page.getByLabel('Repository path');
   const toggle = page.getByRole('button', { name: 'Register project' });
+  // Skip the sidebar, whose project list grows with every test that registers one.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main')).toBeFocused();
   // Tab forward; if the register form is still closed when its button is reached, open it.
   await tabUntil(
     page,
