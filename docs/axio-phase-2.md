@@ -13,13 +13,21 @@ not from user research.
 | --- | --- |
 | Reliability | A record is written to a temporary file and renamed into place. On Windows that rename now retries EPERM, EACCES and EBUSY briefly, and a session that cannot be saved says why. This was the cause of intermittent session test failures |
 | Settings | **Reset layout**, every keyboard shortcut in one list, and the version |
-| Dates | Seven places used the browser locale's date format, so a Korean Windows showed Korean dates beside the fixed \`2026-12-14 17:06\` format used everywhere else. All dates now use the fixed format |
-| Memory | \`npm run measure:memory\` and the measured figures ([workbench.md](workbench.md#memory)) |
+| Dates | Seven places used the browser locale's date format, so a Korean Windows showed Korean dates beside the fixed `2026-12-14 17:06` format used everywhere else. All dates now use the fixed format |
+| Memory | `npm run measure:memory` and the measured figures ([workbench.md](workbench.md#memory)) |
 
 Before the retry, the workbench unit suite failed in 2 of 6 runs on this Windows
 machine. Afterwards it failed once in 33 runs of the session and store tests and the
 full suite, and the last 32 runs were clean. The remaining failure could not be captured, so it is
 reduced, not proven gone.
+
+## Phase 2.1 follow-up
+
+- **The remaining save failure is explained and fixed.** On Windows, renaming over a file fails for as long as any handle has it open. The workbench's own reads of a session (a page load, the stream route) were holding it. A stress test (`tests/file-gate.test.ts`: 150 writes against three continuous readers) failed in 3 of 3 runs with only the retry, with `EPERM (rename)`. After reads and renames of one file were made to take turns (`lib/server/file-gate.ts`), it passed in 7 of 7 runs. The retry stays, for other programs. The error message and server log now name the error code.
+- **Gap 1 is done for one conversation:** Find in conversation searches only the open pane's rendered text. There is still no search across sessions, by design.
+- **Gap 2 is done:** Alt+1, Alt+2 and Alt+3, after a conflict check ([workbench.md](workbench.md#task-workspace-views)).
+- **Localization structure:** an English catalog with empty Korean and Khmer catalogs that fall back to English ([workbench.md](workbench.md#interface-text-and-languages)).
+- **Duplicate controls:** the Agent view offered New session both in the session picker and as a button beside it. The picker now lists sessions only.
 
 ## Measured: memory
 
@@ -51,7 +59,7 @@ search as a separate decision.
 The interface is English only, and no Korean or Khmer text was added in this phase.
 
 - **Text.** 44 components and 25 pages hold their text inline, and no localization library is installed. Server messages (access refusals, storage and validation errors) also reach the page as English sentences.
-- **Language attribute.** \`<html lang="en">\` is fixed.
+- **Language attribute.** `<html lang="en">` is fixed.
 - **Dates.** They now use one fixed format, which suits every locale until a per-language format is wanted.
 - **Fonts.** The font stack is English-first (Segoe UI Variable, then platform faces). A Korean or Khmer interface would need its own face named in the stack.
 
@@ -59,7 +67,7 @@ Recommended order, when localization starts:
 
 1. Return error codes from the API and keep the sentences on the client, so one catalog holds them.
 2. Move the shell (navigation, palette, view switcher, Settings) into a catalog first. It is the smallest surface every page shares.
-3. Set \`lang\` from the chosen locale, and add each language's font to the stack.
+3. Set `lang` from the chosen locale, and add each language's font to the stack.
 4. For Khmer, check line breaking and text widths in the browser tests at 390 px. Khmer writes words without spaces, so wrapping needs checking rather than assuming.
 
 ## Decided: the product name
@@ -72,7 +80,7 @@ Recommended order, when localization starts:
 > Historical records keep the old name. The text below is the evaluation as written.
 
 The workbench and its documentation still said **Axweft**. The name also appears in the
-shared engineering reference (\`packages/reference\`), which both the workbench and the
+shared engineering reference (`packages/reference`), which both the workbench and the
 public showcase render, and throughout the showcase itself. Renaming only the workbench
 would leave the app saying Axio in some places and Axweft in others, including its
 brand mark. Renaming everywhere would change the public showcase, which this phase was
@@ -80,7 +88,7 @@ not to modify. The rename was therefore not made.
 
 Options:
 
-- **(a)** Rename everywhere in one change, including the showcase and \`AGENTS.md\`. Internal identifiers stay the same: storage keys, the cookie, environment variables and package names.
+- **(a)** Rename everywhere in one change, including the showcase and `AGENTS.md`. Internal identifiers stay the same: storage keys, the cookie, environment variables and package names.
 - **(b)** Keep Axweft for the app and use Axio only for the project.
 
 ## Not in Phase 2

@@ -19,3 +19,22 @@
 :root {
   --inspector-width: 360px;
 }
+
+/* Find in conversation (components/conversation-search.tsx). Text keeps its colour on
+   the softer mark; the current match is darker text on a stronger mark. */
+::highlight(ax-find) {
+  background-color: #fde68a;
+  color: #1c1917;
+}
+::highlight(ax-find-current) {
+  background-color: #f59e0b;
+  color: #0c0a09;
+}
+.dark ::highlight(ax-find) {
+  background-color: #854d0e;
+  color: #fafaf9;
+}
+.dark ::highlight(ax-find-current) {
+  background-color: #fbbf24;
+  color: #0c0a09;
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_VIEW, parseView, viewSearch, withView, WORKSPACE_VIEWS } from '../lib/workspace-view';
+import { DEFAULT_VIEW, parseView, viewSearch, withView, WORKSPACE_VIEWS, viewForShortcut, type ShortcutKey } from '../lib/workspace-view';
 
 test('the three views parse, and anything else is the Agent view', () => {
   assert.deepEqual([...WORKSPACE_VIEWS], ['code', 'agent', 'review']);
@@ -33,4 +33,25 @@ test('choosing a session keeps the current view, and drops an invalid one', () =
   assert.equal(withView('?view=agent', next()), '?session=s3');
   assert.equal(withView('?view=terminal', next()), '?session=s3');
   assert.equal(withView('', new URLSearchParams()), '');
+});
+
+test('Alt+1, Alt+2 and Alt+3 choose Code, Agent and Review by key position', () => {
+  const key = (code: string, extra: Partial<ShortcutKey> = {}): ShortcutKey => ({
+    code, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, isComposing: false, repeat: false, ...extra,
+  });
+  const pc = { mac: false, editing: false };
+  assert.equal(viewForShortcut(key('Digit1'), pc), 'code');
+  assert.equal(viewForShortcut(key('Digit2'), pc), 'agent');
+  assert.equal(viewForShortcut(key('Digit3'), pc), 'review');
+  assert.equal(viewForShortcut(key('Digit4'), pc), null);
+  assert.equal(viewForShortcut(key('Numpad1'), pc), null, 'Alt+numpad types a character on Windows');
+  assert.equal(viewForShortcut(key('Digit1', { altKey: false }), pc), null);
+  assert.equal(viewForShortcut(key('Digit1', { ctrlKey: true }), pc), null, 'AltGr arrives as Ctrl+Alt');
+  assert.equal(viewForShortcut(key('Digit1', { metaKey: true }), pc), null);
+  assert.equal(viewForShortcut(key('Digit1', { shiftKey: true }), pc), null);
+  assert.equal(viewForShortcut(key('Digit1', { isComposing: true }), pc), null, 'an input method is composing');
+  assert.equal(viewForShortcut(key('Digit1', { repeat: true }), pc), null);
+  assert.equal(viewForShortcut(key('Digit1'), { mac: false, editing: true }), 'code', 'Alt+digit types nothing on Windows or Linux');
+  assert.equal(viewForShortcut(key('Digit1'), { mac: true, editing: false }), 'code');
+  assert.equal(viewForShortcut(key('Digit1'), { mac: true, editing: true }), null, 'Option+digit types a character on a Mac');
 });

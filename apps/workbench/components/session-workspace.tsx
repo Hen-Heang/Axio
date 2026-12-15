@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import { useRouter } from 'next/navigation';
 import type { SessionEvent, SessionRecord, TaskRecord } from '@ax-harness/core';
 import { Conversation } from '@/components/session-conversation';
+import { ConversationSearch } from '@/components/conversation-search';
 import { DecisionCards } from '@/components/decision-cards';
 import type { DecisionCard } from '@/lib/decision-cards';
 import { EvidenceCards } from '@/components/evidence-cards';
@@ -236,7 +237,8 @@ export function SessionWorkspace({
             {sessions.length > 0 ? (
               <Field label="Open session" htmlFor={`${uid}-picker`}>
                 <Select id={`${uid}-picker`} value={starting ? '' : session?.id ?? ''} onChange={event => choose(event.target.value)} className="max-w-full sm:w-96">
-                  <option value="">New session…</option>
+                  {/* Starting a session is the New session button's job; this only names the empty choice while one is being set up. */}
+                  {starting || !session ? <option value="" disabled>New session (not started yet)</option> : null}
                   {sessions.map(item => <option key={item.id} value={item.id}>{sessionLabel(item)}</option>)}
                 </Select>
               </Field>
@@ -281,7 +283,9 @@ export function SessionWorkspace({
             {session.approval ? `Implementation · approved ${formatWhen(session.approval.approvedAt)} · manual` : session.provider === 'manual' ? 'Manual session' : 'Claude Code · read-only plan mode'} · {SESSION_STATUS[session.status]}
             {session.template ? ` · template ${session.template.id}${session.template.edited ? ' (edited)' : ''}` : ''}
           </p>
-          <Conversation session={session} history={detail.history} liveEvents={liveEvents} streaming={streaming} label={besideMode ? 'Conversation beside' : 'Conversation'} />
+          <ConversationSearch label={besideMode ? 'Conversation beside' : 'Conversation'}>
+            <Conversation session={session} history={detail.history} liveEvents={liveEvents} streaming={streaming} label={besideMode ? 'Conversation beside' : 'Conversation'} />
+          </ConversationSearch>
 
           <div className="grid min-w-0 gap-3 rounded-lg border p-3">
             <SessionResult key={session.id + (session.result?.producedAt ?? '')} session={session} task={task} />

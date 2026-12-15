@@ -339,3 +339,103 @@ test('a stored dark theme survives a reload and every view switch', async ({ pag
   await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }).click();
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
 });
+
+test('Alt+1, Alt+2 and Alt+3 switch views without any request, and leave typing alone', async ({ page }) => {
+  const { task } = await seed(page, 'Shortcut Atlas', { task: { title: 'Shortcut task' } });
+  const id = await manualSession(page, task!.id, 'Investigate shortcuts.', 'A reply.');
+  await page.goto(`/tasks/${task!.id}?session=${id}`);
+  const tabs = views(page);
+  await expect(tabs.code).toHaveAttribute('aria-keyshortcuts', 'Alt+1');
+  const work = watchForWork(page);
+
+  await page.locator('body').press('Alt+1');
+  await expect(tabs.code).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/view=code/);
+  await page.keyboard.press('Alt+3');
+  await expect(tabs.review).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Alt+2');
+  await expect(tabs.agent).toHaveAttribute('aria-selected', 'true');
+  await expect(page).not.toHaveURL(/view=/);
+
+  // From inside the composer the chord still switches (Alt+digit types nothing on
+  // Windows or Linux), and the draft is kept.
+  const composer = page.getByLabel('Next prompt');
+  await composer.fill('Half-written follow-up');
+  await composer.press('Alt+1');
+  await expect(tabs.code).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Alt+2');
+  await expect(composer).toHaveValue('Half-written follow-up');
+
+  // A chord with Ctrl (AltGr on Windows) or Shift is not the shortcut.
+  await page.keyboard.press('Control+Alt+1');
+  await page.keyboard.press('Alt+Shift+3');
+  await expect(tabs.agent).toHaveAttribute('aria-selected', 'true');
+  expect(work()).toEqual([]);
+});
+
+test('find in conversation: counts, steps, highlights, and stays on the page', async ({ page }) => {
+  const { task: atlas } = await seed(page, 'Find Atlas', { task: { title: 'Atlas find task' } });
+  const { task: birch } = await seed(page, 'Find Birch', { task: { title: 'Birch find task' } });
+  const main = await manualSession(page, atlas!.id, 'Where is the order service?', 'The Order service cancels an order. Order rules live in OrderPolicy.');
+  const other = await manualSession(page, birch!.id, 'Check the birch module.', 'Birch has no order code at all.');
+  await page.goto(`/tasks/${atlas!.id}?session=${main}&beside=${other}`);
+  // Both panes fit once the task panel is hidden.
+  await page.getByRole('button', { name: 'Hide task panel' }).click();
+  const panes = page.getByRole('button', { name: 'Find in conversation' });
+  await expect(panes).toHaveCount(2);
+
+  const requests: string[] = [];
+  page.on('request', request => {
+    if (request.headers()['next-router-prefetch'] || request.method() === 'GET' && new URL(request.url()).pathname.startsWith('/_next/static/')) return;
+    requests.push(`${request.method()} ${new URL(request.url()).pathname}`);
+  });
+
+  // Ctrl+F from inside the main conversation opens its own search.
+  await page.getByRole('list', { name: 'Conversation', exact: true }).click();
+  await page.keyboard.press('Control+F');
+  const search = page.getByRole('search', { name: 'Find in this conversation: Conversation', exact: true });
+  const box = search.getByRole('searchbox', { name: 'Find in this conversation' });
+  await expect(box).toBeFocused();
+  await box.fill('order');
+  // The prompt, the reply's three, and OrderPolicy: five in the main pane only.
+  await expect(search.getByRole('status')).toHaveText('1 of 5');
+  const painted = () => page.evaluate(() => [CSS.highlights.get('ax-find')?.size ?? 0, CSS.highlights.get('ax-find-current')?.size ?? 0]);
+  expect(await painted()).toEqual([5, 1]);
+  await box.press('Enter');
+  await expect(search.getByRole('status')).toHaveText('2 of 5');
+  await box.press('Shift+Enter');
+  await box.press('Shift+Enter');
+  await expect(search.getByRole('status')).toHaveText('5 of 5');
+  await box.fill('no such words');
+  await expect(search.getByRole('status')).toHaveText('No matches');
+  await expect(search.getByRole('button', { name: 'Next match' })).toBeDisabled();
+
+  // The beside pane searches separately.
+  await panes.last().click();
+  const beside = page.getByRole('search', { name: 'Find in this conversation: Conversation beside' });
+  await beside.getByRole('searchbox').fill('order');
+  await expect(beside.getByRole('status')).toHaveText('1 of 1');
+
+  // Escape closes it and returns focus to its button.
+  await box.press('Escape');
+  await expect(search).toHaveCount(0);
+  await expect(panes.first()).toBeFocused();
+  // Only the beside pane's one match is still painted.
+  expect(await painted()).toEqual([1, 1]);
+
+  // Nothing was asked of the server: the search reads only what the page shows.
+  expect(requests).toEqual([]);
+  expect(await axe(page)).toEqual([]);
+});
+
+test('the session picker lists sessions only; New session is one button', async ({ page }) => {
+  const { task } = await seed(page, 'Picker Atlas', { task: { title: 'Picker task' } });
+  const id = await manualSession(page, task!.id, 'Investigate the picker.', 'A reply.');
+  await page.goto(`/tasks/${task!.id}?session=${id}`);
+  const picker = page.getByLabel('Open session');
+  await expect(picker.locator('option')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'New session', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await expect(picker).toHaveValue('');
+  await expect(picker.locator('option[value=""]')).toBeDisabled();
+});
