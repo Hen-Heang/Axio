@@ -7,8 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { WorkbenchStore } from '../lib/server/store';
 import {
   chooseShell, MAX_INPUT_BYTES, MAX_PER_TASK, MAX_TOTAL, SCROLLBACK_BYTES, TerminalManager,
-  type PtyProcess, type PtySpawn, type TerminalMessage,
+  type PtyProcess, type PtySpawn, type TaskTerminalEvent, type TerminalMessage,
 } from '../lib/server/terminals';
+import { inputChunk } from '../lib/terminal-input';
 
 /*
  * Task terminals. Most tests use an in-memory stand-in for node-pty; one starts the
@@ -208,4 +209,94 @@ test('a real pseudoterminal runs the test shell in the root, echoes typed input,
   assert.match(await until(/fake-shell echo: hello axio/), /fake-shell echo: hello axio/);
   assert.ok(manager.close(made.value.id).ok);
   assert.equal(manager.list(taskId).length, 0);
+});
+
+test('terminals started together cannot pass the limits, and still get distinct titles', async () => {
+  const { store, taskId } = await setup();
+  const { spawn, started } = fakeSpawner();
+  // Choosing a shell waits, as it does on a real disk: every request is in flight at once.
+  const slow = async (path: string) => {
+    await new Promise(resolve => setTimeout(resolve, 20));
+    return path === 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+  };
+  const manager = new TerminalManager(store, { env: WIN, platform: 'win32', spawn, check: slow, killTree: () => undefined });
+  const results = await Promise.all(Array.from({ length: 10 }, () => manager.create(taskId)));
+  const opened = results.filter(result => result.ok);
+  assert.equal(opened.length, MAX_PER_TASK);
+  assert.equal(started.length, MAX_PER_TASK);
+  assert.deepEqual(results.filter(result => !result.ok).map(result => !result.ok && result.status), Array(10 - MAX_PER_TASK).fill(429));
+  assert.deepEqual(opened.map(result => result.ok && result.value.title).sort(), ['PowerShell 1', 'PowerShell 2', 'PowerShell 3', 'PowerShell 4']);
+
+  // A failed start gives its place back.
+  manager.closeAll();
+  const failing = new TerminalManager(store, { env: WIN, platform: 'win32', spawn: () => { throw new Error('no pty'); }, check: slow, killTree: () => undefined });
+  for (let index = 0; index < MAX_PER_TASK + 2; index += 1) assert.equal((await failing.create(taskId) as { status: number }).status, 503);
+});
+
+test('a task feed carries every terminal of the task: snapshot, output, exit, open and close', async () => {
+  const { store, taskId } = await setup();
+  const other = await setup();
+  const { spawn, started } = fakeSpawner();
+  const manager = new TerminalManager(store, { env: WIN, platform: 'linux', spawn, check: present('/bin/bash'), killTree: () => undefined });
+  const first = await manager.create(taskId);
+  assert.ok(first.ok);
+  started[0]!.pty.print('before ');
+
+  const seen: TaskTerminalEvent[] = [];
+  const feed = manager.subscribeTask(taskId, event => seen.push(event));
+  assert.deepEqual(feed.terminals.map(item => [item.info.id, item.replay]), [[first.value.id, 'before ']]);
+
+  started[0]!.pty.print('after');
+  const second = await manager.create(taskId);
+  assert.ok(second.ok);
+  started[1]!.pty.end(2);
+  manager.close(first.value.id);
+  // Another task's terminal is not in this feed.
+  const elsewhere = new TerminalManager(other.store, { env: WIN, platform: 'linux', spawn, check: present('/bin/bash'), killTree: () => undefined });
+  assert.ok((await elsewhere.create(other.taskId)).ok);
+
+  assert.deepEqual(seen.map(event => event.type), ['data', 'opened', 'exit', 'closed']);
+  assert.deepEqual(seen[0], { type: 'data', id: first.value.id, data: 'after' });
+  assert.deepEqual(seen[2], { type: 'exit', id: second.value.id, exitCode: 2 });
+  assert.deepEqual(seen[3], { type: 'closed', id: first.value.id });
+
+  feed.unsubscribe();
+  started[1]!.pty.print('unheard');
+  assert.equal(seen.length, 4);
+});
+
+test('the process tree is ended for running shells only, at once when Axio stops', async () => {
+  const { store, taskId } = await setup();
+  const { spawn, started } = fakeSpawner();
+  const calls: [number, boolean][] = [];
+  const manager = new TerminalManager(store, { env: WIN, platform: 'linux', spawn, check: present('/bin/bash'), killTree: (pid, now) => calls.push([pid, now]) });
+  const a = await manager.create(taskId);
+  const b = await manager.create(taskId);
+  const c = await manager.create(taskId);
+  assert.ok(a.ok && b.ok && c.ok);
+  manager.close(a.value.id);
+  started[1]!.pty.end(0);
+  manager.close(b.value.id);
+  manager.closeAll();
+  assert.deepEqual(calls, [[started[0]!.pty.pid, false], [started[2]!.pty.pid, true]]);
+});
+
+test('input is chunked without cutting a surrogate pair', () => {
+  assert.equal(inputChunk('abc', 5), 'abc');
+  assert.equal(inputChunk('abcdef', 4), 'abcd');
+  const emoji = '😀';
+  const text = `${'x'.repeat(3)}${emoji}tail`;
+  assert.equal(inputChunk(text, 4), 'xxx');
+  assert.equal(inputChunk(text, 5), `xxx${emoji}`);
+  // Chunk after chunk, the text comes back whole.
+  const long = `${'y'.repeat(3999)}${emoji}${'z'.repeat(10)}`;
+  let rest = long;
+  const parts: string[] = [];
+  while (rest) {
+    const part = inputChunk(rest);
+    parts.push(part);
+    rest = rest.slice(part.length);
+  }
+  assert.equal(parts.join(''), long);
+  assert.ok(parts.every(part => !/[\ud800-\udbff]$/.test(part)));
 });

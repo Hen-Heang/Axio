@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
 import '@xterm/xterm/css/xterm.css';
 import { t } from '@/lib/i18n';
+import { inputChunk } from '@/lib/terminal-input';
 
 /*
- * One task terminal, drawn by xterm.js. Output arrives over server-sent events (first
- * what the terminal printed so far, so a reopened page redraws it), keystrokes go back
- * as small POSTs in order, and the size follows the element. Unmounting only stops
- * watching: the shell keeps running on the server until it is closed.
+ * One task terminal, drawn by xterm.js. Its output comes from the panel, which holds the
+ * task's one event stream (first what the terminal printed so far, so a reopened page
+ * redraws it); keystrokes go back as small POSTs in order, and the size follows the
+ * element. Unmounting only stops drawing: the shell keeps running on the server until
+ * it is closed.
  *
  * Keys typed here go to the shell, including Ctrl+K and Ctrl+F, except the app's own
  * Alt+1–3 (views) and Ctrl+` (show or hide the terminal panel).
@@ -19,18 +21,24 @@ export function isAppKey(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'meta
   return altDigit || toggle;
 }
 
-/** Characters per input request, well under the server's byte limit even for wide scripts. */
-const INPUT_CHUNK = 4000;
+/** What the panel delivers to one terminal's screen. */
+export interface TerminalSink {
+  /** Everything printed so far, drawn on a clean screen (every (re)connection). */
+  replay(data: string): void;
+  output(data: string): void;
+  exit(code: number | null): void;
+}
+export type AttachTerminal = (id: string, sink: TerminalSink) => () => void;
 
 function cssVar(name: string, fallback: string): string {
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return value || fallback;
 }
 
-export function TerminalView({ id, title, hidden, onExit }: { id: string; title: string; hidden: boolean; onExit: (code: number | null) => void }) {
+export function TerminalView({ id, title, hidden, attach }: { id: string; title: string; hidden: boolean; attach: AttachTerminal }) {
   const element = useRef<HTMLDivElement>(null);
-  const exitRef = useRef(onExit);
-  useEffect(() => { exitRef.current = onExit; }, [onExit]);
+  const attachRef = useRef(attach);
+  useEffect(() => { attachRef.current = attach; }, [attach]);
 
   useEffect(() => {
     const host = element.current;
@@ -66,7 +74,7 @@ export function TerminalView({ id, title, hidden, onExit }: { id: string; title:
       const flush = async () => {
         sending = true;
         while (pending && !disposed) {
-          const chunk = pending.slice(0, INPUT_CHUNK);
+          const chunk = inputChunk(pending);
           pending = pending.slice(chunk.length);
           await fetch(`/api/terminals/${id}/input`, {
             method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: chunk }),
@@ -101,30 +109,24 @@ export function TerminalView({ id, title, hidden, onExit }: { id: string; title:
       observer.observe(host);
       fitNow();
 
-      const source = new EventSource(`/api/terminals/${id}/events`);
-      // Each (re)connection starts with everything printed so far, drawn on a clean screen.
-      source.addEventListener('replay', event => {
-        terminal.reset();
-        replaying = true;
-        terminal.write(JSON.parse((event as MessageEvent<string>).data) as string, () => { replaying = false; });
-      });
-      source.addEventListener('output', event => terminal.write(JSON.parse((event as MessageEvent<string>).data) as string));
-      source.addEventListener('exit', event => {
-        const { exitCode } = JSON.parse((event as MessageEvent<string>).data) as { exitCode: number | null };
-        terminal.write(`\r\n\x1b[2m${t('terminal.exitedLine', { code: exitCode ?? '?' })}\x1b[0m\r\n`);
-        source.close();
-        exitRef.current(exitCode);
-      });
-      source.addEventListener('gone', () => {
-        terminal.write(`\r\n\x1b[2m${t('terminal.disconnected')}\x1b[0m\r\n`);
-        source.close();
-        exitRef.current(null);
+      const detach = attachRef.current(id, {
+        replay(data) {
+          terminal.reset();
+          replaying = true;
+          terminal.write(data, () => { replaying = false; });
+        },
+        output(data) {
+          terminal.write(data);
+        },
+        exit(code) {
+          terminal.write(`\r\n\x1b[2m${t('terminal.exitedLine', { code: code ?? '?' })}\x1b[0m\r\n`);
+        },
       });
 
       cleanup = () => {
         window.clearTimeout(resizeTimer);
         observer.disconnect();
-        source.close();
+        detach();
         typed.dispose();
         resized.dispose();
         terminal.dispose();

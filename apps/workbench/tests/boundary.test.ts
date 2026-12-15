@@ -186,7 +186,7 @@ test('only the AI client launcher and the task terminals start a process, never 
   // nothing from the request chooses the program, its arguments, folder or environment.
   const terminals = await readFile(join(appRoot, 'lib/server/terminals.ts'), 'utf8');
   assert.equal(/'-(Command|c|e|EncodedCommand)'|'\/c'/i.test(terminals), false, 'a terminal is started with a command');
-  const routes = [join(appRoot, 'app/api/terminals/route.ts'), join(appRoot, 'app/api/terminals/[id]/[action]/route.ts')];
+  const routes = [join(appRoot, 'app/api/terminals/route.ts'), join(appRoot, 'app/api/terminals/events/route.ts'), join(appRoot, 'app/api/terminals/[id]/[action]/route.ts')];
   for (const route of routes) {
     const code = await readFile(route, 'utf8');
     assert.doesNotMatch(code, /\b(shell|args|argv|cwd|env|command|program|file)\b['"]?\]/, `${relative(appRoot, route)} reads a launch setting from the request`);

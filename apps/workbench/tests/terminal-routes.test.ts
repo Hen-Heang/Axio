@@ -23,6 +23,7 @@ const projects = await import('../app/api/projects/route');
 const tasks = await import('../app/api/tasks/route');
 const list = await import('../app/api/terminals/route');
 const action = await import('../app/api/terminals/[id]/[action]/route');
+const feed = await import('../app/api/terminals/events/route');
 const { terminals } = await import('../lib/server/context');
 
 test.after(async () => {
@@ -82,7 +83,8 @@ test('every terminal route needs the token and a same-origin request', async () 
   assert.equal((await list.POST(request('POST', '/api/terminals', { taskId }, noCookie))).status, 403);
   assert.equal((await list.POST(request('POST', '/api/terminals', { taskId }, { origin: 'https://example.com' }))).status, 403);
   assert.equal((await action.POST(request('POST', '/api/terminals/term-000000000000/input', { data: 'x' }, noCookie), two('term-000000000000', 'input'))).status, 403);
-  assert.equal((await action.GET(request('GET', '/api/terminals/term-000000000000/events', undefined, noCookie), two('term-000000000000', 'events'))).status, 403);
+  assert.equal((await feed.GET(request('GET', `/api/terminals/events?taskId=${taskId}`, undefined, noCookie))).status, 403);
+  assert.equal((await feed.GET(request('GET', '/api/terminals/events?taskId=../x'))).status, 404);
   assert.equal(terminals().size, 0, 'nothing started');
 });
 
@@ -97,7 +99,7 @@ test('a terminal opens in the project, echoes input over events, redraws on reco
   const listed = await (await list.GET(request('GET', `/api/terminals?taskId=${taskId}`))).json() as { terminals: { id: string }[] };
   assert.deepEqual(listed.terminals.map(item => item.id), [terminal.id]);
 
-  const events = await action.GET(request('GET', `/api/terminals/${terminal.id}/events`), two(terminal.id, 'events'));
+  const events = await feed.GET(request('GET', `/api/terminals/events?taskId=${taskId}`));
   assert.equal(events.headers.get('content-type'), 'text/event-stream; charset=utf-8');
   const typed = await action.POST(request('POST', `/api/terminals/${terminal.id}/input`, { data: 'status please\r' }), two(terminal.id, 'input'));
   assert.equal(typed.status, 204);
@@ -106,9 +108,11 @@ test('a terminal opens in the project, echoes input over events, redraws on reco
   assert.match(stream, /token=absent/);
   assert.match(stream, /fake-shell echo: status please/);
 
-  // A new connection starts with what was printed so far.
-  const again = await readEvents(await action.GET(request('GET', `/api/terminals/${terminal.id}/events`), two(terminal.id, 'events')), text => text.includes('status please'));
-  assert.match(again, /^event: replay\n/);
+  assert.match(stream, /^event: terminals\n/);
+  // A new connection starts with the list, then what each terminal printed so far.
+  const again = await readEvents(await feed.GET(request('GET', `/api/terminals/events?taskId=${taskId}`)), text => text.includes('status please'));
+  assert.match(again, new RegExp(`^event: terminals\\ndata: \\[\\{"id":"${terminal.id}"`));
+  assert.match(again, new RegExp(`event: replay\\ndata: \\{"id":"${terminal.id}","data":"[^\\n]*FAKE-SHELL`));
   assert.match(again, /FAKE-SHELL/);
   // The startup question ConPTY asks is answered by the server and never reaches the page.
   assert.doesNotMatch(again, /\\u001b\[c/);
@@ -117,22 +121,51 @@ test('a terminal opens in the project, echoes input over events, redraws on reco
   assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/input`, { data: 42 }), two(terminal.id, 'input'))).status, 400);
   assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/run`, {}), two(terminal.id, 'run'))).status, 404);
 
+  // Closing it is announced to every page watching the task.
+  const watching = await feed.GET(request('GET', `/api/terminals/events?taskId=${taskId}`));
   assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/close`, {}), two(terminal.id, 'close'))).status, 204);
   assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/close`, {}), two(terminal.id, 'close'))).status, 404);
-  const gone = await readEvents(await action.GET(request('GET', `/api/terminals/${terminal.id}/events`), two(terminal.id, 'events')), text => text.includes('gone'));
-  assert.match(gone, /event: gone/);
+  const closed = await readEvents(watching, text => text.includes('event: closed'));
+  assert.match(closed, new RegExp(`event: closed\\ndata: \\{"id":"${terminal.id}"\\}`));
+  const after = await readEvents(await feed.GET(request('GET', `/api/terminals/events?taskId=${taskId}`)), text => text.includes('event: terminals'));
+  assert.match(after, /^event: terminals\ndata: \[\]/);
 });
 
 test('a shell that exits reports its code, and an unknown task opens nothing', async () => {
   const created = await list.POST(request('POST', '/api/terminals', { taskId }));
   const { terminal } = await created.json() as { terminal: { id: string } };
-  const events = await action.GET(request('GET', `/api/terminals/${terminal.id}/events`), two(terminal.id, 'events'));
+  const events = await feed.GET(request('GET', `/api/terminals/events?taskId=${taskId}`));
   await action.POST(request('POST', `/api/terminals/${terminal.id}/input`, { data: 'exit\r' }), two(terminal.id, 'input'));
   const stream = await readEvents(events, text => text.includes('event: exit'));
-  assert.match(stream, /event: exit\ndata: \{"exitCode":3\}/);
+  assert.match(stream, new RegExp(`event: exit\\ndata: \\{"id":"${terminal.id}","exitCode":3\\}`));
   assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/input`, { data: 'x' }), two(terminal.id, 'input'))).status, 409);
   await action.POST(request('POST', `/api/terminals/${terminal.id}/close`, {}), two(terminal.id, 'close'));
 
   assert.equal((await list.POST(request('POST', '/api/terminals', { taskId: 'task-nope' }))).status, 404);
   assert.equal((await list.GET(request('GET', '/api/terminals?taskId=../x'))).status, 404);
+});
+
+test('a page that stops reading is disconnected once a megabyte is waiting for it', async () => {
+  const created = await list.POST(request('POST', '/api/terminals', { taskId }));
+  const { terminal } = await created.json() as { terminal: { id: string } };
+  const response = await feed.GET(request('GET', `/api/terminals/events?taskId=${taskId}`));
+  const reader = response.body!.getReader();
+  // Nothing is read while the shell prints well over the budget.
+  assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/input`, { data: 'flood\r' }), two(terminal.id, 'input'))).status, 204);
+  // Let the shell print while nothing reads.
+  await new Promise(resolve => setTimeout(resolve, 4000));
+  let total = 0;
+  let ended = false;
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const chunk = await reader.read();
+    if (chunk.done) {
+      ended = true;
+      break;
+    }
+    total += chunk.value.byteLength;
+  }
+  assert.ok(ended, `the stream was closed (${total} bytes read)`);
+  assert.ok(total < 3 * 1024 * 1024, `only a bounded amount was queued (${total} bytes)`);
+  await action.POST(request('POST', `/api/terminals/${terminal.id}/close`, {}), two(terminal.id, 'close'));
 });

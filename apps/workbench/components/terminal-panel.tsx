@@ -5,8 +5,8 @@ import { ChevronDown, ChevronUp, Plus, SquareTerminal, X } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { setPreference, usePreference } from '@/components/shell/preferences';
-import { TerminalView } from '@/components/terminal-view';
-import { get, preview } from '@/lib/client/api';
+import { TerminalView, type AttachTerminal, type TerminalSink } from '@/components/terminal-view';
+import { preview } from '@/lib/client/api';
 import { t } from '@/lib/i18n';
 
 /*
@@ -15,7 +15,64 @@ import { t } from '@/lib/i18n';
  * the task on the server, so leaving the page or hiding the panel keeps them running;
  * the tab's × stops one. Whether the panel is shown and its layout are per-browser
  * preferences. Ctrl+` shows or hides it.
+ *
+ * The panel holds one event stream for all of the task's terminals and routes each
+ * message to its terminal's screen, keeping what each printed to redraw a screen that
+ * mounts later. The
+ * stream also keeps the list in step when another page opens or closes a terminal.
  */
+
+/** Output kept per terminal in the page, like the server's, to redraw a screen that mounts. */
+const KEPT_CHARS = 512 * 1024;
+
+interface Kept { chunks: string[]; size: number; exit?: number | null }
+
+/**
+ * Routes stream messages to screens. It keeps each terminal's output since its last
+ * redraw, so a screen that mounts late, or mounts again (the list can briefly lose a
+ * terminal when a snapshot crosses its creation), always starts complete.
+ */
+class Router {
+  private readonly sinks = new Map<string, TerminalSink>();
+  private readonly kept = new Map<string, Kept>();
+
+  replay(id: string, data: string): void {
+    this.kept.set(id, { chunks: [data], size: data.length });
+    this.sinks.get(id)?.replay(data);
+  }
+
+  output(id: string, data: string): void {
+    const kept = this.kept.get(id) ?? { chunks: [], size: 0 };
+    kept.chunks.push(data);
+    kept.size += data.length;
+    while (kept.size > KEPT_CHARS && kept.chunks.length > 1) kept.size -= kept.chunks.shift()!.length;
+    this.kept.set(id, kept);
+    this.sinks.get(id)?.output(data);
+  }
+
+  exit(id: string, code: number | null): void {
+    const kept = this.kept.get(id) ?? { chunks: [], size: 0 };
+    kept.exit = code;
+    this.kept.set(id, kept);
+    this.sinks.get(id)?.exit(code);
+  }
+
+  attach: AttachTerminal = (id, sink) => {
+    this.sinks.set(id, sink);
+    const kept = this.kept.get(id);
+    if (kept) {
+      sink.replay(kept.chunks.join(''));
+      if (kept.exit !== undefined) sink.exit(kept.exit);
+    }
+    return () => {
+      if (this.sinks.get(id) === sink) this.sinks.delete(id);
+    };
+  };
+
+  forget(id: string): void {
+    this.kept.delete(id);
+  }
+}
 
 export const TERMINAL_OPEN_KEY = 'ax-workbench-terminal-open';
 export const TERMINAL_LAYOUT_KEY = 'ax-workbench-terminal-layout';
@@ -38,19 +95,43 @@ export function TerminalPanel({ taskId, root }: { taskId: string; root: string }
   const [list, setList] = useState<TerminalSummary[]>([]);
   // One terminal is always shown on its own, whatever layout was chosen for several.
   const layout: Layout = list.length > 1 && LAYOUTS.includes(storedLayout as Layout) ? storedLayout as Layout : 'single';
-  const [active, setActive] = useState<string | null>(null);
+  const [chosen, setActive] = useState<string | null>(null);
+  // The chosen terminal, or the first one once the chosen one has closed.
+  const active = list.some(item => item.id === chosen) ? chosen : list[0]?.id ?? null;
+  const [router] = useState(() => new Router());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let current = true;
-    void get<{ terminals: TerminalSummary[] }>(`/api/terminals?taskId=${encodeURIComponent(taskId)}`).then(reply => {
-      if (!current || !reply.ok) return;
-      setList(reply.data.terminals);
-      setActive(reply.data.terminals[0]?.id ?? null);
+    const routes = router;
+    const source = new EventSource(`/api/terminals/events?taskId=${encodeURIComponent(taskId)}`);
+    const read = <T,>(event: Event) => JSON.parse((event as MessageEvent<string>).data) as T;
+    // Sent first on every (re)connection: the task's terminals as they are now.
+    source.addEventListener('terminals', event => setList(read<TerminalSummary[]>(event)));
+    source.addEventListener('replay', event => {
+      const { id, data } = read<{ id: string; data: string }>(event);
+      routes.replay(id, data);
     });
-    return () => { current = false; };
-  }, [taskId]);
+    source.addEventListener('output', event => {
+      const { id, data } = read<{ id: string; data: string }>(event);
+      routes.output(id, data);
+    });
+    source.addEventListener('exit', event => {
+      const { id, exitCode } = read<{ id: string; exitCode: number | null }>(event);
+      routes.exit(id, exitCode);
+      setList(current => current.map(item => (item.id === id ? { ...item, status: 'exited', exitCode } : item)));
+    });
+    source.addEventListener('opened', event => {
+      const terminal = read<TerminalSummary>(event);
+      setList(current => (current.some(item => item.id === terminal.id) ? current : [...current, terminal]));
+    });
+    source.addEventListener('closed', event => {
+      const { id } = read<{ id: string }>(event);
+      routes.forget(id);
+      setList(current => current.filter(item => item.id !== id));
+    });
+    return () => source.close();
+  }, [taskId, router]);
 
   const setOpen = useCallback((next: boolean) => setPreference(TERMINAL_OPEN_KEY, next ? 'open' : 'closed'), []);
 
@@ -76,7 +157,8 @@ export function TerminalPanel({ taskId, root }: { taskId: string; root: string }
       setError(reply.error);
       return;
     }
-    setList(current => [...current, reply.data.terminal]);
+    // The stream may have announced it already.
+    setList(current => (current.some(item => item.id === reply.data.terminal.id) ? current : [...current, reply.data.terminal]));
     setActive(reply.data.terminal.id);
     window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-terminal="${reply.data.terminal.id}"] textarea`)?.focus());
   }
@@ -89,14 +171,9 @@ export function TerminalPanel({ taskId, root }: { taskId: string; root: string }
       setError(reply.error);
       return;
     }
-    const next = list.filter(item => item.id !== id);
-    setList(next);
-    if (active === id) setActive(next[0]?.id ?? null);
+    router.forget(id);
+    setList(current => current.filter(item => item.id !== id));
   }
-
-  const markExited = useCallback((id: string, code: number | null) => {
-    setList(current => current.map(item => (item.id === id ? { ...item, status: 'exited', exitCode: code } : item)));
-  }, []);
 
   // Which terminals show: the chosen one; it and the next; or all of them.
   const index = Math.max(0, list.findIndex(item => item.id === active));
@@ -194,7 +271,7 @@ export function TerminalPanel({ taskId, root }: { taskId: string; root: string }
           >
             {/* Every terminal stays mounted, so switching tabs never redraws one from the server. */}
             {list.map(item => (
-              <TerminalView key={item.id} id={item.id} title={item.title} hidden={!shown.has(item.id)} onExit={code => markExited(item.id, code)} />
+              <TerminalView key={item.id} id={item.id} title={item.title} hidden={!shown.has(item.id)} attach={router.attach} />
             ))}
           </div>
         )}

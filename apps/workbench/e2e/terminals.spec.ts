@@ -131,3 +131,27 @@ test('Ctrl+` hides and shows the panel, keeps the shell running, and a shell tha
   await expect(terminal.tabs.first()).toContainText('exited');
   await closeAll(page, task!.id);
 });
+
+test('two pages on one task share its terminals: opened in one, typed in the other, closed in either', async ({ page, context }) => {
+  const { task } = await seed(page, 'Terminal Dune', { task: { title: 'Two pages' } });
+  await page.goto(`/tasks/${task!.id}`);
+  const second = await context.newPage();
+  await second.goto(`/tasks/${task!.id}`);
+  const here = panel(page);
+  const there = panel(second);
+
+  await here.create.click();
+  await expect(here.screen(0)).toContainText('FAKE-SHELL');
+  // The other page learns of it from its own event stream, without a reload.
+  await expect(there.tabs).toHaveCount(1);
+  await expect(there.screen(0)).toContainText('FAKE-SHELL');
+
+  await typeInto(second, there.screen(0), 'from the second page');
+  await expect(here.screen(0)).toContainText('fake-shell echo: from the second page');
+
+  await there.section.getByRole('button', { name: 'Stop and close Test shell 1' }).click();
+  await expect(there.tabs).toHaveCount(0);
+  await expect(here.tabs).toHaveCount(0);
+  await expect(here.section.getByText(/No terminal open/)).toBeVisible();
+  await second.close();
+});

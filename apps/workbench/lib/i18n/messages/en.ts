@@ -38,7 +38,6 @@ export const en = {
     note: 'Runs as you in the project folder. Keys typed here go to the shell, except Alt+1–3 and Ctrl+`. Closing this page keeps terminals running; they end when you close them or stop Axio.',
     exited: 'exited',
     exitedLine: 'Process exited with code {code}.',
-    disconnected: 'This terminal is no longer running.',
   },
   conversationSearch: {
     open: 'Find in conversation',

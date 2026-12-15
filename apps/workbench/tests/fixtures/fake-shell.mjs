@@ -11,6 +11,12 @@ process.stdin.on('data', chunk => {
     buffer = buffer.slice(end + 1);
     if (!line) continue;
     if (line === 'exit') process.exit(3);
+    // Lots of output at once, for the slow-reader test.
+    if (line === 'flood') {
+      for (let index = 0; index < 40_000; index += 1) process.stdout.write(`flood line ${index} ${'#'.repeat(90)}\r\n`);
+      process.stdout.write('> ');
+      continue;
+    }
     process.stdout.write(`\r\nfake-shell echo: ${line}\r\n> `);
   }
 });
