@@ -6,9 +6,13 @@ import type { TaskTerminalEvent } from '@/lib/server/terminals';
 export const dynamic = 'force-dynamic';
 
 /**
- * Output not yet sent to a page, per connection. A page that reads slower than its
+ * New output not yet sent to a page, per connection. A page that reads slower than its
  * terminals print is disconnected past this; its browser reconnects at once and is
  * redrawn from the kept output, so nothing grows without bound on the server.
+ *
+ * The redraw sent first on each connection does not count: it is already bounded (at
+ * most four terminals of 512 KB kept output), and counting it would cut off a page that
+ * reconnects to full terminals at once, so that it reconnects again, forever.
  */
 const MAX_QUEUED_BYTES = 1024 * 1024;
 
@@ -33,6 +37,9 @@ export async function GET(request: Request) {
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       let closed = false;
+      // Bytes of the redraw, allowed on top of the budget for new output.
+      let redraw = 0;
+      let redrawing = true;
       const close = () => {
         if (closed) return;
         closed = true;
@@ -41,14 +48,19 @@ export async function GET(request: Request) {
       };
       const write = (event: string, data: unknown) => {
         if (closed) return;
+        const chunk = encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
         try {
-          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          controller.enqueue(chunk);
         } catch {
           close();
           return;
         }
-        // desiredSize is the budget left: below zero, more is queued than allowed.
-        if ((controller.desiredSize ?? 0) < 0) close();
+        if (redrawing) {
+          redraw += chunk.byteLength;
+          return;
+        }
+        // desiredSize is the budget left: below -redraw, more new output is queued than allowed.
+        if ((controller.desiredSize ?? 0) < -redraw) close();
       };
       const subscription = terminals().subscribeTask(taskId, (event: TaskTerminalEvent) => {
         if (event.type === 'data') write('output', { id: event.id, data: event.data });
@@ -61,6 +73,7 @@ export async function GET(request: Request) {
         write('replay', { id: info.id, data: replay });
         if (info.status === 'exited') write('exit', { id: info.id, exitCode: info.exitCode });
       }
+      redrawing = false;
       const heartbeat = setInterval(() => {
         if (closed) return;
         try { controller.enqueue(encoder.encode(': keep-alive\n\n')); } catch { close(); }

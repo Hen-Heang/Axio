@@ -343,9 +343,11 @@ inside a terminal. Whether it is shown and the layout are per-browser preference
   two pages on the same task in step when either opens or closes a terminal. On a
   reconnect, xterm's automatic answers to queries in the redrawn output are dropped, so
   nothing old reaches the shell as typed text.
-- A page that reads slower than its terminals print is disconnected once 1 MB is
-  waiting for it; its browser reconnects and redraws from the kept output, so a flood of
-  output cannot grow the server's memory. Pasted text is sent in pieces that never cut
+- A page that reads slower than its terminals print is disconnected once 1 MB of new
+  output is waiting for it; its browser reconnects and redraws from the kept output, so
+  a flood of output cannot grow the server's memory. The redraw itself (up to four
+  terminals of 512 KB) is allowed on top of that 1 MB: counted against it, a page
+  reconnecting to full terminals was cut off at once and reconnected in a loop. Pasted text is sent in pieces that never cut
   a character in two.
 - Claude stays in the conversation. Nothing starts `claude` in a terminal, and nothing
   reads what a terminal shows into a prompt.
@@ -636,6 +638,36 @@ A second session adds about 0.1 MB and 385 DOM nodes. View switching leaves the 
 and the listener count flat, so it does not leak listeners or duplicate a session. The
 heap grows once and then stays level (6.5 MB after 120 switches). These figures cover
 the page only, not the Next.js server or an AI client.
+
+**Task terminals.** `perf/terminals.measure.ts` (run with the same command) measures
+the page with the test shell; `npm run measure:shells --workspace @ax-harness/workbench`
+starts your real shell through the same terminal manager in a scratch folder and adds
+up every process the terminals start. Measured on 2026-12-15 (Windows 11, Windows
+PowerShell 5.1, Node 26; identical within 0.5 MB in three runs):
+
+| Browser, test shell | JS heap (MB) | DOM nodes | Event listeners |
+| --- | ---: | ---: | ---: |
+| Task page, no terminal | 4.5 | 882 | 386 |
+| 1 terminal | 6.1 | 956 | 426 |
+| 4 terminals, grid | 6.9 | 1159 | 537 |
+| 4 terminals, each printed 40,000 lines | 13.5 | 1239 | 537 |
+| After closing all | 6.7 | 890 | 390 |
+
+| Real PowerShell | Processes | Working set (MB) | Private (MB) | Node RSS + (MB) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 terminal, idle | 2 | 79.7 | 58.4 | 15.7 |
+| 4 terminals, idle | 8 | 319.5 | 234.4 | 44.4 |
+| 4 terminals, each printed 20,000 lines | 8 | 339.1 | 250.3 | 39.4 |
+| After closing all | 0 | 0 | 0 | 8.3 |
+
+Each terminal is one `powershell.exe` (about 70 MB working set, 57 MB private) and one
+`OpenConsole.exe` (about 10 MB, 2 MB private), so the operating system cost is about
+80 MB a terminal and grows little with output. The server process grows about 11–16 MB
+a terminal, mostly in native memory, and keeps a few MB after closing (the loaded
+node-pty module). In the page, xterm's 5,000-line scrollback adds about 1.6 MB per full
+terminal; the code stays loaded after the last terminal closes (6.7 MB against 4.5 MB),
+while DOM nodes and listeners return to the starting level. No process is left after
+closing. PowerShell 7, macOS and Linux shells were not measured.
 
 ## Known limitations
 

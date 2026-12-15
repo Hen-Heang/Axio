@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "e2e": "playwright test",
-    "measure:memory": "playwright test -c playwright.memory.config.ts"
+    "measure:memory": "playwright test -c playwright.memory.config.ts",
+    "measure:shells": "node --expose-gc --import tsx perf/shell-memory.ts"
   },
   "dependencies": {
     "@ax-harness/core": "*",

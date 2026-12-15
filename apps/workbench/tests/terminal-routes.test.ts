@@ -169,3 +169,47 @@ test('a page that stops reading is disconnected once a megabyte is waiting for i
   assert.ok(total < 3 * 1024 * 1024, `only a bounded amount was queued (${total} bytes)`);
   await action.POST(request('POST', `/api/terminals/${terminal.id}/close`, {}), two(terminal.id, 'close'));
 });
+
+test('a page that reconnects to four full terminals is redrawn and stays connected', async () => {
+  const ids: string[] = [];
+  for (let index = 0; index < 4; index += 1) {
+    const created = await list.POST(request('POST', '/api/terminals', { taskId }));
+    assert.equal(created.status, 201);
+    ids.push((await created.json() as { terminal: { id: string } }).terminal.id);
+  }
+  try {
+  // Fill every terminal's kept output (512 KB each), with no page reading.
+  for (const id of ids) assert.equal((await action.POST(request('POST', `/api/terminals/${id}/input`, { data: 'flood\r' }), two(id, 'input'))).status, 204);
+  await new Promise(resolve => setTimeout(resolve, 5000));
+
+  // The redraw alone is over 2 MB, more than the slow-reader budget: it must not count.
+  const response = await feed.GET(request('GET', `/api/terminals/events?taskId=${taskId}`));
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let ended = false;
+  const replays = () => (text.match(/event: replay\n/g) ?? []).length;
+  const deadline = Date.now() + 15_000;
+  let pending = reader.read();
+  let typed = false;
+  while (Date.now() < deadline && !text.includes('fake-shell echo: still here')) {
+    const chunk = await Promise.race([pending, new Promise<null>(resolve => setTimeout(() => resolve(null), 250))]);
+    if (chunk !== null) {
+      if (chunk.done) { ended = true; break; }
+      text += decoder.decode(chunk.value, { stream: true });
+      pending = reader.read();
+    }
+    if (!typed && replays() === 4) {
+      typed = true;
+      await action.POST(request('POST', `/api/terminals/${ids[0]}/input`, { data: 'still here\r' }), two(ids[0]!, 'input'));
+    }
+  }
+  await reader.cancel().catch(() => undefined);
+  assert.equal(ended, false, 'the stream stayed open after the redraw');
+  assert.equal(replays(), 4, 'every terminal was redrawn');
+  assert.ok(text.length > 2 * 1024 * 1024, `the redraw carried the kept output (${text.length} characters)`);
+  assert.match(text, /fake-shell echo: still here/, 'live output still arrives after the redraw');
+  } finally {
+    for (const id of ids) await action.POST(request('POST', `/api/terminals/${id}/close`, {}), two(id, 'close'));
+  }
+});
