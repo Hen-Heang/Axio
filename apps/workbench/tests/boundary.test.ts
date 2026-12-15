@@ -171,3 +171,25 @@ test('engineering reference pages use the local access guard and no direct files
     }
   }
 });
+
+test('only the AI client launcher and the task terminals start a process, never through a shell', async () => {
+  const allowed = new Set(['lib/server/providers/process.ts', 'lib/server/providers/claude-code.ts', 'lib/server/terminals.ts']);
+  const files = [...await sources(join(appRoot, 'lib')), ...await sources(join(appRoot, 'app')), ...await sources(join(appRoot, 'components'))];
+  for (const file of files) {
+    const code = await readFile(file, 'utf8');
+    const name = relative(appRoot, file).replace(/\\/g, '/');
+    if (/from 'node:child_process'/.test(code)) assert.ok(allowed.has(name), `${name} imports child_process`);
+    if (/['"]node-pty['"]/.test(code)) assert.equal(name, 'lib/server/terminals.ts', `${name} uses node-pty`);
+    assert.equal(/\bshell:\s*true\s*[,}\r\n]/.test(code), false, `${name} asks for a shell`);
+  }
+  // A terminal starts the person's shell with fixed arguments: no command line, and
+  // nothing from the request chooses the program, its arguments, folder or environment.
+  const terminals = await readFile(join(appRoot, 'lib/server/terminals.ts'), 'utf8');
+  assert.equal(/'-(Command|c|e|EncodedCommand)'|'\/c'/i.test(terminals), false, 'a terminal is started with a command');
+  const routes = [join(appRoot, 'app/api/terminals/route.ts'), join(appRoot, 'app/api/terminals/[id]/[action]/route.ts')];
+  for (const route of routes) {
+    const code = await readFile(route, 'utf8');
+    assert.doesNotMatch(code, /\b(shell|args|argv|cwd|env|command|program|file)\b['"]?\]/, `${relative(appRoot, route)} reads a launch setting from the request`);
+    assert.match(code, /refused\(request\)/, `${relative(appRoot, route)} skips the access check`);
+  }
+});

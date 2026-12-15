@@ -4,6 +4,7 @@ import { accessFromRequest, configuredToken, cookieValue, decideAccess, type Acc
 import { workbenchHome } from './home';
 import { SessionManager } from './sessions';
 import { WorkbenchStore } from './store';
+import { TerminalManager } from './terminals';
 
 /*
  * One store and one session manager per server process, so the write queue and the
@@ -11,7 +12,7 @@ import { WorkbenchStore } from './store';
  * development server reloads modules; a second manager would lose track of a running
  * client process.
  */
-const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager };
+const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager; __axWorkbenchTerminals?: TerminalManager };
 
 export function store(): WorkbenchStore {
   shared.__axWorkbenchStore ??= new WorkbenchStore(workbenchHome());
@@ -21,6 +22,16 @@ export function store(): WorkbenchStore {
 export function sessions(): SessionManager {
   shared.__axWorkbenchSessions ??= new SessionManager(store());
   return shared.__axWorkbenchSessions;
+}
+
+/** The task terminals. Every one of them ends when this process does. */
+export function terminals(): TerminalManager {
+  if (!shared.__axWorkbenchTerminals) {
+    const manager = new TerminalManager(store());
+    shared.__axWorkbenchTerminals = manager;
+    process.once('exit', () => manager.closeAll());
+  }
+  return shared.__axWorkbenchTerminals;
 }
 
 /**

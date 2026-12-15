@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { WorkbenchStore } from '../lib/server/store';
+import {
+  chooseShell, MAX_INPUT_BYTES, MAX_PER_TASK, MAX_TOTAL, SCROLLBACK_BYTES, TerminalManager,
+  type PtyProcess, type PtySpawn, type TerminalMessage,
+} from '../lib/server/terminals';
+
+/*
+ * Task terminals. Most tests use an in-memory stand-in for node-pty; one starts the
+ * fake shell in tests/fixtures through the real pseudoterminal. No real shell runs.
+ */
+
+const FAKE_SHELL = fileURLToPath(new URL('./fixtures/fake-shell.mjs', import.meta.url));
+const base = await realpath(await mkdtemp(join(tmpdir(), 'ax-workbench-terminals-')));
+// The real terminal's process ends a moment after it is closed, and holds its folder until then.
+test.after(() => rm(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }));
+let counter = 0;
+
+async function setup() {
+  counter += 1;
+  const repo = join(base, `repo-${counter}`);
+  await mkdir(repo, { recursive: true });
+  await writeFile(join(repo, 'AGENTS.md'), '# rules\n');
+  const store = new WorkbenchStore(join(base, `home-${counter}`));
+  const project = await store.addProject({ root: repo, name: 'Orders' });
+  assert.ok(project.ok);
+  const task = await store.createTask({ projectId: project.value.id, title: 'Cancel orders' });
+  assert.ok(task.ok);
+  return { store, repo, taskId: task.value.id, projectId: project.value.id };
+}
+
+class FakePty implements PtyProcess {
+  static next = 1000;
+  readonly pid = FakePty.next++;
+  written: string[] = [];
+  size: [number, number] | null = null;
+  killed = false;
+  private data = new Set<(data: string) => void>();
+  private exit = new Set<(event: { exitCode: number }) => void>();
+  onData(listener: (data: string) => void) { this.data.add(listener); }
+  onExit(listener: (event: { exitCode: number }) => void) { this.exit.add(listener); }
+  write(data: string) { this.written.push(data); }
+  resize(cols: number, rows: number) { this.size = [cols, rows]; }
+  kill() { this.killed = true; }
+  print(data: string) { for (const listener of this.data) listener(data); }
+  end(exitCode: number) { for (const listener of this.exit) listener({ exitCode }); }
+}
+
+function fakeSpawner() {
+  const started: { file: string; args: string[]; cwd: string; cols: number; rows: number; env: Record<string, string>; pty: FakePty }[] = [];
+  const spawn: PtySpawn = (file, args, options) => {
+    const pty = new FakePty();
+    started.push({ file, args, ...options, pty });
+    return pty;
+  };
+  return { spawn, started };
+}
+
+const WIN = { SystemRoot: 'C:\\Windows', PATH: 'C:\\Program Files\\PowerShell\\7;relative' };
+const present = (...paths: string[]) => async (path: string) => paths.includes(path);
+
+test('the shell is the person\'s own: PowerShell 7, else Windows PowerShell; $SHELL as a login shell elsewhere', async () => {
+  assert.deepEqual(await chooseShell('win32', WIN, present('C:\\Program Files\\PowerShell\\7\\pwsh.exe', 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')),
+    { file: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe', args: ['-NoLogo'], name: 'PowerShell 7' });
+  assert.deepEqual(await chooseShell('win32', WIN, present('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')),
+    { file: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', args: ['-NoLogo'], name: 'PowerShell' });
+  assert.equal(await chooseShell('win32', WIN, present()), null);
+  assert.deepEqual(await chooseShell('darwin', { SHELL: '/opt/homebrew/bin/fish' }, present('/opt/homebrew/bin/fish')), { file: '/opt/homebrew/bin/fish', args: ['-l'], name: 'fish' });
+  assert.deepEqual(await chooseShell('darwin', { SHELL: 'zsh' }, present('/bin/zsh')), { file: '/bin/zsh', args: ['-l'], name: 'zsh' }, 'a relative SHELL is ignored');
+  assert.deepEqual(await chooseShell('linux', {}, present('/bin/bash')), { file: '/bin/bash', args: ['-l'], name: 'bash' });
+  // The test shell is honoured only in a test run.
+  assert.equal((await chooseShell('win32', { ...WIN, AX_WORKBENCH_TERMINAL_SHELL: FAKE_SHELL }, present()))?.name, undefined);
+  assert.equal((await chooseShell('win32', { ...WIN, AX_WORKBENCH_TEST: '1', AX_WORKBENCH_TERMINAL_SHELL: FAKE_SHELL }, present(FAKE_SHELL)))?.name, 'Test shell');
+});
+
+test('a terminal starts in the checked project root, without the token or API keys, and only for a real task', async () => {
+  const { store, repo, taskId } = await setup();
+  const { spawn, started } = fakeSpawner();
+  const env = { ...WIN, AX_WORKBENCH_TOKEN: 'secret', ANTHROPIC_API_KEY: 'sk-x', OPENAI_API_KEY: 'sk-y', KEEP: 'yes' };
+  const manager = new TerminalManager(store, { env, platform: 'win32', spawn, check: present('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'), killTree: () => undefined });
+
+  const made = await manager.create(taskId, { cols: 9999, rows: -5 });
+  assert.ok(made.ok, JSON.stringify(made));
+  assert.equal(made.value.cwd, repo);
+  assert.equal(made.value.title, 'PowerShell 1');
+  assert.match(made.value.id, /^term-[0-9a-f]{12}$/);
+  const [first] = started;
+  assert.equal(first!.cwd, repo);
+  assert.deepEqual(first!.args, ['-NoLogo']);
+  assert.deepEqual([first!.cols, first!.rows], [500, 3], 'the size is clamped');
+  assert.equal(first!.env['AX_WORKBENCH_TOKEN'], undefined);
+  assert.equal(first!.env['ANTHROPIC_API_KEY'], undefined);
+  assert.equal(first!.env['OPENAI_API_KEY'], undefined);
+  assert.equal(first!.env['KEEP'], 'yes');
+  assert.equal(first!.env['AXIO_TERMINAL'], '1');
+
+  for (const bad of ['task-missing', '../etc', 42, null]) {
+    const refused = await manager.create(bad);
+    assert.equal(refused.ok, false);
+    assert.equal(!refused.ok && refused.status, 404);
+  }
+  assert.equal(started.length, 1);
+});
+
+test('at most four terminals per task and twelve in all; titles stay distinct', async () => {
+  const { store, taskId } = await setup();
+  const { spawn } = fakeSpawner();
+  const manager = new TerminalManager(store, { env: WIN, platform: 'win32', spawn, check: present('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'), killTree: () => undefined });
+  const ids: string[] = [];
+  for (let index = 0; index < MAX_PER_TASK; index += 1) {
+    const made = await manager.create(taskId);
+    assert.ok(made.ok);
+    ids.push(made.value.id);
+  }
+  const fifth = await manager.create(taskId);
+  assert.equal(!fifth.ok && fifth.status, 429);
+  manager.close(ids[1]);
+  const again = await manager.create(taskId);
+  assert.ok(again.ok);
+  assert.equal(again.value.title, 'PowerShell 2', 'the freed number is reused');
+
+  // The total limit across tasks, in one manager.
+  const total = await setup();
+  const big = new TerminalManager(total.store, { env: WIN, platform: 'win32', spawn, check: present('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'), killTree: () => undefined });
+  const tasks = [total.taskId];
+  for (let index = 0; index < 3; index += 1) {
+    const made = await total.store.createTask({ projectId: total.projectId, title: `Task ${index}` });
+    assert.ok(made.ok);
+    tasks.push(made.value.id);
+  }
+  let opened = 0;
+  for (const task of tasks) for (let index = 0; index < MAX_PER_TASK; index += 1) if ((await big.create(task)).ok) opened += 1;
+  assert.equal(opened, MAX_TOTAL);
+  assert.equal(big.size, MAX_TOTAL);
+});
+
+test('input, resize, output replay, exit and close behave, and close ends the process tree', async () => {
+  const { store, taskId } = await setup();
+  const { spawn, started } = fakeSpawner();
+  const killed: number[] = [];
+  const manager = new TerminalManager(store, { env: WIN, platform: 'win32', spawn, check: present('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'), killTree: pid => killed.push(pid) });
+  const made = await manager.create(taskId);
+  assert.ok(made.ok);
+  const pty = started[0]!.pty;
+
+  assert.deepEqual(manager.write(made.value.id, 'dir\r'), { ok: true, value: null });
+  assert.deepEqual(pty.written, ['dir\r']);
+  assert.equal((manager.write(made.value.id, '') as { status: number }).status, 400);
+  assert.equal((manager.write(made.value.id, 'x'.repeat(MAX_INPUT_BYTES + 1)) as { status: number }).status, 413);
+  assert.equal((manager.write('term-000000000000', 'x') as { status: number }).status, 404);
+  manager.resize(made.value.id, 120, 40);
+  assert.deepEqual(pty.size, [120, 40]);
+
+  pty.print('first ');
+  const seen: TerminalMessage[] = [];
+  const watch = manager.subscribe(made.value.id, message => seen.push(message));
+  assert.equal(watch?.replay, 'first ');
+  pty.print('second');
+  assert.deepEqual(seen, [{ type: 'data', data: 'second' }]);
+
+  // Output kept for redrawing is bounded.
+  pty.print('y'.repeat(SCROLLBACK_BYTES));
+  pty.print('tail');
+  const replay = manager.subscribe(made.value.id, () => undefined)!.replay;
+  assert.ok(replay.length <= SCROLLBACK_BYTES + 4);
+  assert.ok(replay.endsWith('tail'));
+  assert.ok(!replay.startsWith('first'));
+
+  pty.end(7);
+  assert.deepEqual(seen.at(-1), { type: 'exit', exitCode: 7 });
+  assert.equal(manager.list(taskId)[0]?.status, 'exited');
+  assert.equal((manager.write(made.value.id, 'x') as { status: number }).status, 409);
+
+  const second = await manager.create(taskId);
+  assert.ok(second.ok);
+  assert.deepEqual(manager.close(second.value.id), { ok: true, value: null });
+  assert.equal(started[1]!.pty.killed, true);
+  assert.deepEqual(killed, [started[1]!.pty.pid], 'a running terminal\'s tree is ended; an exited one is not killed again');
+  assert.equal((manager.close(second.value.id) as { status: number }).status, 404);
+
+  const third = await manager.create(taskId);
+  assert.ok(third.ok);
+  manager.closeAll();
+  assert.equal(manager.size, 0);
+  assert.equal(started[2]!.pty.killed, true);
+});
+
+test('a real pseudoterminal runs the test shell in the root, echoes typed input, and ends on close', async () => {
+  const { store, repo, taskId } = await setup();
+  const manager = new TerminalManager(store, { env: { ...process.env, AX_WORKBENCH_TEST: '1', AX_WORKBENCH_TERMINAL_SHELL: FAKE_SHELL, AX_WORKBENCH_TOKEN: 'secret', ANTHROPIC_API_KEY: 'sk-x' } });
+  const made = await manager.create(taskId, { cols: 120, rows: 30 });
+  assert.ok(made.ok, JSON.stringify(made));
+  let output = '';
+  manager.subscribe(made.value.id, message => { if (message.type === 'data') output += message.data; });
+  const until = async (pattern: RegExp) => {
+    for (let index = 0; index < 200 && !pattern.test(output + (manager.subscribe(made.value.id, () => undefined)?.replay ?? '')); index += 1) await new Promise(resolve => setTimeout(resolve, 25));
+    return output + (manager.subscribe(made.value.id, () => undefined)?.replay ?? '');
+  };
+  const banner = await until(/FAKE-SHELL/);
+  assert.match(banner, /token=absent key=absent term=1/);
+  assert.ok(banner.replace(/\s+/g, '').includes(`cwd=${repo}`.replace(/\s+/g, '')), banner);
+  assert.ok(manager.write(made.value.id, 'hello axio\r').ok);
+  assert.match(await until(/fake-shell echo: hello axio/), /fake-shell echo: hello axio/);
+  assert.ok(manager.close(made.value.id).ok);
+  assert.equal(manager.list(taskId).length, 0);
+});

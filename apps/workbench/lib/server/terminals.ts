@@ -1,0 +1,352 @@
+import { spawn as spawnProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { lstat } from 'node:fs/promises';
+import { basename, delimiter, isAbsolute, join } from 'node:path';
+import { isIdentifier } from '@ax-harness/core';
+import { clientEnvironment, type Environment } from './providers/process';
+import { checkProjectRoot, ROOT_REASONS } from './roots';
+import type { WorkbenchStore } from './store';
+
+/*
+ * Terminals inside a task: a real shell in a pseudoterminal (node-pty: ConPTY on
+ * Windows), started on the person's click in the task's registered project root, and
+ * typed into by the person. This is shell execution by design, allowed by AGENTS.md
+ * only in this shape:
+ *
+ * - The program is the person's own shell, chosen here: PowerShell 7 when installed,
+ *   else Windows PowerShell 5.1; `$SHELL` (zsh or bash) as a login shell elsewhere. A
+ *   request supplies no program, argument, folder or environment, only keystrokes for
+ *   a terminal that already exists, and a size.
+ * - The folder is the project's root, checked again at start (it must still exist and
+ *   lie outside Axio's own records). A shell can still `cd` anywhere: this is not a
+ *   sandbox, and it runs with all of the person's rights.
+ * - The workbench token and API keys are removed from the environment, as for the AI
+ *   client, so a command typed here cannot call Axio's API or bill an API account.
+ * - Nothing is written to disk. Output is kept in memory, bounded, only to redraw a
+ *   terminal when its page opens again; it is gone when the terminal closes.
+ * - At most four terminals per task and twelve in all. Closing one ends its whole
+ *   process tree, and every terminal ends when Axio stops.
+ * - Claude Code is not started here: AI sessions stay in the conversation.
+ */
+
+export const MAX_PER_TASK = 4;
+export const MAX_TOTAL = 12;
+/** Output kept per terminal for redrawing it; older output is dropped. */
+export const SCROLLBACK_BYTES = 512 * 1024;
+/** One input request: a paste larger than this is refused rather than split. */
+export const MAX_INPUT_BYTES = 16 * 1024;
+export const COLS = { min: 10, max: 500 };
+export const ROWS = { min: 3, max: 200 };
+
+/** The primary device-attributes query, and the answer xterm.js gives to it. */
+const DA1_QUERY = /\x1b\[0?c/;
+const DA1_ANSWER = '\x1b[?1;2c';
+/** What ConPTY sends before its query: a window op and two mode switches. */
+const STARTUP_MODES = /\x1b\[(?:1t|\?1004h|\?9001h)/g;
+
+const ID = /^term-[0-9a-f]{12}$/;
+export function isTerminalId(value: unknown): value is string {
+  return typeof value === 'string' && ID.test(value);
+}
+
+export interface TerminalInfo {
+  id: string;
+  taskId: string;
+  title: string;
+  cwd: string;
+  status: 'running' | 'exited';
+  exitCode: number | null;
+  createdAt: string;
+}
+
+export type TerminalMessage = { type: 'data'; data: string } | { type: 'exit'; exitCode: number | null };
+
+/** The part of a node-pty process the manager uses, so tests can supply their own. */
+export interface PtyProcess {
+  readonly pid: number;
+  onData(listener: (data: string) => void): unknown;
+  onExit(listener: (event: { exitCode: number; signal?: number }) => void): unknown;
+  write(data: string): void;
+  resize(cols: number, rows: number): void;
+  kill(): void;
+}
+
+export type PtySpawn = (file: string, args: string[], options: { cwd: string; cols: number; rows: number; env: Record<string, string> }) => PtyProcess;
+
+export interface ShellChoice { file: string; args: string[]; name: string }
+
+type Exists = (path: string) => Promise<boolean>;
+const exists: Exists = async path => {
+  try {
+    await lstat(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The shell a terminal runs. Browser and unit tests may substitute a script through
+ * AX_WORKBENCH_TERMINAL_SHELL, honoured only when the process is marked as a test run.
+ */
+export async function chooseShell(platform: NodeJS.Platform, env: Environment, check: Exists = exists): Promise<ShellChoice | null> {
+  const override = env['AX_WORKBENCH_TERMINAL_SHELL'];
+  if (override && env['AX_WORKBENCH_TEST'] === '1') {
+    return isAbsolute(override) && await check(override) ? { file: process.execPath, args: [override], name: 'Test shell' } : null;
+  }
+  if (platform === 'win32') {
+    for (const dir of (env['PATH'] ?? env['Path'] ?? '').split(delimiter).filter(item => item && isAbsolute(item))) {
+      const pwsh = join(dir, 'pwsh.exe');
+      if (await check(pwsh)) return { file: pwsh, args: ['-NoLogo'], name: 'PowerShell 7' };
+    }
+    const system = join(env['SystemRoot'] ?? env['SYSTEMROOT'] ?? 'C:\\Windows', 'System32');
+    const powershell = join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    return await check(powershell) ? { file: powershell, args: ['-NoLogo'], name: 'PowerShell' } : null;
+  }
+  const preferred = env['SHELL'];
+  const candidates = [preferred && isAbsolute(preferred) ? preferred : null, platform === 'darwin' ? '/bin/zsh' : '/bin/bash', '/bin/sh'];
+  for (const file of candidates) {
+    if (file && await check(file)) return { file, args: ['-l'], name: basename(file) };
+  }
+  return null;
+}
+
+function clamp(value: unknown, range: { min: number; max: number }, fallback: number): number {
+  const number = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : fallback;
+  return Math.min(range.max, Math.max(range.min, number));
+}
+
+interface Terminal {
+  info: TerminalInfo;
+  pty: PtyProcess;
+  chunks: string[];
+  bytes: number;
+  listeners: Set<(message: TerminalMessage) => void>;
+}
+
+export type TerminalResult<T> = { ok: true; value: T } | { ok: false; status: number; error: string };
+
+export interface TerminalManagerOptions {
+  env?: Environment;
+  platform?: NodeJS.Platform;
+  spawn?: PtySpawn;
+  check?: Exists;
+  /** Ends a process tree; Windows needs taskkill because a shell's children outlive it. */
+  killTree?: (pid: number) => void;
+}
+
+/**
+ * A backstop after node-pty has ended the console: anything the shell started outside
+ * that console (a detached dev server) is ended with its tree a moment later. Run
+ * first, it would race node-pty's own cleanup, which then reports "AttachConsole failed".
+ */
+function defaultKillTree(pid: number): void {
+  if (process.platform !== 'win32') return;
+  const timer = setTimeout(() => {
+    try {
+      const taskkill = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+      spawnProcess(taskkill, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => undefined);
+    } catch {
+      // Nothing left to end.
+    }
+  }, 1000);
+  timer.unref();
+}
+
+/**
+ * On Windows, node-pty 1.1 keeps a terminal's pipes and its output worker open after
+ * the process has ended, so a server that opens terminals all day would collect them.
+ * Once the last output has had time to arrive, they are closed here. The fields are
+ * node-pty's own; if a later version renames them this does nothing.
+ *
+ * Terminals use the ConPTY that node-pty ships (useConptyDll). With the one built into
+ * Windows, a shell that exits on its own leaves its console host running, because
+ * node-pty forgets the pseudoconsole before it can be closed; and ending one runs a
+ * helper that fails on recent Node. Both were seen on Windows 11 with Node 26.
+ */
+function releaseWindowsHandles(pty: unknown): void {
+  const agent = (pty as { _agent?: { _conoutSocketWorker?: { dispose?: () => void }; _inSocket?: { destroy?: () => void }; _outSocket?: { destroy?: () => void } } })._agent;
+  if (!agent) return;
+  try {
+    agent._conoutSocketWorker?.dispose?.();
+  } catch {
+    // Already disposed.
+  }
+  for (const socket of [agent._inSocket, agent._outSocket]) {
+    try {
+      socket?.destroy?.();
+    } catch {
+      // Already closed.
+    }
+  }
+}
+
+let ptyModule: Promise<PtySpawn> | null = null;
+/** node-pty is native and loaded only when the first terminal opens. */
+function loadPty(): Promise<PtySpawn> {
+  ptyModule ??= import('node-pty').then(module => ((file, args, options) => {
+    const windows = process.platform === 'win32';
+    const pty = module.spawn(file, args, { name: 'xterm-256color', ...(windows ? { useConptyDll: true } : {}), ...options });
+    if (windows) {
+      pty.onExit(() => {
+        setTimeout(() => releaseWindowsHandles(pty), 500).unref();
+      });
+    }
+    return pty;
+  }) as PtySpawn);
+  return ptyModule;
+}
+
+export class TerminalManager {
+  private readonly terminals = new Map<string, Terminal>();
+  private readonly env: Environment;
+  private readonly platform: NodeJS.Platform;
+
+  constructor(private readonly store: WorkbenchStore, private readonly options: TerminalManagerOptions = {}) {
+    this.env = options.env ?? process.env;
+    this.platform = options.platform ?? process.platform;
+  }
+
+  list(taskId: string): TerminalInfo[] {
+    return [...this.terminals.values()].filter(item => item.info.taskId === taskId).map(item => ({ ...item.info }));
+  }
+
+  get size(): number {
+    return this.terminals.size;
+  }
+
+  async create(taskId: unknown, size: { cols?: unknown; rows?: unknown } = {}): Promise<TerminalResult<TerminalInfo>> {
+    if (!isIdentifier(taskId)) return { ok: false, status: 404, error: 'No such task.' };
+    const task = await this.store.getTask(taskId);
+    if (!task.ok) return { ok: false, status: task.error.code === 'not-found' ? 404 : 500, error: task.error.message };
+    const project = await this.store.getProject(task.value.projectId);
+    if (!project) return { ok: false, status: 404, error: 'The task project is no longer registered.' };
+    const root = await checkProjectRoot(project.root, this.store.home);
+    if (!root.ok) return { ok: false, status: 409, error: `The project folder is not available: ${ROOT_REASONS[root.reason]}` };
+    const mine = this.list(taskId);
+    if (mine.length >= MAX_PER_TASK) return { ok: false, status: 429, error: `A task can have ${MAX_PER_TASK} terminals. Close one first.` };
+    if (this.terminals.size >= MAX_TOTAL) return { ok: false, status: 429, error: `Axio has ${MAX_TOTAL} terminals open. Close one first.` };
+    const shell = await chooseShell(this.platform, this.env, this.options.check);
+    if (!shell) return { ok: false, status: 503, error: 'No shell was found: install PowerShell, or set SHELL.' };
+
+    const env = Object.fromEntries(Object.entries(clientEnvironment(this.env)).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+    env['TERM'] = 'xterm-256color';
+    env['AXIO_TERMINAL'] = '1';
+    const cols = clamp(size.cols, COLS, 100);
+    const rows = clamp(size.rows, ROWS, 24);
+    let pty: PtyProcess;
+    try {
+      const spawn = this.options.spawn ?? await loadPty();
+      pty = spawn(shell.file, shell.args, { cwd: root.root, cols, rows, env });
+    } catch (error) {
+      return { ok: false, status: 503, error: `The shell could not be started: ${(error as Error).message}` };
+    }
+
+    const used = new Set(mine.map(item => item.title));
+    let number = 1;
+    while (used.has(`${shell.name} ${number}`)) number += 1;
+    const info: TerminalInfo = {
+      id: `term-${randomBytes(6).toString('hex')}`,
+      taskId,
+      title: `${shell.name} ${number}`,
+      cwd: root.root,
+      status: 'running',
+      exitCode: null,
+      createdAt: new Date().toISOString(),
+    };
+    const terminal: Terminal = { info, pty, chunks: [], bytes: 0, listeners: new Set() };
+    this.terminals.set(info.id, terminal);
+    // ConPTY asks which terminal it is talking to (DA1, ESC [ c) when it starts, and
+    // draws nothing until it hears back or about three seconds pass. The page may not be
+    // attached yet, and a late answer would reach the shell as typed text, so the server
+    // answers that first question itself, as xterm.js would, and keeps it off the screen.
+    let startup = this.platform === 'win32';
+    pty.onData(chunk => {
+      let data = chunk;
+      if (startup) {
+        if (DA1_QUERY.test(data)) {
+          data = data.replace(DA1_QUERY, '');
+          startup = false;
+          pty.write(DA1_ANSWER);
+        } else if (data.replace(STARTUP_MODES, '').length > 0) {
+          startup = false;
+        }
+        if (!data) return;
+      }
+      terminal.chunks.push(data);
+      terminal.bytes += data.length;
+      while (terminal.bytes > SCROLLBACK_BYTES && terminal.chunks.length > 1) terminal.bytes -= terminal.chunks.shift()!.length;
+      for (const listener of terminal.listeners) listener({ type: 'data', data });
+    });
+    pty.onExit(event => {
+      info.status = 'exited';
+      info.exitCode = typeof event.exitCode === 'number' ? event.exitCode : null;
+      for (const listener of terminal.listeners) listener({ type: 'exit', exitCode: info.exitCode });
+    });
+    return { ok: true, value: { ...info } };
+  }
+
+  write(id: unknown, data: unknown): TerminalResult<null> {
+    const terminal = this.find(id);
+    if (!terminal) return { ok: false, status: 404, error: 'No such terminal.' };
+    if (typeof data !== 'string' || data.length === 0) return { ok: false, status: 400, error: 'Send the typed text as `data`.' };
+    if (Buffer.byteLength(data) > MAX_INPUT_BYTES) return { ok: false, status: 413, error: 'That is too much to send at once.' };
+    if (terminal.info.status !== 'running') return { ok: false, status: 409, error: 'This terminal has exited.' };
+    terminal.pty.write(data);
+    return { ok: true, value: null };
+  }
+
+  resize(id: unknown, cols: unknown, rows: unknown): TerminalResult<null> {
+    const terminal = this.find(id);
+    if (!terminal) return { ok: false, status: 404, error: 'No such terminal.' };
+    if (terminal.info.status === 'running') {
+      try {
+        terminal.pty.resize(clamp(cols, COLS, 100), clamp(rows, ROWS, 24));
+      } catch {
+        // A process that is just exiting cannot be resized; harmless.
+      }
+    }
+    return { ok: true, value: null };
+  }
+
+  /** Ends the terminal's process tree and forgets it, with its output. */
+  close(id: unknown): TerminalResult<null> {
+    const terminal = this.find(id);
+    if (!terminal) return { ok: false, status: 404, error: 'No such terminal.' };
+    this.end(terminal);
+    this.terminals.delete(terminal.info.id);
+    return { ok: true, value: null };
+  }
+
+  /** Output so far, then each new chunk and the exit. Null when there is no such terminal. */
+  subscribe(id: unknown, listener: (message: TerminalMessage) => void): { replay: string; info: TerminalInfo; unsubscribe: () => void } | null {
+    const terminal = this.find(id);
+    if (!terminal) return null;
+    terminal.listeners.add(listener);
+    return { replay: terminal.chunks.join(''), info: { ...terminal.info }, unsubscribe: () => terminal.listeners.delete(listener) };
+  }
+
+  /** Ends every terminal; called when Axio stops. */
+  closeAll(): void {
+    for (const terminal of this.terminals.values()) this.end(terminal);
+    this.terminals.clear();
+  }
+
+  private find(id: unknown): Terminal | undefined {
+    return isTerminalId(id) ? this.terminals.get(id) : undefined;
+  }
+
+  private end(terminal: Terminal): void {
+    for (const listener of terminal.listeners) listener({ type: 'exit', exitCode: terminal.info.exitCode });
+    terminal.listeners.clear();
+    if (terminal.info.status === 'running') {
+      try {
+        terminal.pty.kill();
+      } catch {
+        // Already gone.
+      }
+      (this.options.killTree ?? defaultKillTree)(terminal.pty.pid);
+      terminal.info.status = 'exited';
+    }
+  }
+}

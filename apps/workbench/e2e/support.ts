@@ -23,6 +23,8 @@ export const HOME = join(SCRATCH, 'home');
 export const REPOS = join(SCRATCH, 'repos');
 /** The stand-in for `claude` that replays documented stream-json; see tests/fixtures. */
 export const FAKE_CLAUDE = fileURLToPath(new URL('../tests/fixtures/fake-claude.mjs', import.meta.url));
+/** The stand-in for the person's shell in task terminals: it echoes lines; see tests/fixtures. */
+export const FAKE_SHELL = fileURLToPath(new URL('../tests/fixtures/fake-shell.mjs', import.meta.url));
 
 /** Switches Claude Code on or off through the workbench's own API. */
 export async function setClaude(page: Page, enabled: boolean): Promise<void> {

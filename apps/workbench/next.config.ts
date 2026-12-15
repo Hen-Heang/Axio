@@ -14,6 +14,8 @@ const config: NextConfig = {
   // The shared reference package ships TypeScript source, compiled with this app.
   transpilePackages: ['@ax-harness/reference'],
   poweredByHeader: false,
+  // The task terminal's pseudoterminal is a native module, loaded from node_modules as is.
+  serverExternalPackages: ['node-pty'],
   // Building prints "dynamic filesystem access causes tracing of the whole project"
   // for core's inventory and git readers, which take paths at run time. Tracing only
   // matters for deployment bundles, and this application is never deployed.

@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { FAKE_CLAUDE, HOME, ORIGIN, PORT, TOKEN } from './e2e/support';
+import { FAKE_CLAUDE, FAKE_SHELL, HOME, ORIGIN, PORT, TOKEN } from './e2e/support';
 
 /**
  * Opt-in memory measurement (`npm run measure:memory`), kept out of `npm run check`:
@@ -22,7 +22,7 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       AX_WORKBENCH_TOKEN: TOKEN, AX_WORKBENCH_HOME: HOME, NEXT_TELEMETRY_DISABLED: '1',
-      AX_WORKBENCH_TEST: '1', AX_WORKBENCH_CLAUDE_BIN: FAKE_CLAUDE,
+      AX_WORKBENCH_TEST: '1', AX_WORKBENCH_CLAUDE_BIN: FAKE_CLAUDE, AX_WORKBENCH_TERMINAL_SHELL: FAKE_SHELL,
     },
   },
 });
