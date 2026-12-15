@@ -12,6 +12,8 @@ import { PhaseStepper } from '@/components/phase-stepper';
 import { TaskContext, type LifecycleContext } from '@/components/task-context';
 import { TaskDetails } from '@/components/task-editor';
 import { TaskChanges } from '@/components/task-changes';
+import { CodeSurface } from '@/components/code-surface';
+import { ProjectFiles } from '@/components/project-files';
 import { TaskVerification } from '@/components/task-verification';
 import { TaskAcceptance } from '@/components/task-acceptance';
 import { TaskHandoff } from '@/components/task-handoff';
@@ -269,10 +271,14 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
     </div>
   );
 
-  // Code: the changed paths and the selected recorded diff, with the recorded run output below.
+  // Code: the changed paths and their diffs, or the project's files read-only, with the recorded run output below.
   const code = project ? (
     <>
-      <TaskChanges key={task.id} taskId={task.id} layout="main" />
+      <CodeSurface
+        key={task.id}
+        changes={<TaskChanges taskId={task.id} layout="main" />}
+        files={<ProjectFiles taskId={task.id} />}
+      />
       <RecordedOutput run={state?.run ?? null} />
     </>
   ) : (

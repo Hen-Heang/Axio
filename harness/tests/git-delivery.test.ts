@@ -153,6 +153,7 @@ test('force, lease-forced, and other destructive git commands cannot be construc
     gitArgv({ op: 'switch-create', branch: 'feat/x' }),
     gitArgv({ op: 'add', paths: ['a.ts'] }),
     gitArgv({ op: 'commit' }),
+    gitArgv({ op: 'list-files' }),
   ];
   for (const argv of vectors) {
     for (const argument of argv) {

@@ -63,6 +63,12 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   stops. Claude is not started in a terminal by the workbench, and no client's settings
   (such as `~/.claude`) are changed. A terminal runs as the person and is not a sandbox.
   See `docs/axio-phase-3-terminal.md`.
+- **Project files** are readable in the Code view, by the person's decision of
+  2026-12-15, read-only: only paths Git lists for the task's registered project root
+  (tracked and untracked, without ignored files), never credential-like paths, AX run
+  records, links, files whose real path leaves the root, binaries or files over 512 KB.
+  A request names a path that is looked up in that list and never opens a file on its
+  own. The workbench never writes, renames or deletes a project file.
 - The workbench runs a project's declared quality gates only on a click that carries
   the digest of the exact plan the person reviewed, through AX Core's executor as the
   `human-workbench` actor (`read_code`, `read_docs`, `run_tests` only), with API keys

@@ -193,3 +193,15 @@ test('only the AI client launcher and the task terminals start a process, never 
     assert.match(code, /refused\(request\)/, `${relative(appRoot, route)} skips the access check`);
   }
 });
+
+test('the file explorer only reads: no writes, no process but Git, and the access check on its route', async () => {
+  const explorer = await readFile(join(appRoot, 'lib/server/project-files.ts'), 'utf8');
+  assert.doesNotMatch(explorer, /\b(writeFile|appendFile|rename|unlink|rm|rmdir|mkdir|copyFile|truncate|chmod|createWriteStream|open)\s*\(/, 'project-files.ts writes or opens for writing');
+  assert.doesNotMatch(explorer, /node:child_process/, 'project-files.ts starts a process itself');
+  // The only Git operations it asks for are reads.
+  const operations = [...explorer.matchAll(/op: '([a-z-]+)'/g)].map(match => match[1]).sort();
+  assert.deepEqual([...new Set(operations)], ['list-files', 'toplevel']);
+  const route = await readFile(join(appRoot, 'app/api/tasks/[id]/files/route.ts'), 'utf8');
+  assert.match(route, /refused\(request\)/, 'the files route skips the access check');
+  assert.doesNotMatch(route, /export async function (POST|PUT|PATCH|DELETE)/, 'the files route accepts a write');
+});

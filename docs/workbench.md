@@ -281,7 +281,7 @@ one, its branch. A view is a layout, never a record:
 | View | Main surface | Side panel |
 | --- | --- | --- |
 | **Agent** (default) | The conversation, decisions, evidence cards and composer, as before | Context, Changes, Evidence, Handoff |
-| **Code** | The changed paths beside the selected file's recorded diff (read-only, from Git; an empty state when nothing is selected or changed, and the no-baseline notice), then a collapsible **Output**: the attached quality run's recorded summary (outcome, command, exit code, duration and reason per gate, and whether it is current or stale) | Context |
+| **Code** | A **Changes / Files** switch. Changes: the changed paths beside the selected file's recorded diff (read-only, from Git; an empty state when nothing is selected or changed, and the no-baseline notice). Files: the project's file tree and one file's text (see below). Then a collapsible **Output**: the attached quality run's recorded summary (outcome, command, exit code, duration and reason per gate, and whether it is current or stale) | Context |
 | **Review** | *Where this task stands* (changed files since the baseline, the attached run and its freshness, acceptance blockers and open findings, handoff readiness), then Verification with its exact-plan approval, Review and acceptance, and Handoff | Changes, Context |
 
 - The view is the `view` query parameter: `code`, `agent` or `review`. A missing or
@@ -306,6 +306,16 @@ one, its branch. A view is a layout, never a record:
   DOM is never changed. Nothing is sent, indexed or stored, and the palette still lists
   sessions by title only. A match cannot span text split by formatting, and raw output
   logs that are not shown on the page are not searched.
+- **Files** (Code view) is a read-only explorer of the task's project. The tree is what
+  Git lists (`git ls-files --cached --others --exclude-standard`): tracked and untracked
+  files, without what `.gitignore` excludes, credential-like paths and AX run records.
+  Folders open one level at a time, and the filter matches paths (the first 300
+  matches are shown). Choosing a file shows its text with line numbers, its size and
+  a copy-path button. Files over 512 KB, files that are not UTF-8 text, links, and files
+  whose real path leaves the project are listed but not shown, with the reason. The list
+  is read the first time Files is chosen and again on Refresh; Files then stays mounted,
+  so switching to Changes and back keeps the open file. A project that is not a Git
+  repository has no file list. There is no syntax highlighting and no editing.
 - **Output is not a terminal.** A run's full command output is shown once by the run
   that produced it and is not stored, so the Code view shows only the recorded summary
   and says so. Raw logs are never displayed.
@@ -470,6 +480,17 @@ The pure logic is in `harness/core/tasks/task.ts`; storage and HTTP are in the a
   top level to match it. Status and one selected diff use AX Core's fixed Git argument
   vectors; shell execution, external diff drivers and text conversion are disabled.
   Secret-looking paths and AX run records are omitted. The panel never stages or writes.
+- **Project files** (Code view → Files): `GET /api/tasks/[id]/files` checks the token
+  cookie, Host and Origin, checks the registered root again, and requires the Git top
+  level to match it. The list comes from one fixed, read-only Git operation
+  (`list-files`). A requested path is only looked up in that list, after the same
+  textual check as every Git path, so `..`, absolute paths, `.git/`, ignored and
+  secret-looking files are never read. The file itself must not be a link, its real
+  path must stay inside the root (Git lists files inside a junction or linked folder,
+  so this check is what stops one that leads outside), it is read only up to 512 KB,
+  and anything with a NUL byte or invalid UTF-8 is refused as binary. Nothing is
+  written, cached or logged. A test asserts the module has no write call and asks Git
+  for nothing but `toplevel` and `list-files`.
 - **Task terminals** (Agent view) start your own shell through node-pty, on a click, in
   the task's registered root after checking it again: PowerShell 7 if `pwsh.exe` is on
   an absolute PATH entry, else Windows PowerShell (`-NoLogo`); elsewhere `$SHELL`, else
@@ -647,8 +668,10 @@ the page only, not the Next.js server or an AI client.
 - Findings are records in the data home, not comments in the code, and are not
   anchored to diff hunks: a line number is what you typed.
 - Codex is not integrated yet. Use a manual session.
-- The Code view shows only changed files and their recorded diffs. There is no file
-  explorer and no editing; edit in your own editor (the task terminals are in the Agent view). Output is the attached
+- The Code view reads files but never edits them; edit in your own editor (the task
+  terminals are in the Agent view). Files has no syntax highlighting, shows only what
+  Git lists (so a folder that is not a Git repository has no file list), and does not
+  update by itself when files change: use Refresh. Output is the attached
   run's recorded summary, because full output is not stored.
 - Views are per task page. Home, Tasks and the project screens have no view switcher.
 - There is no loading screen: a loading boundary would start the response before a
