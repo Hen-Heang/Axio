@@ -327,9 +327,16 @@ inside a terminal. Whether it is shown and the layout are per-browser preference
 - Keys typed in a terminal go to the shell, including Ctrl+K and Ctrl+F. Only Alt+1–3 and
   Ctrl+` stay with Axio.
 - Output arrives as server-sent events and keystrokes as small POSTs through the same
-  Next.js server, so there is no new port and no WebSocket. On a reconnect, xterm's
-  automatic answers to queries in the redrawn output are dropped, so nothing old reaches
-  the shell as typed text.
+  Next.js server, so there is no new port and no WebSocket. A page holds **one** event
+  stream for all of a task's terminals (`/api/terminals/events`), because a browser
+  allows only about six connections per site across all its tabs; the stream also keeps
+  two pages on the same task in step when either opens or closes a terminal. On a
+  reconnect, xterm's automatic answers to queries in the redrawn output are dropped, so
+  nothing old reaches the shell as typed text.
+- A page that reads slower than its terminals print is disconnected once 1 MB is
+  waiting for it; its browser reconnects and redraws from the kept output, so a flood of
+  output cannot grow the server's memory. Pasted text is sent in pieces that never cut
+  a character in two.
 - Claude stays in the conversation. Nothing starts `claude` in a terminal, and nothing
   reads what a terminal shows into a prompt.
 
@@ -473,8 +480,11 @@ The pure logic is in `harness/core/tasks/task.ts`; storage and HTTP are in the a
   terminal route checks the token cookie, Host and Origin. Keystrokes are at most 16 KB
   a request. The last 512 KB of output is kept in memory so a reopened page can redraw
   it, and is never written to disk. The server types nothing into a shell, except
-  answering the startup query ConPTY sends on Windows. Closing a terminal ends its
-  process tree; stopping Axio ends them all. A unit test lists the only files that may
+  answering the startup query ConPTY sends on Windows. Closing a running terminal ends
+  its process tree (`taskkill /T /F` on Windows; SIGHUP then SIGKILL to the shell's
+  process group elsewhere, which reaches `nohup` jobs but not programs that started
+  their own session); stopping Axio ends them all. Limits are reserved before the
+  server waits for anything, so requests sent together cannot pass them. A unit test lists the only files that may
   start a process or load node-pty. This is not isolation: the shell runs as you and
   can go anywhere.
 - **Identifiers** become file names only after matching `^[a-z][a-z0-9_-]{0,63}$`.

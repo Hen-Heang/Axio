@@ -1,4 +1,4 @@
-import { spawn as spawnProcess } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { basename, delimiter, isAbsolute, join } from 'node:path';
@@ -60,6 +60,13 @@ export interface TerminalInfo {
 }
 
 export type TerminalMessage = { type: 'data'; data: string } | { type: 'exit'; exitCode: number | null };
+
+/** What a task's event feed carries: every terminal of the task, as one stream. */
+export type TaskTerminalEvent =
+  | { type: 'opened'; terminal: TerminalInfo }
+  | { type: 'data'; id: string; data: string }
+  | { type: 'exit'; id: string; exitCode: number | null }
+  | { type: 'closed'; id: string };
 
 /** The part of a node-pty process the manager uses, so tests can supply their own. */
 export interface PtyProcess {
@@ -131,26 +138,47 @@ export interface TerminalManagerOptions {
   platform?: NodeJS.Platform;
   spawn?: PtySpawn;
   check?: Exists;
-  /** Ends a process tree; Windows needs taskkill because a shell's children outlive it. */
-  killTree?: (pid: number) => void;
+  /**
+   * Ends a terminal's process tree before its pseudoterminal is closed. `now` is set when
+   * Axio itself is exiting, so nothing may be left for later.
+   */
+  killTree?: (pid: number, now: boolean) => void;
 }
 
 /**
- * A backstop after node-pty has ended the console: anything the shell started outside
- * that console (a detached dev server) is ended with its tree a moment later. Run
- * first, it would race node-pty's own cleanup, which then reports "AttachConsole failed".
+ * Ends everything a shell started, not only the shell, so a dev server or a `nohup` job
+ * does not outlive the terminal that was its only stop control.
+ *
+ * - Windows: `taskkill /T /F` on the shell, synchronously and before the pseudoconsole
+ *   closes; once the shell is gone its children can no longer be found as a tree.
+ * - Elsewhere: node-pty makes the shell a session and process-group leader, so the whole
+ *   group gets SIGHUP (as a closing terminal sends), then SIGKILL a second later for
+ *   anything that ignored it. A program that started its own session (a daemon) has
+ *   left the group and is not reached; that is what daemons are for.
  */
-function defaultKillTree(pid: number): void {
-  if (process.platform !== 'win32') return;
-  const timer = setTimeout(() => {
+function defaultKillTree(pid: number, now: boolean): void {
+  if (process.platform === 'win32') {
     try {
       const taskkill = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe');
-      spawnProcess(taskkill, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => undefined);
+      spawnSync(taskkill, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 5000 });
     } catch {
       // Nothing left to end.
     }
-  }, 1000);
-  timer.unref();
+    return;
+  }
+  const signalGroup = (signal: NodeJS.Signals) => {
+    try {
+      process.kill(-pid, signal);
+    } catch {
+      // The group is already empty.
+    }
+  };
+  if (now) {
+    signalGroup('SIGKILL');
+    return;
+  }
+  signalGroup('SIGHUP');
+  setTimeout(() => signalGroup('SIGKILL'), 1000).unref();
 }
 
 /**
@@ -199,6 +227,14 @@ function loadPty(): Promise<PtySpawn> {
 
 export class TerminalManager {
   private readonly terminals = new Map<string, Terminal>();
+  private readonly feeds = new Map<string, Set<(event: TaskTerminalEvent) => void>>();
+  /**
+   * Terminals being started: counted against the limits from the moment the limits are
+   * checked, because choosing a shell and loading node-pty wait, and requests that
+   * arrive meanwhile must not all see room for themselves.
+   */
+  private readonly starting = new Map<string, number>();
+  private startingTotal = 0;
   private readonly env: Environment;
   private readonly platform: NodeJS.Platform;
 
@@ -223,9 +259,23 @@ export class TerminalManager {
     if (!project) return { ok: false, status: 404, error: 'The task project is no longer registered.' };
     const root = await checkProjectRoot(project.root, this.store.home);
     if (!root.ok) return { ok: false, status: 409, error: `The project folder is not available: ${ROOT_REASONS[root.reason]}` };
-    const mine = this.list(taskId);
-    if (mine.length >= MAX_PER_TASK) return { ok: false, status: 429, error: `A task can have ${MAX_PER_TASK} terminals. Close one first.` };
-    if (this.terminals.size >= MAX_TOTAL) return { ok: false, status: 429, error: `Axio has ${MAX_TOTAL} terminals open. Close one first.` };
+    // From the check to the end of this call nothing else can take the place reserved here.
+    const startingHere = this.starting.get(taskId) ?? 0;
+    if (this.list(taskId).length + startingHere >= MAX_PER_TASK) return { ok: false, status: 429, error: `A task can have ${MAX_PER_TASK} terminals. Close one first.` };
+    if (this.terminals.size + this.startingTotal >= MAX_TOTAL) return { ok: false, status: 429, error: `Axio has ${MAX_TOTAL} terminals open. Close one first.` };
+    this.starting.set(taskId, startingHere + 1);
+    this.startingTotal += 1;
+    try {
+      return await this.start(taskId, root.root, size);
+    } finally {
+      const left = (this.starting.get(taskId) ?? 1) - 1;
+      if (left > 0) this.starting.set(taskId, left);
+      else this.starting.delete(taskId);
+      this.startingTotal -= 1;
+    }
+  }
+
+  private async start(taskId: string, cwd: string, size: { cols?: unknown; rows?: unknown }): Promise<TerminalResult<TerminalInfo>> {
     const shell = await chooseShell(this.platform, this.env, this.options.check);
     if (!shell) return { ok: false, status: 503, error: 'No shell was found: install PowerShell, or set SHELL.' };
 
@@ -237,19 +287,20 @@ export class TerminalManager {
     let pty: PtyProcess;
     try {
       const spawn = this.options.spawn ?? await loadPty();
-      pty = spawn(shell.file, shell.args, { cwd: root.root, cols, rows, env });
+      pty = spawn(shell.file, shell.args, { cwd, cols, rows, env });
     } catch (error) {
       return { ok: false, status: 503, error: `The shell could not be started: ${(error as Error).message}` };
     }
 
-    const used = new Set(mine.map(item => item.title));
+    // Titles are chosen now, after the waits, so terminals started together still differ.
+    const used = new Set(this.list(taskId).map(item => item.title));
     let number = 1;
     while (used.has(`${shell.name} ${number}`)) number += 1;
     const info: TerminalInfo = {
       id: `term-${randomBytes(6).toString('hex')}`,
       taskId,
       title: `${shell.name} ${number}`,
-      cwd: root.root,
+      cwd,
       status: 'running',
       exitCode: null,
       createdAt: new Date().toISOString(),
@@ -277,12 +328,17 @@ export class TerminalManager {
       terminal.bytes += data.length;
       while (terminal.bytes > SCROLLBACK_BYTES && terminal.chunks.length > 1) terminal.bytes -= terminal.chunks.shift()!.length;
       for (const listener of terminal.listeners) listener({ type: 'data', data });
+      this.emit(taskId, { type: 'data', id: info.id, data });
     });
     pty.onExit(event => {
+      // A terminal that was closed has already said so.
+      if (!this.terminals.has(info.id)) return;
       info.status = 'exited';
       info.exitCode = typeof event.exitCode === 'number' ? event.exitCode : null;
       for (const listener of terminal.listeners) listener({ type: 'exit', exitCode: info.exitCode });
+      this.emit(taskId, { type: 'exit', id: info.id, exitCode: info.exitCode });
     });
+    this.emit(taskId, { type: 'opened', terminal: { ...info } });
     return { ok: true, value: { ...info } };
   }
 
@@ -313,9 +369,38 @@ export class TerminalManager {
   close(id: unknown): TerminalResult<null> {
     const terminal = this.find(id);
     if (!terminal) return { ok: false, status: 404, error: 'No such terminal.' };
-    this.end(terminal);
     this.terminals.delete(terminal.info.id);
+    this.end(terminal, false);
+    this.emit(terminal.info.taskId, { type: 'closed', id: terminal.info.id });
     return { ok: true, value: null };
+  }
+
+  /**
+   * Every terminal of a task as one feed: what each printed so far, then output, exits,
+   * and terminals opened or closed (by this page or another). One feed per page, rather
+   * than one connection per terminal, keeps a browser within its few connections per site.
+   */
+  subscribeTask(taskId: string, listener: (event: TaskTerminalEvent) => void): { terminals: { info: TerminalInfo; replay: string }[]; unsubscribe: () => void } {
+    let feed = this.feeds.get(taskId);
+    if (!feed) {
+      feed = new Set();
+      this.feeds.set(taskId, feed);
+    }
+    feed.add(listener);
+    const terminals = [...this.terminals.values()]
+      .filter(item => item.info.taskId === taskId)
+      .map(item => ({ info: { ...item.info }, replay: item.chunks.join('') }));
+    return {
+      terminals,
+      unsubscribe: () => {
+        feed.delete(listener);
+        if (feed.size === 0 && this.feeds.get(taskId) === feed) this.feeds.delete(taskId);
+      },
+    };
+  }
+
+  private emit(taskId: string, event: TaskTerminalEvent): void {
+    for (const listener of this.feeds.get(taskId) ?? []) listener(event);
   }
 
   /** Output so far, then each new chunk and the exit. Null when there is no such terminal. */
@@ -328,24 +413,27 @@ export class TerminalManager {
 
   /** Ends every terminal; called when Axio stops. */
   closeAll(): void {
-    for (const terminal of this.terminals.values()) this.end(terminal);
+    const all = [...this.terminals.values()];
     this.terminals.clear();
+    for (const terminal of all) this.end(terminal, true);
   }
 
   private find(id: unknown): Terminal | undefined {
     return isTerminalId(id) ? this.terminals.get(id) : undefined;
   }
 
-  private end(terminal: Terminal): void {
+  private end(terminal: Terminal, now: boolean): void {
     for (const listener of terminal.listeners) listener({ type: 'exit', exitCode: terminal.info.exitCode });
     terminal.listeners.clear();
+    // Only a running shell's tree: once it has exited its process id may belong to an
+    // unrelated program, so nothing is signalled by number any more.
     if (terminal.info.status === 'running') {
+      (this.options.killTree ?? defaultKillTree)(terminal.pty.pid, now);
       try {
         terminal.pty.kill();
       } catch {
         // Already gone.
       }
-      (this.options.killTree ?? defaultKillTree)(terminal.pty.pid);
       terminal.info.status = 'exited';
     }
   }
