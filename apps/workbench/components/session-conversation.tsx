@@ -4,12 +4,18 @@ import { useState } from 'react';
 import type { SessionEvent, SessionRecord } from '@ax-harness/core';
 import type { TurnHistory } from '@/lib/client/types';
 import { cn } from '@ax-harness/reference/lib/utils';
+import { CopyButton } from '@/components/copy-button';
 import { Markdown } from '@/components/markdown';
+import { toolLine, toolLineText } from '@/lib/tool-line';
 
 /**
  * A session as a conversation: each turn's prompt, then what the client said and
- * did. Tool calls fold into one line per group, and the raw output of each turn can
- * be opened. Nothing here is invented: an empty turn says it recorded nothing.
+ * did. What Claude said is the main text; what it did is quiet. Consecutive tool calls
+ * fold into one line ("3 steps · Reads …/app.ts"), written as plain sentences, and only
+ * the group still in progress stays open. A turn's state is a small dot (blue while
+ * working, green done, red failed, grey stopped); amber is kept for what waits on you.
+ * Copy and the raw output sit in a row that shows on hover or focus. Nothing here is
+ * invented: an empty turn says it recorded nothing.
  */
 
 type ToolUse = Extract<SessionEvent, { kind: 'tool-use' }>;
@@ -32,8 +38,9 @@ function blocks(events: readonly SessionEvent[]): Block[] {
     } else if (event.kind === 'tool-result') {
       const group = [...out].reverse().find((block): block is Extract<Block, { type: 'tools' }> => block.type === 'tools' && block.uses.some(use => use.id === event.toolUseId));
       if (group) group.results.set(event.toolUseId, event);
-    } else if (event.kind === 'text-delta' || event.kind === 'other' || (event.kind === 'started')) {
-      // started is shown in the turn header; other events stay in the raw output.
+    } else if (event.kind === 'text-delta' || event.kind === 'other' || event.kind === 'started' || (event.kind === 'result' && !event.isError)) {
+      // started is shown in the turn header, a successful result's time and cost in the
+      // turn's quiet row; other events stay in the raw output.
     } else {
       out.push({ type: 'event', event });
     }
@@ -41,21 +48,45 @@ function blocks(events: readonly SessionEvent[]): Block[] {
   return out;
 }
 
-function ToolGroup({ uses, results }: { uses: ToolUse[]; results: Map<string, ToolResult> }) {
-  const failed = uses.filter(use => results.get(use.id)?.isError).length;
+function StepText({ name, summary }: { name: string; summary: string }) {
+  const line = toolLine(name, summary);
   return (
-    <details className="rounded-md border bg-muted/30 text-xs">
-      <summary className="cursor-pointer select-none px-2 py-1 text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-        {uses.length} tool {uses.length === 1 ? 'call' : 'calls'} ({[...new Set(uses.map(use => use.name))].join(', ')}){failed ? `, ${failed} failed` : ''}
+    <>
+      {line.verb}
+      {line.target ? <> <span className="break-all font-mono text-[0.95em]" title={line.full !== line.target ? line.full : undefined}>{line.target}</span></> : null}
+    </>
+  );
+}
+
+function StepMark({ result, live }: { result: ToolResult | undefined; live: boolean }) {
+  if (result?.isError) return <span aria-label="failed" className="w-3 shrink-0 text-center font-semibold text-destructive">!</span>;
+  if (result) return <span aria-label="done" className="w-3 shrink-0 text-center text-success">✓</span>;
+  if (live) return <span aria-label="running" className="mt-1 size-2.5 shrink-0 animate-spin rounded-full border border-primary border-t-transparent motion-reduce:animate-none" />;
+  return <span aria-hidden className="w-3 shrink-0 text-center text-muted-foreground">·</span>;
+}
+
+function ToolGroup({ uses, results, live }: { uses: ToolUse[]; results: Map<string, ToolResult>; live: boolean }) {
+  const failed = uses.filter(use => results.get(use.id)?.isError).length;
+  const latest = uses.at(-1)!;
+  return (
+    // Keyed by live, so a group that was open while working folds when the turn ends.
+    <details key={live ? 'live' : 'done'} open={live} className="group/steps text-xs text-muted-foreground">
+      <summary className="flex min-w-0 cursor-pointer select-none items-baseline gap-1.5 rounded py-0.5 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+        <span aria-hidden className="inline-block transition-transform group-open/steps:rotate-90 motion-reduce:transition-none">›</span>
+        <span className="shrink-0 font-medium">{uses.length} {uses.length === 1 ? 'step' : 'steps'}</span>
+        {failed ? <span className="shrink-0 text-destructive">· {failed} failed</span> : null}
+        <span className="min-w-0 truncate">· {toolLineText(latest.name, latest.summary)}</span>
       </summary>
-      <ul className="grid gap-1 px-2 pb-2">
+      <ul className="mt-1 grid gap-1 border-l pl-3 ml-1">
         {uses.map(use => {
           const result = results.get(use.id);
           return (
-            <li key={use.id || use.summary} className="min-w-0">
-              <span className="font-mono">{use.name}</span>
-              {use.summary ? <span className="break-all text-muted-foreground"> {use.summary}</span> : null}
-              {result?.isError ? <div className="break-all text-destructive">failed: {result.summary}</div> : null}
+            <li key={use.id || use.summary} className="flex min-w-0 items-start gap-2">
+              <StepMark result={result} live={live} />
+              <div className="min-w-0">
+                <StepText name={use.name} summary={use.summary} />
+                {result?.isError ? <div className="break-all text-destructive">Failed: {result.summary}</div> : null}
+              </div>
             </li>
           );
         })}
@@ -67,8 +98,8 @@ function ToolGroup({ uses, results }: { uses: ToolUse[]; results: Map<string, To
 function EventLine({ event }: { event: SessionEvent }) {
   if (event.kind === 'permission-denied') {
     return (
-      <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs">
-        Denied by the read-only mode: <span className="font-mono">{event.tool}</span>{event.summary ? ` ${event.summary}` : ''}. Nothing was retried.
+      <p className="text-xs text-muted-foreground">
+        Not allowed in read-only mode: {toolLineText(event.tool, event.summary)}. Nothing was retried.
       </p>
     );
   }
@@ -104,8 +135,8 @@ function RawOutput({ sessionId, turn }: { sessionId: string; turn: number }) {
     }
   }
   return (
-    <details className="text-xs" onToggle={event => void load((event.currentTarget as HTMLDetailsElement).open)}>
-      <summary className="cursor-pointer select-none text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">Raw output, turn {turn}</summary>
+    <details className="text-xs open:w-full" onToggle={event => void load((event.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="inline-flex min-h-7 cursor-pointer select-none items-center rounded px-1.5 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">Raw output, turn {turn}</summary>
       {error ? <p className="mt-1 text-destructive">{error}</p> : null}
       {text !== null ? (
         <pre tabIndex={0} aria-label={`Raw output of turn ${turn}`} className="mt-1 max-h-80 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-[11px] leading-snug outline-none focus-visible:ring-3 focus-visible:ring-ring/50">{text || '(empty)'}</pre>
@@ -135,12 +166,37 @@ function Prompt({ text, kind }: { text: string; kind: 'message' | 'result' }) {
   );
 }
 
-const TURN_STATUS: Record<SessionRecord['turns'][number]['status'], string> = {
-  running: 'Running',
-  completed: 'Completed',
-  failed: 'Failed',
-  cancelled: 'Stopped',
+type TurnStatus = SessionRecord['turns'][number]['status'];
+
+const TURN_STATUS: Record<TurnStatus, { text: string; dot: string; shown: boolean }> = {
+  running: { text: 'Working', dot: 'bg-primary motion-safe:animate-pulse', shown: true },
+  completed: { text: 'Completed', dot: 'bg-success', shown: false },
+  failed: { text: 'Failed', dot: 'bg-destructive', shown: true },
+  cancelled: { text: 'Stopped', dot: 'bg-muted-foreground', shown: true },
 };
+
+/** What the turn is doing now: its latest step not yet answered, in plain words. */
+function nowDoing(events: readonly SessionEvent[]): string | null {
+  const answered = new Set(events.filter((event): event is ToolResult => event.kind === 'tool-result').map(event => event.toolUseId));
+  const pending = events.filter((event): event is ToolUse => event.kind === 'tool-use' && !answered.has(event.id)).at(-1);
+  return pending ? toolLineText(pending.name, pending.summary) : null;
+}
+
+/** A successful turn's duration and the client's own cost estimate, for the quiet row. */
+function turnFacts(events: readonly SessionEvent[]): string | null {
+  const result = events.find((event): event is Extract<SessionEvent, { kind: 'result' }> => event.kind === 'result' && !event.isError);
+  if (!result) return null;
+  const facts = [
+    result.durationMs !== null ? `${(result.durationMs / 1000).toFixed(1)} s` : null,
+    result.costUsd !== null && result.costUsd > 0 ? `client-reported cost estimate $${result.costUsd.toFixed(4)}` : null,
+  ].filter(Boolean);
+  return facts.length ? facts.join(' · ') : null;
+}
+
+/** What Claude said in a turn, as plain text for the clipboard. */
+function replyText(events: readonly SessionEvent[]): string {
+  return events.filter((event): event is Extract<SessionEvent, { kind: 'assistant-text' }> => event.kind === 'assistant-text').map(event => event.text).join('\n\n').trim();
+}
 
 export function Conversation({
   session,
@@ -166,30 +222,44 @@ export function Conversation({
         const events = running ? liveEvents : byTurn.get(turn.index)?.events ?? [];
         const note = running ? null : byTurn.get(turn.index)?.note ?? null;
         const shown = blocks(events);
+        const status = TURN_STATUS[turn.status];
+        const doing = running && session.provider !== 'manual' ? nowDoing(events) : null;
+        const reply = running ? '' : replyText(events);
+        const facts = running ? null : turnFacts(events);
+        const lastTools = shown.findLastIndex(block => block.type === 'tools');
         return (
-          <li key={turn.index} className="grid gap-2">
+          <li key={turn.index} className="group/turn grid gap-2">
             <Prompt text={turn.prompt} kind={turn.kind} />
-            <div className="grid gap-2 border-l-2 pl-3">
-              <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+            <div className="grid gap-2 pl-3">
+              <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.dot)} />
                 <span className="font-medium text-foreground">{assistant}</span>
                 <span>turn {turn.index}</span>
-                <span className={cn(turn.status === 'failed' && 'text-destructive')}>{TURN_STATUS[turn.status]}</span>
-                {turn.exitCode !== null ? <span>exit {turn.exitCode}</span> : null}
+                <span className={cn(!status.shown && 'sr-only', turn.status === 'failed' && 'text-destructive')}>{status.text}</span>
+                {turn.exitCode !== null && turn.exitCode !== 0 ? <span className="text-destructive">exit {turn.exitCode}</span> : null}
+                {doing ? <span className="min-w-0 truncate">· {doing}</span> : null}
               </div>
               {shown.map((block, index) =>
                 block.type === 'text' ? (
                   <Markdown key={index} text={block.text} />
                 ) : block.type === 'tools' ? (
-                  <ToolGroup key={index} uses={block.uses} results={block.results} />
+                  <ToolGroup key={index} uses={block.uses} results={block.results} live={running && index === lastTools} />
                 ) : (
                   <EventLine key={index} event={block.event} />
                 ))}
               {running && streaming ? <Markdown text={streaming} className="text-muted-foreground" /> : null}
               {running && session.provider === 'manual' ? <p className="text-xs text-muted-foreground">Waiting for you to paste the reply.</p> : null}
-              {running && session.provider !== 'manual' && shown.length === 0 && !streaming ? <p className="text-xs text-muted-foreground">Waiting for Claude Code…</p> : null}
+              {running && session.provider !== 'manual' && shown.length === 0 && !streaming ? <p className="text-xs text-muted-foreground">Starting Claude Code…</p> : null}
               {!running && shown.length === 0 && session.provider !== 'manual' ? <p className="text-xs text-muted-foreground">{note ?? 'Nothing was recorded for this turn.'}</p> : null}
               {turn.error ? <p className="text-sm text-destructive">{turn.error}</p> : null}
-              {!running && session.provider !== 'manual' ? <RawOutput sessionId={session.id} turn={turn.index} /> : null}
+              {!running && (reply || session.provider !== 'manual') ? (
+                // Quiet until wanted: shown on hover or keyboard focus, always on touch screens, and kept while raw output is open.
+                <div className="flex flex-wrap items-center gap-1 text-xs opacity-0 transition-opacity group-hover/turn:opacity-100 focus-within:opacity-100 has-[details[open]]:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
+                  {reply ? <CopyButton value={reply} label={`Copy ${assistant === 'Claude' ? 'Claude’s reply' : 'the reply'}, turn ${turn.index}`} /> : null}
+                  {session.provider !== 'manual' ? <RawOutput sessionId={session.id} turn={turn.index} /> : null}
+                  {facts ? <span className="px-1.5 text-muted-foreground">{facts}</span> : null}
+                </div>
+              ) : null}
             </div>
           </li>
         );

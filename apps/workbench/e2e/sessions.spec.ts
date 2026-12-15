@@ -122,7 +122,8 @@ test('the scenario: investigate, follow up, result, take checks, approve the pla
 
   const conversation = page.getByRole('list', { name: 'Conversation', exact: true });
   await expect(conversation).toContainText('OrderService has PENDING → PAID → SHIPPED');
-  await expect(conversation.getByText('1 tool call (Read)')).toBeVisible();
+  await expect(conversation.getByText('1 step', { exact: true })).toBeVisible();
+  await expect(conversation).toContainText('· Reads');
   await expect(conversation).toContainText('Completed');
   await expect(page).toHaveURL(/\?session=session-[0-9a-f]{10}$/);
 
