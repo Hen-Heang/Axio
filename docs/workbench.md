@@ -700,6 +700,8 @@ closing. PowerShell 7, macOS and Linux shells were not measured.
 - Findings are records in the data home, not comments in the code, and are not
   anchored to diff hunks: a line number is what you typed.
 - Codex is not integrated yet. Use a manual session.
+- Axio never stages, commits, pushes or opens a pull request. Options for doing that
+  from the Review view are researched, not built, in [axio-git-writes.md](axio-git-writes.md).
 - The Code view reads files but never edits them; edit in your own editor (the task
   terminals are in the Agent view). Files has no syntax highlighting, shows only what
   Git lists (so a folder that is not a Git repository has no file list), and does not
