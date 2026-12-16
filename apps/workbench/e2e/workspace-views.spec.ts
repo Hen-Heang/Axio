@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { freshRepo, ORIGIN, seed, setClaude, unlock } from './support';
+import { chooseTheme, freshRepo, ORIGIN, seed, setClaude, unlock } from './support';
 
 /*
  * The task workspace's Code, Agent and Review views. A view is a layout over one task:
@@ -327,7 +327,7 @@ test('a stored dark theme survives a reload and every view switch', async ({ pag
   await page.emulateMedia({ colorScheme: 'light' });
   const { task } = await seed(page, 'Theme service', { task: { title: 'Theme task' } });
   await page.goto(`/tasks/${task!.id}`);
-  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' }).click();
+  await chooseTheme(page, 'Dark');
   await page.reload();
   // Once the page is interactive (a view switch needs hydration), the class is still there.
   const { code, review, agent } = views(page);
@@ -336,7 +336,7 @@ test('a stored dark theme survives a reload and every view switch', async ({ pag
     await expect(tab).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   }
-  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }).click();
+  await chooseTheme(page, 'System');
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
 });
 

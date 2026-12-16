@@ -48,7 +48,7 @@ test('every screen fits the viewport', async ({ page }, info) => {
   // The primary action on each screen is reachable without horizontal scrolling and is a usable target.
   const viewport = page.viewportSize()!;
   for (const [path, role, label] of [
-    ['/', 'link', 'Open task'],
+    ['/', 'button', 'Advanced options'],
     ['/projects', 'button', 'Register project'],
     [`/projects/${project.id}`, 'button', 'New task'],
     [`/tasks/${task!.id}`, 'button', 'Move to Load context'],
@@ -114,24 +114,21 @@ test('every engineering page fits the viewport, with one main landmark and one h
   }
 });
 
-test('the engineering reference is reachable from the navigation sheet', async ({ page }) => {
+test('the engineering reference moves between sections at every width, and the sheet still works', async ({ page }) => {
   await unlock(page);
+  await page.goto('/engineering/policies');
+  // The section row scrolls on its own when it is wider than the screen; the page never does.
+  const sections = page.getByRole('navigation', { name: 'Engineering' });
+  await expect(sections.getByRole('link', { name: 'Policies & Tools' })).toHaveAttribute('aria-current', 'page');
+  await sections.getByRole('link', { name: 'Quality', exact: true }).click();
+  await expect(page).toHaveURL(/\/engineering\/quality$/);
+  await noSidewaysScroll(page, 'quality from the section row');
+
   const open = page.getByRole('button', { name: 'Open navigation' });
   if (page.viewportSize()!.width >= 1024) {
     await expect(open).toBeHidden();
     return;
   }
-  await page.goto('/engineering/policies');
-  await open.click();
-  const sheet = page.getByRole('dialog');
-  await expect(sheet).toBeVisible();
-  // On an engineering page the group is already open in the sheet, and marks the section.
-  await expect(sheet.getByRole('button', { name: 'Engineering' })).toHaveAttribute('aria-expanded', 'true');
-  await expect(sheet.getByRole('link', { name: 'Policies & Tools' })).toHaveAttribute('aria-current', 'page');
-  await sheet.getByRole('link', { name: 'Quality', exact: true }).click();
-  await expect(page).toHaveURL(/\/engineering\/quality$/);
-  await expect(sheet).toBeHidden();
-  await noSidewaysScroll(page, 'quality after the sheet');
 
   // Escape closes the sheet and hands focus back to its trigger.
   await open.click();

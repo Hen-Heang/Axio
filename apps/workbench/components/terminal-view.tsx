@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import '@xterm/xterm/css/xterm.css';
 import { t } from '@/lib/i18n';
 import { inputChunk } from '@/lib/terminal-input';
+import { parseTerminalSettings, TERMINAL_SETTINGS_KEY, xtermOptions } from '@/lib/terminal-settings';
+import { usePreference } from '@/components/shell/preferences';
 
 /*
  * One task terminal, drawn by xterm.js. Its output comes from the panel, which holds the
@@ -31,26 +33,11 @@ export interface TerminalSink {
 }
 export type AttachTerminal = (id: string, sink: TerminalSink) => () => void;
 
-/**
- * One dark palette in both themes (see --term-* in globals.css): shells colour their
- * output for a dark background, and a dark screen marks the terminal as the working area.
+/*
+ * Font, size, spacing, cursor, colours and scrollback come from Settings → Terminal (see
+ * lib/terminal-settings.ts). A change reaches every open terminal at once, in place: the
+ * shell keeps running and its output stays.
  */
-const TERMINAL_THEME = {
-  background: '#0b0e14',
-  foreground: '#d5dce6',
-  cursor: '#d5dce6',
-  cursorAccent: '#0b0e14',
-  selectionBackground: '#2b4a74',
-  black: '#1c2129', red: '#f07178', green: '#9ece6a', yellow: '#e6c07b',
-  blue: '#6ea8ff', magenta: '#c792ea', cyan: '#73d0d0', white: '#c8d0da',
-  brightBlack: '#5c6773', brightRed: '#ff8b92', brightGreen: '#b5e48c', brightYellow: '#ffd88a',
-  brightBlue: '#8fbcff', brightMagenta: '#dcb0f5', brightCyan: '#95e6e6', brightWhite: '#f2f5f8',
-};
-
-function cssVar(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-}
 
 export interface TerminalViewProps {
   id: string;
@@ -66,6 +53,11 @@ export interface TerminalViewProps {
 
 export function TerminalView({ id, title, hidden, attach, appKey = isAppKey, onFocus, className }: TerminalViewProps) {
   const element = useRef<HTMLDivElement>(null);
+  const settings = parseTerminalSettings(usePreference(TERMINAL_SETTINGS_KEY));
+  const options = xtermOptions(settings);
+  const optionsKey = JSON.stringify(options);
+  const optionsRef = useRef(options);
+  const live = useRef<{ apply: (next: ReturnType<typeof xtermOptions>) => void } | null>(null);
   const attachRef = useRef(attach);
   const appKeyRef = useRef(appKey);
   useEffect(() => { attachRef.current = attach; appKeyRef.current = appKey; }, [attach, appKey]);
@@ -79,14 +71,7 @@ export function TerminalView({ id, title, hidden, attach, appKey = isAppKey, onF
     void (async () => {
       const [{ Terminal }, { FitAddon }] = await Promise.all([import('@xterm/xterm'), import('@xterm/addon-fit')]);
       if (disposed) return;
-      const terminal = new Terminal({
-        fontFamily: cssVar('--font-mono', 'Consolas, monospace'),
-        fontSize: 13,
-        lineHeight: 1.2,
-        cursorBlink: true,
-        scrollback: 5000,
-        theme: TERMINAL_THEME,
-      });
+      const terminal = new Terminal({ ...optionsRef.current });
       const fit = new FitAddon();
       terminal.loadAddon(fit);
       terminal.open(host);
@@ -132,6 +117,12 @@ export function TerminalView({ id, title, hidden, attach, appKey = isAppKey, onF
       const observer = new ResizeObserver(fitNow);
       observer.observe(host);
       fitNow();
+      live.current = {
+        apply(next) {
+          Object.assign(terminal.options, next);
+          fitNow();
+        },
+      };
 
       const detach = attachRef.current(id, {
         replay(data) {
@@ -149,6 +140,7 @@ export function TerminalView({ id, title, hidden, attach, appKey = isAppKey, onF
       });
 
       cleanup = () => {
+        live.current = null;
         window.clearTimeout(resizeTimer);
         observer.disconnect();
         detach();
@@ -164,6 +156,15 @@ export function TerminalView({ id, title, hidden, attach, appKey = isAppKey, onF
     };
   }, [id]);
 
+  // A change in Settings reaches the open terminal in place.
+  useEffect(() => {
+    const next = JSON.parse(optionsKey) as ReturnType<typeof xtermOptions>;
+    optionsRef.current = next;
+    live.current?.apply(next);
+  }, [optionsKey]);
+
+  const padding: CSSProperties = { padding: settings.padding };
+
   return (
     <div
       role="group"
@@ -173,7 +174,8 @@ export function TerminalView({ id, title, hidden, attach, appKey = isAppKey, onF
       // Ctrl+K, the conversation's Ctrl+F) do not see them, except the app keys above.
       onKeyDown={event => { if (!appKey(event.nativeEvent)) event.stopPropagation(); }}
       onFocus={onFocus}
-      className={className ?? 'h-full min-h-0 min-w-0 overflow-hidden rounded-md border border-[var(--term-line)] bg-[var(--term-bg)] p-1.5'}
+      style={padding}
+      className={className ?? 'h-full min-h-0 min-w-0 overflow-hidden rounded-md border border-[var(--term-line)] bg-[var(--term-bg)]'}
     >
       <div ref={element} data-terminal={id} className="h-full w-full" />
     </div>

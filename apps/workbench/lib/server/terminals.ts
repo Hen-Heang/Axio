@@ -61,6 +61,8 @@ export interface TerminalInfo {
   /** True when the person stopped it; its exit code then says nothing about a command. */
   stopped: boolean;
   createdAt: string;
+  /** When the shell exited or was stopped; null while it runs. Orders recently stopped sessions. */
+  endedAt: string | null;
 }
 
 export type TerminalMessage = { type: 'data'; data: string } | { type: 'exit'; exitCode: number | null };
@@ -326,6 +328,7 @@ export class TerminalManager {
       exitCode: null,
       stopped: false,
       createdAt: new Date().toISOString(),
+      endedAt: null,
     };
     const terminal: Terminal = { info, pty, chunks: [], bytes: 0, listeners: new Set() };
     this.terminals.set(info.id, terminal);
@@ -356,6 +359,7 @@ export class TerminalManager {
       // A terminal that was closed or stopped has already said so.
       if (!this.terminals.has(info.id) || info.status === 'exited') return;
       info.status = 'exited';
+      info.endedAt = new Date().toISOString();
       info.exitCode = typeof event.exitCode === 'number' ? event.exitCode : null;
       for (const listener of terminal.listeners) listener({ type: 'exit', exitCode: info.exitCode });
       this.emit(taskId, { type: 'exit', id: info.id, exitCode: info.exitCode, stopped: false });
@@ -483,6 +487,7 @@ export class TerminalManager {
         // Already gone.
       }
       terminal.info.status = 'exited';
+      terminal.info.endedAt = new Date().toISOString();
     }
   }
 }

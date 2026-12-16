@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore,
   type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject,
@@ -14,14 +14,17 @@ import {
 import { cn } from '@ax-harness/reference/lib/utils';
 import { CopyButton } from '@/components/copy-button';
 import { setPreference, usePreference } from '@/components/shell/preferences';
+import { SessionStatusIndicator } from '@/components/session-status-indicator';
 import { TerminalView } from '@/components/terminal-view';
+import { terminalStatus } from '@/lib/session-status';
 import { useTaskTerminals, type TerminalSummary } from '@/components/use-task-terminals';
 import { get } from '@/lib/client/api';
 import { t } from '@/lib/i18n';
 import {
-  clampRatio, layoutPanels, LAYOUT_LABEL, orderSessions, parseLayout, parsePins, parseRatio, RATIO,
-  SESSION_KINDS, sessionShortcut, sessionState, STATE_DOT, stateLabel, TERMINALS_CHANGED, TERMINALS_PER_TASK,
-  WORKSPACE_LAYOUTS, type Connection, type SessionState, type WorkspaceLayout,
+  clampRatio, layoutPanels, LAYOUT_LABEL, orderSessions, parseLayout, parseMemory, parsePins, parseRatio, RATIO,
+  recentTasks, remember, resolveTask, SESSION_KINDS, sessionCounts, sessionShortcut, sessionState, STATE_DOT, stateLabel,
+  TERMINALS_CHANGED, TERMINALS_PER_TASK, WORKSPACE_LAYOUTS, WS_MEMORY_KEY, WS_PINS_KEY,
+  type Connection, type SessionCounts, type SessionState, type TaskNotice, type WorkspaceLayout,
 } from '@/lib/terminal-session';
 
 /*
@@ -44,7 +47,7 @@ export const WS_TASK_KEY = 'ax-workbench-terminal-ws-task';
 export const WS_LAYOUT_KEY = 'ax-workbench-terminal-ws-layout';
 export const WS_RATIO_KEY = 'ax-workbench-terminal-ws-ratio';
 export const WS_FOCUS_KEY = 'ax-workbench-terminal-ws-focus';
-export const WS_PINS_KEY = 'ax-workbench-terminal-pins';
+export { WS_MEMORY_KEY, WS_PINS_KEY };
 
 export interface WorkspaceProject { id: string; name: string; root: string }
 export interface WorkspaceTask { id: string; title: string; projectId: string }
@@ -71,7 +74,8 @@ function useNarrow(): boolean {
 }
 
 function StateDot({ state, className }: { state: SessionState; className?: string }) {
-  return <span aria-hidden className={cn('size-2 shrink-0 rounded-full', STATE_DOT[state], className)} />;
+  // Decorative: every place that shows it also prints the state's words.
+  return <SessionStatusIndicator status={terminalStatus(state)} decorative {...(className ? { className } : {})} />;
 }
 
 /**
@@ -111,10 +115,26 @@ function useAllTerminals(): AnyTerminal[] {
   return all;
 }
 
+/** Records a task's layout or session, and that it was used now. */
+function saveTaskMemory(taskId: string, change: { layout?: WorkspaceLayout; term?: string }) {
+  const current = parseMemory(readStored(WS_MEMORY_KEY));
+  setPreference(WS_MEMORY_KEY, JSON.stringify(remember(current, taskId, change, Date.now())));
+}
+
+/** The stored value now, outside a render; null when storage is blocked. */
+function readStored(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 /** Writes the task and session into the address without a navigation, so a refresh returns here. */
 function rememberInUrl(task: string | null, term: string | null) {
   const query = new URLSearchParams(window.location.search);
-  if (task) query.set('task', task); else query.delete('task');
+  // A task names its project; a project stays only while no task is chosen.
+  if (task) { query.set('task', task); query.delete('project'); } else query.delete('task');
   if (term) query.set('term', term); else query.delete('term');
   const text = query.toString();
   const next = `${window.location.pathname}${text ? `?${text}` : ''}`;
@@ -148,8 +168,10 @@ function usePopover<T extends HTMLElement = HTMLDivElement>() {
 }
 
 /** "henheang / Tes ▾": where you are, and a searchable list of every project's tasks. */
-function TaskPicker({ projects, tasks, project, task, onChoose }: {
+function TaskPicker({ projects, tasks, project, task, recent, onChoose }: {
   projects: WorkspaceProject[]; tasks: WorkspaceTask[]; project: WorkspaceProject | null; task: WorkspaceTask | null;
+  /** Tasks used most recently in this browser, newest first, without the current one. */
+  recent: WorkspaceTask[];
   onChoose: (id: string) => void;
 }) {
   const { open, setOpen, box, trigger, onKeyDown } = usePopover();
@@ -182,6 +204,17 @@ function TaskPicker({ projects, tasks, project, task, onChoose }: {
             <input autoFocus value={filter} onChange={event => setFilter(event.target.value)} placeholder={t('terminalWorkspace.filterTasks')} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
           </label>
           <div className="mt-1 max-h-80 overflow-y-auto">
+            {words.length === 0 && recent.length > 0 ? (
+              <div>
+                <p className={GROUP_LABEL}>{t('terminalWorkspace.recent')}</p>
+                {recent.map(entry => (
+                  <button key={entry.id} type="button" className={MENU_ITEM} onClick={() => { setOpen(false); onChoose(entry.id); }}>
+                    <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+                    <span className="max-w-[40%] truncate text-xs text-muted-foreground">{projects.find(item => item.id === entry.projectId)?.name}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {projects.length === 0 ? <p className="px-2 py-2 text-sm text-muted-foreground">{t('terminalWorkspace.noProject')}</p> : null}
             {projects.map(item => {
               const own = tasks.filter(entry => entry.projectId === item.id && (matches(entry.title) || matches(item.name)));
@@ -318,6 +351,9 @@ function SessionTab({
       className={cn(
         'group relative flex h-8 max-w-56 min-w-20 items-center rounded-md transition-colors',
         active ? 'bg-background text-foreground shadow-[inset_0_2px_0_var(--primary)] ring-1 ring-border' : visible ? 'bg-muted/60 text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+        // A stopped session reads as finished at a glance (muted text, grey dot); its state
+        // is also in its name. Not faded: text must keep its contrast.
+        item.status !== 'running' && !active && 'text-muted-foreground',
       )}
     >
       {editing ? (
@@ -427,7 +463,96 @@ function Splitter({ orientation, ratio, onChange, container }: { orientation: 'v
   );
 }
 
-function StatusBar({ connection, count, cwd, children }: { connection: Connection | null; count: number | null; cwd: string | null; children?: ReactNode }) {
+/**
+ * No task chosen: choose one here without leaving the page. Projects are a row of choices,
+ * the chosen project's tasks open with one click, and a project without the task you
+ * want links to where tasks are created. Nothing starts.
+ */
+function NoTask({ projects, tasks, recent, initialProject, onChoose }: {
+  projects: WorkspaceProject[]; tasks: WorkspaceTask[]; recent: WorkspaceTask[]; initialProject: string | null;
+  onChoose: (id: string) => void;
+}) {
+  const [chosen, setChosen] = useState<string | null>(initialProject);
+  const project = projects.find(item => item.id === chosen) ?? projects[0] ?? null;
+  const own = project ? tasks.filter(item => item.projectId === project.id) : [];
+  const headingId = useId();
+  if (projects.length === 0) {
+    return (
+      <div className="grid flex-1 place-items-center p-6 text-center">
+        <div className="grid max-w-sm justify-items-center gap-3">
+          <SquareTerminal className="size-6 text-muted-foreground" aria-hidden />
+          <p className="text-sm font-medium">{t('terminalWorkspace.noProject')}</p>
+          <p className="text-xs text-muted-foreground">{t('terminalWorkspace.noProjectHint')}</p>
+          <Link href="/projects" className="inline-flex h-8 items-center rounded-md border px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">{t('terminalWorkspace.registerProject')}</Link>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <section aria-labelledby={headingId} className="mx-auto grid w-full max-w-xl content-start gap-5 overflow-y-auto p-6 sm:pt-[12vh]">
+      <div className="grid gap-1">
+        <h2 id={headingId} className="text-base font-semibold">{t('terminalWorkspace.chooseTask')}</h2>
+        <p className="text-sm text-muted-foreground">{t('terminalWorkspace.chooseTaskHint')}</p>
+      </div>
+      {recent.length > 0 ? (
+        <div className="grid gap-1.5">
+          <h3 className={cn(GROUP_LABEL, 'px-0')}>{t('terminalWorkspace.recent')}</h3>
+          <ul aria-label={t('terminalWorkspace.recentTasks')} className="grid gap-1">
+            {recent.map(entry => (
+              <li key={entry.id}>
+                <button type="button" onClick={() => onChoose(entry.id)} className="flex h-9 w-full items-center gap-2 rounded-md border px-3 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+                  <SquareTerminal className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+                  <span className="max-w-[40%] truncate text-xs text-muted-foreground">{projects.find(item => item.id === entry.projectId)?.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <div className="grid gap-1.5">
+        <h3 className={cn(GROUP_LABEL, 'px-0')}>{t('terminalWorkspace.project')}</h3>
+        <div role="group" aria-label={t('terminalWorkspace.project')} className="flex flex-wrap gap-1">
+          {projects.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={item.id === project?.id}
+              onClick={() => setChosen(item.id)}
+              title={item.root}
+              className={cn('inline-flex h-8 max-w-56 items-center gap-1.5 rounded-md border px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring', item.id === project?.id ? 'border-primary/50 bg-primary/10 text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}
+            >
+              <FolderGit2 className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{item.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {project ? (
+        <div className="grid gap-1.5">
+          <h3 className={cn(GROUP_LABEL, 'px-0')}>{t('terminalWorkspace.tasksIn', { project: project.name })}</h3>
+          {own.length === 0 ? <p className="text-sm text-muted-foreground">{t('terminalWorkspace.noTaskYet', { project: project.name })}</p> : (
+            <ul aria-label={t('terminalWorkspace.tasksIn', { project: project.name })} className="grid gap-1">
+              {own.map(entry => (
+                <li key={entry.id}>
+                  <button type="button" onClick={() => onChoose(entry.id)} className="flex h-9 w-full items-center gap-2 rounded-md border px-3 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+                    <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+                    <ChevronDown className="size-3.5 -rotate-90 text-muted-foreground" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link href={`/?project=${encodeURIComponent(project.id)}`} className="inline-flex h-8 w-fit items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+            <Plus className="size-3.5" aria-hidden />{t('terminalWorkspace.createTask', { project: project.name })}
+          </Link>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function StatusBar({ connection, counts, cwd, children }: { connection: Connection | null; counts: SessionCounts | null; cwd: string | null; children?: ReactNode }) {
   const lost = connection === 'lost';
   return (
     <div className="flex h-6 shrink-0 items-center gap-3 border-t bg-muted/40 px-3 font-mono text-[0.6875rem] text-muted-foreground">
@@ -437,7 +562,11 @@ function StatusBar({ connection, count, cwd, children }: { connection: Connectio
           {lost ? t('terminalWorkspace.reconnecting') : connection === 'open' ? t('terminalWorkspace.connected') : t('terminalWorkspace.connecting')}
         </span>
       ) : null}
-      {count !== null ? <span className="tabular-nums">{t('terminalWorkspace.count', { count, max: TERMINALS_PER_TASK })}</span> : null}
+      {counts !== null ? (
+        <span className="tabular-nums" title={t('terminalWorkspace.slotsTitle')}>
+          {t('terminalWorkspace.counts', { running: counts.running, stopped: counts.stopped, occupied: counts.occupied, max: TERMINALS_PER_TASK })}
+        </span>
+      ) : null}
       {cwd ? <span className="hidden min-w-0 truncate md:inline" title={cwd}>{cwd}</span> : null}
       <span className="flex-1" />
       {children}
@@ -447,27 +576,42 @@ function StatusBar({ connection, count, cwd, children }: { connection: Connectio
 
 export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProject[]; tasks: WorkspaceTask[] }) {
   const params = useSearchParams();
+  const navigation = useRouter();
+  // The address is the one source of the task: the picker, the sidebar and Back all change
+  // it, and the page follows. Without one, the last task used in this browser opens.
   const storedTask = usePreference(WS_TASK_KEY);
-  const requestedTask = params.get('task');
-  const known = (id: string | null) => (id && tasks.some(task => task.id === id) ? id : null);
-  const [pickedTask, setPickedTask] = useState<string | null>(null);
-  const taskId = pickedTask ?? known(requestedTask) ?? known(storedTask);
+  const memoryText = usePreference(WS_MEMORY_KEY);
+  const memory = useMemo(() => parseMemory(memoryText), [memoryText]);
+  const resolved = resolveTask({ task: params.get('task'), project: params.get('project'), stored: storedTask, tasks, projects, memory });
+  const taskId = resolved.taskId;
+  // Said once, for the task shown in its place; moving to any other task clears it.
+  const [noticeState, setNotice] = useState<{ notice: TaskNotice; task: string | null } | null>(() => (resolved.notice ? { notice: resolved.notice, task: resolved.taskId } : null));
+  // The last task loads from storage after the first render: the notice belongs to the
+  // first task that takes the missing one's place.
+  if (noticeState && noticeState.task === null && taskId !== null) setNotice({ ...noticeState, task: taskId });
+  const notice = noticeState && (noticeState.task === null || noticeState.task === taskId) ? noticeState.notice : null;
   const task = tasks.find(item => item.id === taskId) ?? null;
-  const project = projects.find(item => item.id === task?.projectId) ?? (task ? null : projects[0] ?? null);
+  const project = projects.find(item => item.id === (task?.projectId ?? resolved.projectId)) ?? null;
 
   const { list, connection, starting, error, setError, router, create, stop, close, rename } = useTaskTerminals(taskId);
   const all = useAllTerminals();
   const pins = parsePins(usePreference(WS_PINS_KEY));
   const ordered = useMemo(() => orderSessions(list, pins), [list, pins]);
   const narrow = useNarrow();
-  const storedLayout = parseLayout(usePreference(WS_LAYOUT_KEY));
+  // A task's own layout when it has one; otherwise the one chosen last, for any task.
+  const lastLayout = parseLayout(usePreference(WS_LAYOUT_KEY));
+  const storedLayout = (taskId ? memory[taskId]?.layout : undefined) ?? lastLayout;
   const focus = usePreference(WS_FOCUS_KEY) === 'on';
   const layout: WorkspaceLayout = narrow || focus ? 'single' : storedLayout;
   const ratio = parseRatio(usePreference(WS_RATIO_KEY));
   const grid = useRef<HTMLDivElement>(null);
 
-  const requestedTerm = params.get('term');
-  const [chosen, setChosen] = useState<string | null>(requestedTerm);
+  // The session: one picked on this page, unless the address has since named another;
+  // then the address's; then the one last used for this task.
+  const requestedTerm = params.get('term') ?? (taskId ? memory[taskId]?.term ?? null : null);
+  const [pick, setPick] = useState<{ from: string | null; id: string | null }>({ from: requestedTerm, id: requestedTerm });
+  const chosen = pick.from === requestedTerm ? pick.id : requestedTerm;
+  const setChosen = useCallback((id: string | null) => setPick({ from: requestedTerm, id }), [requestedTerm]);
   const active = ordered.some(item => item.id === chosen) ? chosen : ordered[0]?.id ?? null;
   const activeItem = ordered.find(item => item.id === active) ?? null;
   const { shown, panels } = layoutPanels(ordered.map(item => item.id), active, layout);
@@ -477,18 +621,32 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
 
   useEffect(() => {
     rememberInUrl(taskId, active);
-    if (taskId) setPreference(WS_TASK_KEY, taskId);
+    if (!taskId) return;
+    setPreference(WS_TASK_KEY, taskId);
+    // Remember the session for this task, and that it was used now; skipped when nothing
+    // changed, so writing the preference does not run this again.
+    const current = parseMemory(readStored(WS_MEMORY_KEY));
+    const newest = recentTasks(current, new Set(Object.keys(current)), 1)[0];
+    if (newest === taskId && (current[taskId]?.term ?? null) === active) return;
+    saveTaskMemory(taskId, active ? { term: active } : {});
   }, [taskId, active]);
 
-  function chooseTask(id: string | null) {
-    setPickedTask(id);
-    setChosen(null);
+  /** Opens another task as a new history entry, so Back returns to the previous one. */
+  function chooseTask(id: string) {
+    setNotice(null);
+    if (id === taskId) return;
+    navigation.push(`/terminals?task=${encodeURIComponent(id)}`, { scroll: false });
+  }
+
+  function chooseLayout(item: WorkspaceLayout) {
+    setPreference(WS_LAYOUT_KEY, item);
+    if (taskId) saveTaskMemory(taskId, { layout: item });
   }
 
   const select = useCallback((id: string) => {
     setChosen(id);
     focusScreen(id);
-  }, []);
+  }, [setChosen]);
 
   async function startShell() {
     const id = await create({ cols: 120, rows: 30 });
@@ -541,6 +699,11 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
   };
   const splitter = layout === 'columns' || (layout === 'main' && shown.length > 1) ? 'vertical' : layout === 'rows' ? 'horizontal' : null;
   const running = all.filter(item => item.status === 'running' && item.taskId !== taskId);
+  const recent = recentTasks(memory, new Set(tasks.map(item => item.id)), 6)
+    .filter(id => id !== taskId)
+    .slice(0, 5)
+    .map(id => tasks.find(item => item.id === id)!);
+  const counts = sessionCounts(list);
 
   return (
     <div
@@ -552,7 +715,7 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
       {/* Toolbar: where you are, then layout and focus. */}
       <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2 lg:px-3">
         <SquareTerminal className="mr-1 size-4 shrink-0 text-muted-foreground max-sm:hidden" aria-hidden />
-        <TaskPicker projects={projects} tasks={tasks} project={project} task={task} onChoose={chooseTask} />
+        <TaskPicker projects={projects} tasks={tasks} project={project} task={task} recent={recent} onChoose={chooseTask} />
         <span className="flex-1" />
         {task ? (
           <>
@@ -569,7 +732,7 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
                       aria-label={LAYOUT_LABEL[item]}
                       title={LAYOUT_LABEL[item]}
                       disabled={focus}
-                      onClick={() => setPreference(WS_LAYOUT_KEY, item)}
+                      onClick={() => chooseLayout(item)}
                       className={cn('grid h-6 w-7 place-items-center rounded outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40', pressed ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
                     >
                       <Icon className="size-3.5" aria-hidden />
@@ -595,6 +758,14 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
           </>
         ) : null}
       </div>
+
+      {notice ? (
+        <div role="status" className="flex h-8 shrink-0 items-center gap-2 border-b bg-warning/10 px-3 text-xs">
+          <Info className="size-3.5 shrink-0 text-warning" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{t(notice === 'task-unavailable' ? 'terminalWorkspace.taskUnavailable' : 'terminalWorkspace.projectUnavailable')}{task ? ` ${t('terminalWorkspace.showingLast', { task: task.title })}` : ''}</span>
+          <button type="button" onClick={() => setNotice(null)} className="rounded px-1 underline outline-none focus-visible:ring-2 focus-visible:ring-ring">{t('terminalWorkspace.dismiss')}</button>
+        </div>
+      ) : null}
 
       {error ? (
         <div role="alert" className="flex h-8 shrink-0 items-center gap-2 border-b bg-destructive/10 px-3 text-xs">
@@ -638,13 +809,7 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
       {/* Stage */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted/30 p-1.5">
         {!task ? (
-          <div className="grid flex-1 place-items-center p-6 text-center">
-            <div className="grid max-w-sm justify-items-center gap-2">
-              <SquareTerminal className="size-6 text-muted-foreground" aria-hidden />
-              <p className="text-sm font-medium">{t('terminalWorkspace.chooseTask')}</p>
-              <p className="text-xs text-muted-foreground">{t('terminalWorkspace.chooseTaskHint')}</p>
-            </div>
-          </div>
+          <NoTask key={resolved.projectId ?? 'none'} projects={projects} tasks={tasks} recent={recent} initialProject={resolved.projectId} onChoose={chooseTask} />
         ) : list.length === 0 && starting === 0 ? (
           <div className="grid flex-1 place-items-center rounded-lg border border-[var(--term-line)] bg-[var(--term-bg)] p-6 text-center text-[var(--term-fg)]">
             <div className="grid max-w-2xl justify-items-center gap-3">
@@ -699,7 +864,7 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
                     attach={router.attach}
                     appKey={appKey}
                     onFocus={() => { if (chosen !== item.id) setChosen(item.id); }}
-                    className="min-h-0 min-w-0 flex-1 overflow-hidden py-1 pl-2"
+                    className="min-h-0 min-w-0 flex-1 overflow-hidden"
                   />
                 </div>
               );
@@ -719,7 +884,7 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
         )}
       </div>
 
-      <StatusBar connection={task ? connection : null} count={task ? list.length : null} cwd={activeItem?.cwd ?? project?.root ?? null}>
+      <StatusBar connection={task ? connection : null} counts={task ? counts : null} cwd={activeItem?.cwd ?? project?.root ?? null}>
         <span className="hidden lg:inline">{t('terminalWorkspace.keys')}</span>
         <span title={t('terminalWorkspace.note')} className="flex items-center gap-1">
           <Info className="size-3" aria-hidden />

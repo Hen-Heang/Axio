@@ -4,7 +4,7 @@ Axio is the product name of the local AI engineering workspace. Package names, d
 
 ## Unified engineering reference
 
-Run `npm run axio` or the compatible `npm run workbench`. Open the **Engineering** group in the sidebar to browse the former console's reference views inside the local application. They are grouped into ten sections (Overview, Architecture, Agents, Skills, Profiles, Policies & Tools, Quality, Adoption, Configuration, Docs); a section with several pages, such as Quality (gates, evals, example runs), shows tabs between them. The reference routes are namespaced under `/engineering` so they do not conflict with local projects or tasks. They use the existing allowlisted catalog and do not read project records or execute tools. Each page checks the local access guard. Example runs, evaluations and simulations remain examples, not evidence of actual execution.
+Run `npm run axio` or the compatible `npm run workbench`. Open the engineering reference from Search (⌘K or Ctrl+K) or **Settings → About** to browse the former console's reference views inside the local application; on its pages a row of sections moves between them. They are grouped into ten sections (Overview, Architecture, Agents, Skills, Profiles, Policies & Tools, Quality, Adoption, Configuration, Docs); a section with several pages, such as Quality (gates, evals, example runs), shows tabs between them. The reference routes are namespaced under `/engineering` so they do not conflict with local projects or tasks. They use the existing allowlisted catalog and do not read project records or execute tools. Each page checks the local access guard. Example runs, evaluations and simulations remain examples, not evidence of actual execution.
 
 Axio is the repository's only application. The public `apps/web` console was retired on 2026-11-30 after its views, tests and navigation had moved here; its last version is the tag `archive/web-console-v0.3.0`, and [its documentation](web-console.md) is kept as a record. `npm run axio` starts Axio, `npm run dev` develops it, and `npm run build`, `test`, `lint`, `e2e` and `check` cover the harness core, the CLI and Axio.
 
@@ -46,8 +46,11 @@ development server through the same launcher.
    creates the task and its first session together; nothing is created before that,
    so an abandoned draft leaves no task (its text stays in the browser tab until it
    is used). **Create task only** skips the session. Implementation is not offered
-   here: it starts on the task page once the plan is approved. **Continue** and
-   **Recent conversations** reopen earlier work.
+   here: it starts on the task page once the plan is approved. Quick Start shows only
+   the task, the project, the assistant and **Start**; the kind of work, the template
+   and its blanks, the prompt (to read or edit) and **Create task only** sit behind
+   **Advanced options**, which opens by itself when a template was chosen in the
+   Prompt Library. **Needs attention** and **Continue working** reopen earlier work.
 2. **Start a session.** On the task page, choose an assistant and a template. The
    prompt is filled from the task and shown in full before anything is sent. A
    value the task does not have blocks sending; an empty one is sent as
@@ -238,9 +241,13 @@ below that) holds the navigation, in this order:
   workspace view: **View: Code**, **View: Agent**, **View: Review**); none starts a
   session or changes a record. **Use template** opens Home with the template chosen, where you
   still start the session yourself.
+- **Home**, **Workspace** (the Terminal workspace at `/terminals`, reopening the task
+  the current page belongs to, else the last one used) and **Tasks**.
 - **Projects** is a tree: each registered project, its open and blocked tasks (up to 12)
   and its three most recently finished ones, and under each task its five most recent
-  sessions. Every row is an ordinary link to the existing URL (`/projects/[id]`,
+  AI sessions and its running terminals, so every session is listed once, in one place.
+  A terminal whose task is not in the tree is listed just below it, never dropped;
+  terminals that are no longer running sit under a collapsed **Recently stopped**. Every row is an ordinary link to the existing URL (`/projects/[id]`,
   `/tasks/[id]`, `/tasks/[id]?session=…`), so returning to a conversation never goes
   through the list pages. Statuses are the records' own, in words as well as a dot. A
   manual session whose turn waits for a pasted reply reads *Awaiting reply*, not
@@ -250,21 +257,29 @@ below that) holds the navigation, in this order:
   descriptions, prompts or replies. It reloads on navigation, after a change made in
   the window, on focus, and every four seconds while a Claude Code turn runs. Which rows
   are open is a per-browser preference.
-- **Workspace** holds the full lists: Home, Tasks, AI Sessions and Prompt Library. The
-  **Projects** heading above the tree opens the projects screen.
-- **Engineering** is a collapsible group for the read-only reference; it starts open on
-  its own pages and closed elsewhere, and is a single icon in the collapsed rail.
-- **Settings** and the theme sit at the foot. Settings holds the AI client switch, the
-  location of the records, **Reset layout** (the sidebar, the task panel's width,
-  visibility and tab in each view, and the open project-tree rows go back to their
-  defaults; drafts, the theme and records are not touched), every keyboard shortcut in
-  one list, and the version.
+  The **Projects** heading above the tree opens the projects screen.
+- **History** (past AI conversations, `/sessions`) and **Settings** sit at the foot.
+  The Prompt Library is reached from Search and from Quick Start's Advanced options;
+  the engineering reference from Search and Settings → About.
+
+**Settings** opens as a dialog over the current screen (⌘, or Ctrl+, outside a terminal,
+the sidebar, or Search), so nothing underneath unmounts and running terminals keep
+their connections; below 768 px it fills the screen. `/settings` stays a page for direct
+links, and `/settings?section=terminal` opens a section. Its sections are tabs (arrow
+keys, Home, End): **General** (where records are kept, **Reset layout**), **Appearance**
+(theme, compact sidebar), **Terminal** (font, size, line height, cursor style and
+blinking, terminal theme, padding, scrollback; saved changes reach open terminals in
+place, without restarting them, and closing with unsaved changes asks first), **AI
+Providers** (the Claude Code switch, with the terms question always in view), **Shortcuts**
+and **About**. Only settings that do something are listed; longer explanations sit
+behind each row's help button. Escape or a click outside closes it, focus stays inside
+while it is open, and focus returns where it was.
 
 Tools without a screen (workflows, connections, knowledge) are not listed at all.
 
 | Route | What it is for |
 | --- | --- |
-| `/` Home | The composer (describe the task, choose the project, the kind of work, the template and the assistant, preview and edit the exact prompt, then start), **Needs you** (sessions awaiting a pasted reply, a task's latest session whose turn failed, tasks waiting for review or blocked), **Continue** (the task worked on last, by its own edits or its sessions' turns) and **Recent conversations**. All of it is derived from the records |
+| `/` Home | **Quick Start** (describe the task, choose the project and the assistant, start; the kind of work, the template, the exact prompt and Create task only behind Advanced options), **Needs attention** only when something waits (tasks waiting for review first, then sessions awaiting a pasted reply, then a task's latest session whose turn failed, then blocked tasks; each opens its session or task), and **Continue working** (up to five open tasks by latest activity, each shown as its latest conversation or, without one, as the task, and never repeating what Needs attention lists; **View all** opens Tasks). All of it is derived from the records |
 | `/tasks` | Every task across projects, filtered by status and project with plain links (bookmarkable, no script needed) |
 | `/projects` | The registry. Registering sits behind a button, open by default only while there are no projects |
 | `/projects/[id]` | A project's tasks, a new-task form behind a button, and stack evidence from the inventory |
@@ -361,7 +376,7 @@ inside a terminal. Whether it is shown and the layout are per-browser preference
 
 #### Terminal workspace
 
-**Terminal** in the sidebar (`/terminals`) shows the same task terminals at full size;
+**Workspace** in the sidebar (`/terminals`) shows the same task terminals at full size;
 the expand button in the task panel opens it on that task. It adds nothing on the
 server: same TerminalManager, same SSE stream, same limits (four per task, twelve in
 all). See [axio-terminal-workspace.md](axio-terminal-workspace.md) for the design,
@@ -393,9 +408,11 @@ diagrams and measurements.
 - The task and the active terminal are in the URL, so a refresh returns to the same
   running terminal, redrawn from what the server kept. Layout, split size, pins, focus
   mode and the last task are per-browser preferences.
-- The sidebar's **Active sessions** lists open terminals by name and state, from
-  `GET /api/terminals` (no output). It holds no connection: it reloads on navigation,
-  when this window changes a terminal, and when the window regains focus.
+- The sidebar lists running terminals under their task in the project tree, and stopped
+  ones under **Recently stopped**, by name and state, from `GET /api/terminals` (no
+  output). A running terminal reads *Shell running*: a live process is not evidence that
+  an agent is working. It holds no connection: it reloads on navigation, when this window
+  changes a terminal, and when the window regains focus.
 
 The lifecycle's twelve states are shown as seven working phases (Define, Investigate,
 Plan, Implement, Verify, Review, Deliver) with the exact state written underneath. The
@@ -406,7 +423,7 @@ rather than inventing it. The only approval records are an implementation sessio
 approval and a review decision (V0.4); a phase move itself is still not recorded.
 
 Theme (system, light, dark), the sidebar's collapsed state, which project-tree rows are
-open, and the task panel's tab (one per workspace view), width and visibility are per-browser preferences in `localStorage`, applied before first paint.
+open, the terminal appearance (Settings → Terminal), and the task panel's tab (one per workspace view), width and visibility are per-browser preferences in `localStorage`; the theme, sidebar and panel are applied before first paint.
 The workspace view is not a preference: it lives in the URL.
 They are conveniences, not records, and everything works when storage is blocked.
 
@@ -650,10 +667,14 @@ turn; nothing loops, retries or runs in the background.
   switching views, a 390 px layout without sideways scrolling, axe checks of the Code
   and Review views, and the access check for every view. Every engineering reference page,
   listed in `e2e/engineering-routes.ts` with two configuration details, is in the width,
-  landmark and axe checks at every width and in both schemes, and is reachable from the
-  navigation sheet. `engineering.spec.ts` covers the sidebar group, the section tabs, and
-  the keyboard use of definition lists and the adoption simulator. A unit test keeps the
-  sidebar's sections, the pages on disk and that route list in agreement, and the boundary
+  landmark and axe checks at every width and in both schemes, and is reached from Search,
+  Settings → About and its own section row. `engineering.spec.ts` covers those ways in, the section tabs, and
+  the keyboard use of definition lists and the adoption simulator. `settings.spec.ts` covers
+  the Settings dialog (Ctrl+, and the sidebar, arrow keys between sections, Tab kept inside,
+  Escape and focus returned, the palette opening a section, the unsaved-change question, and a
+  saved font size reaching a running terminal without restarting it), Home's Quick Start and
+  the order of Needs attention, and status marks holding still under reduced motion. A unit test keeps the
+  reference's sections, the pages on disk and that route list in agreement, and the boundary
   test follows a client component's imports transitively so none reaches the harness,
   server code or a Node built-in through another module. `npm run e2e` runs them after the
   console's.

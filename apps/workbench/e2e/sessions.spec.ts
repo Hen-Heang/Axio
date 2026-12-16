@@ -29,8 +29,8 @@ test('while Claude Code is off, only a manual session can start', async ({ page 
 
 test('settings explain the terms question and switch Claude Code on and off', async ({ page }) => {
   await setClaude(page, false);
-  await page.goto('/settings');
-  await expect(page.getByText('Installed, version 9.9.9')).toBeVisible();
+  await page.goto('/settings?section=providers');
+  await expect(page.getByText(/Installed, version 9.9.9/)).toBeVisible();
   await expect(page.getByText(/does not say either way/)).toBeVisible();
   await page.getByRole('button', { name: 'Turn Claude Code on' }).click();
   await expect(page.getByRole('button', { name: 'Turn Claude Code off' })).toBeVisible();
@@ -44,6 +44,8 @@ test('Home can create just the task from pasted text and opens it', async ({ pag
   await page.goto('/');
   await page.getByLabel('Describe the task').fill('Add order cancellation\nPENDING and PAID orders can be cancelled.\nRefunds are out of scope.');
   await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Capture service' });
+  // Create task only sits behind Advanced options.
+  await page.getByRole('button', { name: 'Advanced options' }).click();
   await page.getByRole('button', { name: 'Create task only' }).click();
   await expect(page).toHaveURL(/\/tasks\/task-[0-9a-f]{10}$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Add order cancellation' })).toBeVisible();
@@ -52,7 +54,7 @@ test('Home can create just the task from pasted text and opens it', async ({ pag
   await expect(requirement).toContainText('Refunds are out of scope.');
 
   await page.goto('/');
-  await expect(page.getByRole('region', { name: 'Continue' })).toContainText('Add order cancellation');
+  await expect(page.getByRole('list', { name: 'Continue working' })).toContainText('Add order cancellation');
   await expect(page.getByLabel('Describe the task'), 'the draft is cleared once used').toHaveValue('');
 });
 
@@ -67,8 +69,14 @@ test('Home starts a session from a draft, previews its prompt, and creates nothi
   await expect(composer.getByLabel('Project', { exact: true })).toHaveValue(project.id);
   await composer.getByLabel('Describe the task').fill('Validate order quantities\nReject a quantity of zero with HTTP 400.');
 
+  // Quick Start shows only the essentials; the prompt and the kind of work are behind Advanced options.
+  await expect(composer.getByLabel('Prompt to send')).toBeHidden();
+  await expect(composer.getByLabel('Template', { exact: true })).toBeHidden();
+  const advanced = composer.getByRole('button', { name: 'Advanced options' });
+  await expect(advanced).toHaveAttribute('aria-expanded', 'false');
   // The prompt is filled from the draft and the project, and can be read before sending.
-  await composer.getByRole('button', { name: 'Preview prompt' }).click();
+  await advanced.click();
+  await expect(advanced).toHaveAttribute('aria-expanded', 'true');
   const prompt = composer.getByLabel('Prompt to send');
   await expect(prompt).toHaveValue(/Validate order quantities/);
   await expect(prompt).toHaveValue(/Reject a quantity of zero with HTTP 400\./);
@@ -81,7 +89,7 @@ test('Home starts a session from a draft, previews its prompt, and creates nothi
   await expect(composer.getByLabel('Template', { exact: true })).toHaveValue('plan-feature');
   await expect(prompt).toHaveValue(/plan/i);
   await prompt.fill(`${await prompt.inputValue()}\nKeep the change small.`);
-  await expect(composer).toContainText('Edited by you');
+  await expect(composer).toContainText('Prompt edited by you');
 
   // Leaving the draft creates nothing, and the text is still there on return.
   await page.goto('/tasks');
@@ -97,11 +105,14 @@ test('Home starts a session from a draft, previews its prompt, and creates nothi
   await expect(page.getByText('Waiting for you to paste the reply.')).toBeVisible();
   expect(await count()).toBe(before + 1);
 
-  // Home now lists it as waiting for the person and as a recent conversation.
+  // Home now lists it as waiting for the person, with a direct way into the session, and
+  // not a second time under Continue working.
   await page.goto('/');
-  await expect(page.getByRole('list', { name: 'Needs you' })).toContainText('Validate order quantities');
-  await expect(page.getByRole('list', { name: 'Needs you' })).toContainText('Awaiting your pasted reply');
-  await expect(page.getByRole('list', { name: 'Recent conversations' })).toContainText('Awaiting reply');
+  const attention = page.getByRole('list', { name: 'Needs attention' });
+  await expect(attention).toContainText('Validate order quantities');
+  await expect(attention).toContainText('Awaiting your pasted reply');
+  await expect(attention.getByRole('link', { name: /Validate order quantities/ })).toHaveAttribute('href', /\?session=session-/);
+  await expect(page.getByRole('list', { name: 'Continue working' }).getByText('Validate order quantities')).toHaveCount(0);
   await expect(page.getByLabel('Describe the task')).toHaveValue('');
   expect(await axe(page), 'home with a composer and feeds').toEqual([]);
 });
@@ -379,6 +390,8 @@ test('the Prompt Library searches, filters, previews against a task, and starts 
   await item.getByRole('link', { name: 'Use in a new session' }).click();
   await expect(page).toHaveURL(/\/\?template=plan-feature$/);
   const composer = page.getByRole('form', { name: 'Start a session' });
+  // A template chosen in the library opens Advanced options, so the choice is visible.
+  await expect(composer.getByRole('button', { name: 'Advanced options' })).toHaveAttribute('aria-expanded', 'true');
   await expect(composer.getByLabel('Template', { exact: true })).toHaveValue('plan-feature');
   await expect(composer.getByRole('radio', { name: 'Plan' })).toBeChecked();
 

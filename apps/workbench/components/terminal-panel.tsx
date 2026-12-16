@@ -2,14 +2,16 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useState } from 'react';
-import { ChevronDown, ChevronUp, Maximize2, Plus, SquareTerminal, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Columns2, Grid2x2, Maximize2, Plus, Square, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { setPreference, usePreference } from '@/components/shell/preferences';
 import { TerminalView } from '@/components/terminal-view';
 import { useTaskTerminals } from '@/components/use-task-terminals';
 import { t } from '@/lib/i18n';
-import { sessionState, STATE_DOT, stateLabel } from '@/lib/terminal-session';
+import { SessionStatusIndicator } from '@/components/session-status-indicator';
+import { terminalStatus } from '@/lib/session-status';
+import { sessionState, stateLabel } from '@/lib/terminal-session';
 
 /*
  * The task's terminals, under the conversation: tabs, a new-terminal button, and
@@ -25,6 +27,8 @@ export const TERMINAL_LAYOUT_KEY = 'ax-workbench-terminal-layout';
 
 type Layout = 'single' | 'split' | 'grid';
 const LAYOUTS: Layout[] = ['single', 'split', 'grid'];
+/** The same icons the Terminal workspace uses for the same layouts. */
+const LAYOUT_ICON: Record<Layout, LucideIcon> = { single: Square, split: Columns2, grid: Grid2x2 };
 
 export function TerminalPanel({ taskId, root }: { taskId: string; root: string }) {
   const uid = useId();
@@ -89,7 +93,7 @@ export function TerminalPanel({ taskId, root }: { taskId: string; root: string }
                     title={item.cwd}
                     className="inline-flex min-h-8 items-center gap-1.5 rounded-l-md px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <span aria-hidden className={cn('size-1.5 rounded-full', STATE_DOT[state])} />
+                    <SessionStatusIndicator status={terminalStatus(state)} decorative />
                     {item.title}
                     {state !== 'running' ? <span className="text-muted-foreground">· {stateLabel(state, item)}</span> : null}
                   </button>
@@ -110,17 +114,24 @@ export function TerminalPanel({ taskId, root }: { taskId: string; root: string }
         <div className="flex flex-wrap items-center gap-1">
           {list.length > 1 ? (
             <div role="group" aria-label={t('terminal.layout')} className="flex items-center rounded-md border p-0.5">
-              {LAYOUTS.map(item => (
-                <button
-                  key={item}
-                  type="button"
-                  aria-pressed={(LAYOUTS.includes(storedLayout as Layout) ? storedLayout : 'single') === item}
-                  onClick={() => setPreference(TERMINAL_LAYOUT_KEY, item)}
-                  className={cn('min-h-7 rounded px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring', (LAYOUTS.includes(storedLayout as Layout) ? storedLayout : 'single') === item ? 'bg-muted font-medium' : 'text-muted-foreground')}
-                >
-                  {t(`terminal.${item}`)}
-                </button>
-              ))}
+              {LAYOUTS.map(item => {
+                const Icon = LAYOUT_ICON[item];
+                const label = t(`terminal.${item}`);
+                const pressed = (LAYOUTS.includes(storedLayout as Layout) ? storedLayout : 'single') === item;
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-pressed={pressed}
+                    aria-label={label}
+                    title={label}
+                    onClick={() => setPreference(TERMINAL_LAYOUT_KEY, item)}
+                    className={cn('inline-grid size-7 place-items-center rounded outline-none focus-visible:ring-2 focus-visible:ring-ring', pressed ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground')}
+                  >
+                    <Icon className="size-3.5" aria-hidden />
+                  </button>
+                );
+              })}
             </div>
           ) : null}
           <Button type="button" variant="outline" size="sm" onClick={() => void create()} disabled={starting > 0} title={t('terminal.newTitle', { root })}>

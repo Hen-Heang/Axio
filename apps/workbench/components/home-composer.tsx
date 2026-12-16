@@ -4,9 +4,11 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SessionRecord, TaskRecord } from '@ax-harness/core';
+import { BookText, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { Field, FormError, Select, TextArea } from '@/components/fields';
+import { openSettings } from '@/components/settings/settings-dialog';
 import { TemplateBrowser } from '@/components/template-browser';
 import { TemplateInputs, type InputValues } from '@/components/template-inputs';
 import { suggestedTemplate } from '@/components/session-start';
@@ -16,8 +18,9 @@ import type { ProviderStatus, RenderedTemplate, TemplateSummary } from '@/lib/cl
 import { splitCapture } from '@/lib/capture';
 
 /*
- * Home's composer: describe the work, choose the project and what kind of work it is,
- * see the exact prompt, and start. Nothing is created until Start: an abandoned draft
+ * Quick Start, Home's composer: describe the work, choose the project and the assistant,
+ * and start. What kind of work, the template and its blanks, the exact prompt (to read or
+ * edit) and Create task only sit behind Advanced options. Nothing is created until Start: an abandoned draft
  * leaves no task behind (its text stays in this browser tab only). Starting creates
  * the task and its first session through the same routes the task page uses, so the
  * same validation, permissions and records apply. Choosing an intent only chooses a
@@ -63,7 +66,8 @@ export function HomeComposer({
   const [rendered, setRendered] = useState<RenderedTemplate | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [edited, setEdited] = useState<string | null>(null);
-  const [showPrompt, setShowPrompt] = useState(false);
+  // Advanced options start open only when a template was chosen before arriving here.
+  const [advanced, setAdvanced] = useState(Boolean(initialTemplate));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdTask, setCreatedTask] = useState<string | null>(null);
@@ -158,122 +162,158 @@ export function HomeComposer({
 
   const claudeNote = !providers.claudeCode.available
     ? providers.claudeCode.reason ?? 'Claude Code was not found.'
-    : !providers.claudeCode.enabled ? 'Turned off. Turn it on in Settings.' : null;
+    : !providers.claudeCode.enabled ? 'Claude Code is off.' : null;
+
+  // What stands between the person and Start, in one short line.
+  const status = !title ? null
+    : previewError ? previewError
+      : !current ? 'Preparing the prompt…'
+        : missing.length ? `The template needs ${missing.join(', ')}.`
+          : edited !== null ? 'Prompt edited by you; the session records that.'
+            : null;
 
   return (
     <form
       aria-label="Start a session"
       onSubmit={event => { event.preventDefault(); void start(); }}
-      className="grid gap-4 rounded-xl border bg-card p-4 shadow-xs"
+      className="grid gap-3 rounded-xl border bg-card p-3 shadow-xs"
     >
-      <Field label="Describe the task" htmlFor="home-text" hint="The first line becomes the task’s name; the rest is kept as its details. Nothing is saved until you start.">
-        <TextArea
-          id="home-text"
-          value={text}
-          onChange={event => { setText(event.target.value); }}
-          onKeyDown={onKey}
-          className="max-h-80 min-h-28 text-base sm:text-sm"
-          placeholder={'Add order cancellation\nPENDING and PAID orders can be cancelled; refunds are out of scope.'}
-        />
-      </Field>
+      <label htmlFor="home-text" className="sr-only">Describe the task</label>
+      <TextArea
+        id="home-text"
+        value={text}
+        onChange={event => { setText(event.target.value); }}
+        onKeyDown={onKey}
+        rows={2}
+        aria-describedby="home-text-hint"
+        className="max-h-64 min-h-16 resize-none border-0 bg-transparent px-1 text-base shadow-none field-sizing-content focus-visible:ring-0 sm:text-sm"
+        placeholder="What do you want to work on? The first line becomes the task’s name."
+      />
+      <p id="home-text-hint" className="sr-only">The first line becomes the task’s name; the rest is kept as its details. Nothing is saved until you start. Control or Command and Enter starts.</p>
 
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-medium">What kind of work</legend>
-        <div className="flex flex-wrap gap-1.5">
-          {INTENTS.map(option => {
-            const unavailable = option.id === 'implement';
-            const selected = intent === option.id;
-            return (
-              <label
-                key={option.id}
-                title={unavailable ? 'Implementation starts on the task page once its plan is approved.' : undefined}
-                className={cn(
-                  'relative inline-flex h-8 items-center rounded-full border px-3 text-sm transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring',
-                  selected ? 'border-primary bg-primary/10 font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
-                  unavailable && 'cursor-not-allowed opacity-60 hover:text-muted-foreground',
-                )}
-              >
-                <input
-                  type="radio"
-                  name="home-intent"
-                  value={option.id}
-                  checked={selected}
-                  disabled={unavailable}
-                  onChange={() => chooseIntent(option.id)}
-                  className="sr-only"
-                />
-                {option.label}
-              </label>
-            );
-          })}
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="home-project" className="sr-only">Project</label>
+        <Select id="home-project" value={projectId} onChange={event => { setProjectId(event.target.value); setEdited(null); }} className="h-8 w-auto max-w-44 min-w-0">
+          {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+        </Select>
+        <label htmlFor="home-provider" className="sr-only">Assistant</label>
+        <Select id="home-provider" value={provider} onChange={event => setProvider(event.target.value as 'claude-code' | 'manual')} className="h-8 w-auto max-w-52 min-w-0">
+          <option value="claude-code" disabled={!claudeUsable}>Claude Code · read-only{claudeUsable ? '' : ' (unavailable)'}</option>
+          <option value="manual">Manual · copy and paste</option>
+        </Select>
+        <button
+          type="button"
+          aria-expanded={advanced}
+          aria-controls="home-advanced"
+          aria-label="Advanced options"
+          title="Work type, template, prompt preview and Create task only"
+          onClick={() => setAdvanced(value => !value)}
+          className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <SlidersHorizontal className="size-3.5" aria-hidden />
+          Advanced
+          <ChevronDown className={cn('size-3.5 transition-transform motion-reduce:transition-none', advanced && 'rotate-180')} aria-hidden />
+        </button>
+        <div className="ml-auto flex items-center gap-2">
+          <Button type="submit" size="sm" disabled={!canStart} title="Ctrl+Enter or ⌘+Enter" aria-keyshortcuts="Control+Enter Meta+Enter">
+            {busy ? 'Starting…' : provider === 'manual' ? 'Start manual session' : 'Start with Claude Code'}
+          </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Picks a template only; the assistant’s permissions do not change. Implementation starts on the task page once its plan is approved.
-        </p>
-      </fieldset>
-
-      <div className="grid items-start gap-3 sm:grid-cols-3">
-        <Field label="Project" htmlFor="home-project">
-          <Select id="home-project" value={projectId} onChange={event => { setProjectId(event.target.value); setEdited(null); }}>
-            {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-          </Select>
-        </Field>
-        <Field label="Template" htmlFor="home-template">
-          <Select id="home-template" value={templateId} onChange={event => { setTemplateId(event.target.value); setEdited(null); }}>
-            {templates.map(template => (
-              <option key={template.id} value={template.id}>{template.title}{template.builtIn ? '' : ' (yours)'}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Assistant" htmlFor="home-provider" {...(provider === 'claude-code' || claudeNote === null ? {} : { hint: `Claude Code: ${claudeNote}` })}>
-          <Select id="home-provider" value={provider} onChange={event => setProvider(event.target.value as 'claude-code' | 'manual')}>
-            <option value="claude-code" disabled={!claudeUsable}>Claude Code · read-only{claudeUsable ? '' : ' (unavailable)'}</option>
-            <option value="manual">Manual · copy and paste</option>
-          </Select>
-        </Field>
       </div>
 
-      <TemplateBrowser
-        templates={templates}
-        value={templateId}
-        suggested={suggestedTemplate(templates, intent)}
-        onChange={id => { setTemplateId(id); setEdited(null); }}
-      />
-
-      <TemplateInputs
-        names={chosen?.inputs ?? []}
-        values={inputs}
-        onChange={next => { setInputs(next); setEdited(null); }}
-        missing={current?.missing ?? []}
-      />
-
-      <div className="grid gap-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <button
-            type="button"
-            aria-expanded={showPrompt}
-            aria-controls="home-prompt-panel"
-            onClick={() => setShowPrompt(value => !value)}
-            className="rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {showPrompt ? 'Hide prompt' : 'Preview prompt'}
-          </button>
-          <span className="text-xs text-muted-foreground" aria-live="polite">
-            {!title ? 'Describe the task to see the prompt.'
-              : previewError ? previewError
-                : !current ? 'Preparing the prompt…'
-                  : missing.length ? `Cannot be sent: the template needs ${missing.join(', ')}.`
-                    : edited !== null ? 'Edited by you; the session records that.'
-                      : `${prompt.split('\n').length} lines, filled from the task and project.`}
-          </span>
+      {status || (claudeNote && !claudeUsable) ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground" aria-live="polite">
+          {status ? (
+            <span>
+              {status}
+              {missing.length && !advanced ? <> <button type="button" onClick={() => setAdvanced(true)} className="font-medium text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">Fill it in</button></> : null}
+            </span>
+          ) : null}
+          {claudeNote && !claudeUsable ? (
+            <span>
+              {claudeNote}{' '}
+              {providers.claudeCode.available ? (
+                <button type="button" onClick={() => openSettings('providers')} className="font-medium text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">Turn it on in Settings</button>
+              ) : null}
+            </span>
+          ) : null}
         </div>
-        <div id="home-prompt-panel" hidden={!showPrompt} className="grid gap-2">
-          <Field label="Prompt to send" htmlFor="home-prompt">
+      ) : null}
+
+      <div id="home-advanced" hidden={!advanced} className="grid gap-4 border-t pt-3">
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium">What kind of work</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {INTENTS.map(option => {
+              const unavailable = option.id === 'implement';
+              const selected = intent === option.id;
+              return (
+                <label
+                  key={option.id}
+                  title={unavailable ? 'Implementation starts on the task page once its plan is approved.' : undefined}
+                  className={cn(
+                    'relative inline-flex h-7 items-center rounded-full border px-3 text-sm transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring',
+                    selected ? 'border-primary bg-primary/10 font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
+                    unavailable && 'cursor-not-allowed opacity-60 hover:text-muted-foreground',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="home-intent"
+                    value={option.id}
+                    checked={selected}
+                    disabled={unavailable}
+                    onChange={() => chooseIntent(option.id)}
+                    className="sr-only"
+                  />
+                  {option.label}
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Picks a template only; the assistant’s permissions do not change. Implementation starts on the task page once its plan is approved.
+          </p>
+        </fieldset>
+
+        <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <Field label="Template" htmlFor="home-template">
+            <Select id="home-template" value={templateId} onChange={event => { setTemplateId(event.target.value); setEdited(null); }}>
+              {templates.map(template => (
+                <option key={template.id} value={template.id}>{template.title}{template.builtIn ? '' : ' (yours)'}</option>
+              ))}
+            </Select>
+          </Field>
+          <Link href="/prompts" className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+            <BookText className="size-3.5" aria-hidden />Prompt Library
+          </Link>
+        </div>
+
+        <TemplateBrowser
+          templates={templates}
+          value={templateId}
+          suggested={suggestedTemplate(templates, intent)}
+          onChange={id => { setTemplateId(id); setEdited(null); }}
+        />
+
+        <TemplateInputs
+          names={chosen?.inputs ?? []}
+          values={inputs}
+          onChange={next => { setInputs(next); setEdited(null); }}
+          missing={current?.missing ?? []}
+        />
+
+        <div className="grid gap-2">
+          <Field
+            label="Prompt to send"
+            htmlFor="home-prompt"
+            hint={!title ? 'Describe the task to see the prompt.' : current ? `${prompt.split('\n').length} lines, filled from the task and project. You may edit it; the session records that.` : undefined}
+          >
             <TextArea
               id="home-prompt"
               value={prompt}
               onChange={event => setEdited(event.target.value)}
-              className="min-h-56 font-mono text-xs"
+              className="min-h-48 font-mono text-xs"
               disabled={!current}
             />
           </Field>
@@ -282,21 +322,19 @@ export function HomeComposer({
           ) : null}
           {current?.empty.length ? <p className="text-xs text-muted-foreground">Empty, sent as “(none recorded)”: {current.empty.join(', ')}.</p> : null}
         </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" variant="outline" size="sm" onClick={() => void taskOnly()} disabled={busy || !title || !projectId}>Create task only</Button>
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {provider === 'claude-code'
+              ? 'Claude Code runs in the project folder with only Read, Grep and Glob: it can read and search, never change anything. Each turn uses your own plan.'
+              : 'Manual runs nothing: copy the prompt to any assistant and paste its reply back on the task page.'}
+          </p>
+        </div>
       </div>
 
       <FormError message={error} />
       {createdTask ? <p className="text-sm"><Link href={`/tasks/${createdTask}`} className="font-medium underline">Open the task</Link> to start its session there.</p> : null}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={!canStart}>{busy ? 'Starting…' : provider === 'manual' ? 'Start manual session' : 'Start with Claude Code'}</Button>
-        <Button type="button" variant="ghost" onClick={() => void taskOnly()} disabled={busy || !title || !projectId}>Create task only</Button>
-        <span className="text-xs text-muted-foreground">⌘/Ctrl + Enter starts</span>
-      </div>
-      {provider === 'claude-code' ? (
-        <p className="text-xs text-muted-foreground">Claude Code runs in the project folder with only Read, Grep and Glob: it can read and search, never change anything. Each turn uses your own plan.</p>
-      ) : (
-        <p className="text-xs text-muted-foreground">Manual runs nothing: copy the prompt to any assistant and paste its reply back on the task page.</p>
-      )}
     </form>
   );
 }

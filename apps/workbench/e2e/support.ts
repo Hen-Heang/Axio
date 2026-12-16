@@ -98,3 +98,20 @@ export async function taskTab(page: Page, name: 'Context' | 'Changes' | 'Evidenc
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
+
+/** Opens Settings over the current screen with Ctrl+, and shows one section. */
+export async function openSettingsDialog(page: Page, section?: 'General' | 'Appearance' | 'Terminal' | 'AI Providers' | 'Shortcuts' | 'About') {
+  await page.locator('body').press('Control+,');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await expect(dialog).toBeVisible();
+  if (section) await dialog.getByRole('tab', { name: section }).click();
+  return dialog;
+}
+
+/** Chooses the theme in Settings → Appearance (the sidebar no longer carries it), then closes Settings. */
+export async function chooseTheme(page: Page, theme: 'System' | 'Light' | 'Dark') {
+  const dialog = await openSettingsDialog(page, 'Appearance');
+  await dialog.getByRole('group', { name: 'Theme' }).getByRole('button', { name: theme }).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+}

@@ -159,7 +159,7 @@ export interface SessionKindInfo {
 }
 
 export const SESSION_KINDS: readonly SessionKindInfo[] = [
-  { kind: 'shell', label: 'System shell', launches: true, note: 'PowerShell on Windows, your $SHELL elsewhere, in the task’s project folder.' },
+  { kind: 'shell', label: 'Terminal', launches: true, note: 'Your shell (PowerShell on Windows, $SHELL elsewhere) in the task’s project folder.' },
   { kind: 'claude', label: 'Claude Code', launches: false, command: 'claude', note: 'Axio does not start AI clients in a terminal. Open a shell, then type the command yourself.' },
   { kind: 'codex', label: 'Codex CLI', launches: false, command: 'codex', note: 'Axio does not start AI clients in a terminal. Open a shell, then type the command yourself.' },
   { kind: 'gemini', label: 'Gemini CLI', launches: false, command: 'gemini', note: 'Axio does not start AI clients in a terminal. Open a shell, then type the command yourself.' },
@@ -170,3 +170,166 @@ export const TERMINALS_PER_TASK = 4;
 
 /** The window event that tells the sidebar's Active sessions to reload. */
 export const TERMINALS_CHANGED = 'ax-workbench:terminals-changed';
+
+/*
+ * Phase 4: counting, grouping and remembering sessions. Still nothing but what Axio
+ * knows: a session is running or it is not. "Stopped" here means any session that is no
+ * longer running (stopped by the person or exited by itself); it keeps its output, and its
+ * slot, until it is closed.
+ */
+
+/** Where the workspace keeps its per-browser choices (see components/terminal-workspace.tsx). */
+export const WS_PINS_KEY = 'ax-workbench-terminal-pins';
+export const WS_MEMORY_KEY = 'ax-workbench-terminal-ws-memory';
+
+export interface SessionCounts {
+  running: number;
+  stopped: number;
+  /** Slots taken: a stopped session holds its slot until it is closed. */
+  occupied: number;
+}
+
+export function sessionCounts(sessions: readonly Pick<SessionFacts, 'status'>[]): SessionCounts {
+  const running = sessions.filter(item => item.status === 'running').length;
+  return { running, stopped: sessions.length - running, occupied: sessions.length };
+}
+
+export interface ListedSession extends SessionFacts {
+  id: string;
+  taskId: string;
+  title: string;
+  taskTitle: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  createdAt: string;
+  endedAt: string | null;
+}
+
+export interface TaskGroup<T> { taskId: string; taskTitle: string; sessions: T[] }
+export interface ProjectGroup<T> { projectId: string | null; projectName: string; tasks: TaskGroup<T>[] }
+
+/**
+ * Running sessions by project, then task, each level in name order, pinned sessions
+ * first within a task. A task or project that is no longer registered is shown under its
+ * id rather than dropped: its terminal is still running and can be closed.
+ */
+export function groupRunning<T extends ListedSession>(sessions: readonly T[], pins: readonly string[] = []): ProjectGroup<T>[] {
+  const projects = new Map<string, ProjectGroup<T>>();
+  for (const session of sessions) {
+    if (session.status !== 'running') continue;
+    const projectKey = session.projectId ?? '';
+    let project = projects.get(projectKey);
+    if (!project) {
+      project = { projectId: session.projectId, projectName: session.projectName ?? 'Unregistered project', tasks: [] };
+      projects.set(projectKey, project);
+    }
+    let task = project.tasks.find(item => item.taskId === session.taskId);
+    if (!task) {
+      task = { taskId: session.taskId, taskTitle: session.taskTitle ?? session.taskId, sessions: [] };
+      project.tasks.push(task);
+    }
+    task.sessions.push(session);
+  }
+  const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+  const groups = [...projects.values()].sort((a, b) => byName(a.projectName, b.projectName));
+  for (const group of groups) {
+    group.tasks.sort((a, b) => byName(a.taskTitle, b.taskTitle));
+    for (const task of group.tasks) task.sessions = orderSessions(task.sessions, pins);
+  }
+  return groups;
+}
+
+/** Sessions that are no longer running, the most recently ended first. */
+export function recentlyStopped<T extends ListedSession>(sessions: readonly T[]): T[] {
+  return sessions
+    .filter(item => item.status !== 'running')
+    .sort((a, b) => (b.endedAt ?? b.createdAt).localeCompare(a.endedAt ?? a.createdAt));
+}
+
+/**
+ * Where the sidebar's Terminal link goes: from a task page, that task's terminals; from a
+ * project page, that project; elsewhere the workspace, which reopens the last task.
+ */
+export function terminalHref(pathname: string): string {
+  const task = /^\/tasks\/([^/?#]+)/.exec(pathname);
+  if (task) return `/terminals?task=${task[1]}`;
+  const project = /^\/projects\/([^/?#]+)/.exec(pathname);
+  if (project) return `/terminals?project=${project[1]}`;
+  return '/terminals';
+}
+
+/** What the workspace remembers per task, in this browser: its layout and last session. */
+export interface TaskMemory { layout?: WorkspaceLayout; term?: string; at: number }
+export type WorkspaceMemory = Record<string, TaskMemory>;
+const MEMORY_LIMIT = 50;
+
+export function parseMemory(value: string | null | undefined): WorkspaceMemory {
+  if (!value) return {};
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const memory: WorkspaceMemory = {};
+    for (const [taskId, raw] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const entry = raw as Record<string, unknown>;
+      const at = typeof entry['at'] === 'number' && Number.isFinite(entry['at']) ? entry['at'] : 0;
+      const item: TaskMemory = { at };
+      if (typeof entry['layout'] === 'string' && (WORKSPACE_LAYOUTS as readonly string[]).includes(entry['layout'])) item.layout = entry['layout'] as WorkspaceLayout;
+      if (typeof entry['term'] === 'string' && /^term-[0-9a-f]{1,32}$/.test(entry['term'])) item.term = entry['term'];
+      memory[taskId] = item;
+    }
+    return memory;
+  } catch {
+    return {};
+  }
+}
+
+/** Records a change for one task and keeps only the most recent tasks. */
+export function remember(memory: WorkspaceMemory, taskId: string, change: Partial<Omit<TaskMemory, 'at'>>, at: number): WorkspaceMemory {
+  const next: WorkspaceMemory = { ...memory, [taskId]: { ...memory[taskId], ...change, at } };
+  const kept = Object.entries(next).sort((a, b) => b[1].at - a[1].at).slice(0, MEMORY_LIMIT);
+  return Object.fromEntries(kept);
+}
+
+/** Tasks most recently used in the workspace, newest first, only those that still exist. */
+export function recentTasks(memory: WorkspaceMemory, known: ReadonlySet<string>, limit = 5): string[] {
+  return Object.entries(memory)
+    .filter(([taskId, item]) => known.has(taskId) && item.at > 0)
+    .sort((a, b) => b[1].at - a[1].at)
+    .slice(0, limit)
+    .map(([taskId]) => taskId);
+}
+
+export type TaskNotice = 'task-unavailable' | 'project-unavailable' | null;
+
+/**
+ * Which task the workspace opens. An address that names a task wins; one naming a project
+ * opens that project's most recently used task, or the project with no task chosen; with
+ * neither, the last task used. A task or project that no longer exists falls back to the
+ * last task and says so, rather than showing an empty page without a reason.
+ */
+export function resolveTask(input: {
+  task: string | null;
+  project: string | null;
+  stored: string | null;
+  tasks: readonly { id: string; projectId: string }[];
+  projects: readonly { id: string }[];
+  memory: WorkspaceMemory;
+}): { taskId: string | null; projectId: string | null; notice: TaskNotice } {
+  const taskOf = (id: string | null) => (id ? input.tasks.find(item => item.id === id) ?? null : null);
+  const fallback = taskOf(input.stored);
+  if (input.task) {
+    const named = taskOf(input.task);
+    if (named) return { taskId: named.id, projectId: named.projectId, notice: null };
+    return { taskId: fallback?.id ?? null, projectId: fallback?.projectId ?? null, notice: 'task-unavailable' };
+  }
+  if (input.project) {
+    if (!input.projects.some(item => item.id === input.project)) {
+      return { taskId: fallback?.id ?? null, projectId: fallback?.projectId ?? null, notice: 'project-unavailable' };
+    }
+    const own = new Set(input.tasks.filter(item => item.projectId === input.project).map(item => item.id));
+    const [recent] = recentTasks(input.memory, own, 1);
+    return { taskId: recent ?? null, projectId: input.project, notice: null };
+  }
+  return { taskId: fallback?.id ?? null, projectId: fallback?.projectId ?? null, notice: null };
+}

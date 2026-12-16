@@ -7,7 +7,9 @@ import { BrandMark } from '@ax-harness/reference/components/brand-mark';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@ax-harness/reference/components/ui/sheet';
 import { setPreference, SIDEBAR_KEY, usePreference } from './preferences';
 import { CommandPalette, openPalette } from './command-palette';
+import { SettingsDialog, TerminalChrome } from '@/components/settings/settings-dialog';
 import { SidebarNav } from './sidebar';
+import { ThemeSync } from './theme-toggle';
 
 function Brand() {
   return (
@@ -96,6 +98,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
         <CommandPalette />
+        <SettingsDialog />
+        <ThemeSync />
+        <TerminalChrome />
       </div>
     </div>
   );
