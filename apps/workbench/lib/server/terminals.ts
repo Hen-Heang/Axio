@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
-import { basename, delimiter, isAbsolute, join } from 'node:path';
+import { basename, isAbsolute, win32 } from 'node:path';
 import { isIdentifier } from '@ax-harness/core';
 import { clientEnvironment, type Environment } from './providers/process';
 import { checkProjectRoot, ROOT_REASONS } from './roots';
@@ -109,12 +109,13 @@ export async function chooseShell(platform: NodeJS.Platform, env: Environment, c
     return isAbsolute(override) && await check(override) ? { file: process.execPath, args: [override], name: 'Test shell' } : null;
   }
   if (platform === 'win32') {
-    for (const dir of (env['PATH'] ?? env['Path'] ?? '').split(delimiter).filter(item => item && isAbsolute(item))) {
-      const pwsh = join(dir, 'pwsh.exe');
+    // Windows paths follow Windows rules whatever machine runs this, so a test on macOS or Linux sees what Windows would.
+    for (const dir of (env['PATH'] ?? env['Path'] ?? '').split(win32.delimiter).filter(item => item && win32.isAbsolute(item))) {
+      const pwsh = win32.join(dir, 'pwsh.exe');
       if (await check(pwsh)) return { file: pwsh, args: ['-NoLogo'], name: 'PowerShell 7' };
     }
-    const system = join(env['SystemRoot'] ?? env['SYSTEMROOT'] ?? 'C:\\Windows', 'System32');
-    const powershell = join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const system = win32.join(env['SystemRoot'] ?? env['SYSTEMROOT'] ?? 'C:\\Windows', 'System32');
+    const powershell = win32.join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     return await check(powershell) ? { file: powershell, args: ['-NoLogo'], name: 'PowerShell' } : null;
   }
   const preferred = env['SHELL'];
@@ -177,7 +178,7 @@ export interface TerminalManagerOptions {
 function defaultKillTree(pid: number, now: boolean): void {
   if (process.platform === 'win32') {
     try {
-      const taskkill = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+      const taskkill = win32.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe');
       spawnSync(taskkill, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 5000 });
     } catch {
       // Nothing left to end.

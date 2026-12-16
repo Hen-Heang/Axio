@@ -76,7 +76,8 @@ test.before(async () => {
   await writeFile(outside, 'outside the project\n');
   await mkdir(join(base, 'outside-dir'));
   await writeFile(join(base, 'outside-dir', 'secret.txt'), 'outside folder\n');
-  // A junction needs no privilege on Windows; elsewhere this is a directory link. Git lists files through it.
+  // A junction needs no privilege on Windows; elsewhere this is a directory link. Git lists files
+  // through a junction on Windows, and lists only the link itself elsewhere.
   await symlink(join(base, 'outside-dir'), join(repo, 'linked'), 'junction');
   try {
     await symlink(outside, join(repo, 'link.txt'), 'file');
@@ -148,12 +149,29 @@ test('binary, too large and linked files are listed but not shown', async () => 
 
 test('a folder link that leads outside the project is listed by Git but never read', async () => {
   const list = await (await read(taskId)).json() as { files: string[] };
-  assert.ok(list.files.includes('linked/secret.txt'), 'Git lists the file through the link');
-  const response = await read(taskId, { path: 'linked/secret.txt' });
-  assert.equal(response.status, 422);
-  const body = await response.json() as { error: string; text?: string };
-  assert.equal(body.error, 'outside-project');
-  assert.equal(body.text, undefined);
+  if (process.platform === 'win32') {
+    // A junction is a folder to Git on Windows, so Git lists the file through it.
+    assert.ok(list.files.includes('linked/secret.txt'), 'Git lists the file through the junction');
+    const response = await read(taskId, { path: 'linked/secret.txt' });
+    assert.equal(response.status, 422);
+    const body = await response.json() as { error: string; text?: string };
+    assert.equal(body.error, 'outside-project');
+    assert.equal(body.text, undefined);
+    return;
+  }
+  // Elsewhere Git lists the link itself and never looks through it.
+  assert.ok(list.files.includes('linked'), 'Git lists the link');
+  assert.ok(!list.files.includes('linked/secret.txt'), 'Git does not list the file through the link');
+  const link = await read(taskId, { path: 'linked' });
+  assert.equal(link.status, 422);
+  const linkBody = await link.json() as { error: string; text?: string };
+  assert.equal(linkBody.error, 'not-a-file');
+  assert.equal(linkBody.text, undefined);
+  const through = await read(taskId, { path: 'linked/secret.txt' });
+  assert.equal(through.status, 404);
+  const throughBody = await through.json() as { error: string; text?: string };
+  assert.equal(throughBody.error, 'not-listed');
+  assert.equal(throughBody.text, undefined);
 });
 
 test('the routes keep the access check and are read-only', async () => {
