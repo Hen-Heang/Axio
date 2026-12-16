@@ -1,6 +1,6 @@
 import { docsNav, type GuideLinks } from '@ax-harness/reference/lib/guides';
 
-/** Where the shared guides live in Axweft: under the engineering reference, without trailing slashes. */
+/** Where the shared guides live in Axio: under the engineering reference, without trailing slashes. */
 export const GUIDES_ROOT = '/engineering/guides';
 
 export const GUIDE_LINKS: GuideLinks = {

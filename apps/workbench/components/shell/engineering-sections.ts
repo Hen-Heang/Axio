@@ -16,7 +16,7 @@ export type EngineeringSection = ReferenceSection;
 export const ENGINEERING_ROOT = '/engineering';
 
 /**
- * The shared guides, which only Axweft lists among its engineering sections: the static
+ * The shared guides, which only Axio lists among its engineering sections: the static
  * showcase publishes them under /getting-started instead. One page, the index; each
  * guide is a detail page below it, so the section stays active while one is open.
  */

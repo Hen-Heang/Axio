@@ -5,7 +5,7 @@
 @source "../../../packages/reference/src";
 /* Tokens, base styles and the dark variant, shared with Axio. */
 @import "@ax-harness/reference/styles/theme.css";
-/* Docs typography, shared with Axweft. */
+/* Docs typography, shared with Axio. */
 @import "@ax-harness/reference/styles/docs.css";
 
 @layer base {
