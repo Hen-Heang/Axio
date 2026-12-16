@@ -43,6 +43,7 @@ export function paletteEntries(index: PaletteIndex | null, engineering: readonly
     { id: 'cmd:new-session', group: 'Commands', label: 'New session', detail: 'Describe a task on Home and start it', keywords: 'start create compose task', href: '/' },
     { id: 'cmd:home', group: 'Commands', label: 'Go to Home', href: '/' },
     { id: 'cmd:tasks', group: 'Commands', label: 'Go to Tasks', keywords: 'list all', href: '/tasks' },
+    { id: 'cmd:terminals', group: 'Commands', label: 'Go to Terminal', detail: 'Full-size terminals for a task', keywords: 'shell powershell console sessions', href: '/terminals' },
     { id: 'cmd:projects', group: 'Commands', label: 'Go to Projects', keywords: 'register repositories', href: '/projects' },
     { id: 'cmd:sessions', group: 'Commands', label: 'Go to AI Sessions', keywords: 'conversations history', href: '/sessions' },
     { id: 'cmd:prompts', group: 'Commands', label: 'Go to Prompt Library', keywords: 'templates', href: '/prompts' },

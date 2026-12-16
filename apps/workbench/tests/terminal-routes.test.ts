@@ -137,7 +137,7 @@ test('a shell that exits reports its code, and an unknown task opens nothing', a
   const events = await feed.GET(request('GET', `/api/terminals/events?taskId=${taskId}`));
   await action.POST(request('POST', `/api/terminals/${terminal.id}/input`, { data: 'exit\r' }), two(terminal.id, 'input'));
   const stream = await readEvents(events, text => text.includes('event: exit'));
-  assert.match(stream, new RegExp(`event: exit\\ndata: \\{"id":"${terminal.id}","exitCode":3\\}`));
+  assert.match(stream, new RegExp(`event: exit\\ndata: \\{"id":"${terminal.id}","exitCode":3,"stopped":false\\}`));
   assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/input`, { data: 'x' }), two(terminal.id, 'input'))).status, 409);
   await action.POST(request('POST', `/api/terminals/${terminal.id}/close`, {}), two(terminal.id, 'close'));
 
@@ -212,4 +212,41 @@ test('a page that reconnects to four full terminals is redrawn and stays connect
   } finally {
     for (const id of ids) await action.POST(request('POST', `/api/terminals/${id}/close`, {}), two(id, 'close'));
   }
+});
+
+test('stop keeps a terminal and its output, rename changes its label, and the list spans every task', async () => {
+  const created = await list.POST(request('POST', '/api/terminals', { taskId }));
+  const { terminal } = await created.json() as { terminal: { id: string } };
+  try {
+    // Stop and rename need the token and the same origin, like every terminal route.
+    assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/stop`, {}, { cookie: '' }), two(terminal.id, 'stop'))).status, 403);
+    assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/rename`, { title: 'x' }, { origin: 'https://example.com' }), two(terminal.id, 'rename'))).status, 403);
+
+    const renamed = await action.POST(request('POST', `/api/terminals/${terminal.id}/rename`, { title: '  API server ' }), two(terminal.id, 'rename'));
+    assert.equal(renamed.status, 200);
+    assert.equal((await renamed.json() as { terminal: { title: string } }).terminal.title, 'API server');
+    assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/rename`, { title: '' }), two(terminal.id, 'rename'))).status, 400);
+
+    // Without taskId: every terminal, with its task's title, and no output.
+    const all = await (await list.GET(request('GET', '/api/terminals'))).json() as { terminals: { id: string; title: string; taskTitle: string | null; replay?: string }[] };
+    const mine = all.terminals.find(item => item.id === terminal.id);
+    assert.equal(mine?.title, 'API server');
+    assert.equal(mine?.taskTitle, 'Add order cancellation');
+    assert.equal('replay' in (mine ?? {}), false);
+
+    const events = await feed.GET(request('GET', `/api/terminals/events?taskId=${taskId}`));
+    const stopped = await action.POST(request('POST', `/api/terminals/${terminal.id}/stop`, {}), two(terminal.id, 'stop'));
+    assert.equal(stopped.status, 200);
+    const body = await stopped.json() as { terminal: { status: string; stopped: boolean } };
+    assert.deepEqual([body.terminal.status, body.terminal.stopped], ['exited', true]);
+    const stream = await readEvents(events, text => text.includes('"stopped":true'));
+    assert.match(stream, new RegExp(`event: exit\\ndata: \\{"id":"${terminal.id}","exitCode":null,"stopped":true\\}`));
+    // Still listed after the stop, as exited.
+    const listed = await (await list.GET(request('GET', `/api/terminals?taskId=${taskId}`))).json() as { terminals: { id: string; status: string }[] };
+    assert.deepEqual(listed.terminals.map(item => [item.id, item.status]), [[terminal.id, 'exited']]);
+    assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/input`, { data: 'x' }), two(terminal.id, 'input'))).status, 409);
+  } finally {
+    await action.POST(request('POST', `/api/terminals/${terminal.id}/close`, {}), two(terminal.id, 'close'));
+  }
+  assert.equal((await action.POST(request('POST', `/api/terminals/${terminal.id}/stop`, {}), two(terminal.id, 'stop'))).status, 404);
 });

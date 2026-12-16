@@ -23,7 +23,8 @@ const MAX_QUEUED_BYTES = 1024 * 1024;
  * - `terminals`: the task's terminals now (sent first on every connection)
  * - `replay`: `{ id, data }`, what one terminal printed so far, to redraw it
  * - `output`: `{ id, data }`, new output
- * - `exit`: `{ id, exitCode }`, its shell ended
+ * - `exit`: `{ id, exitCode }`, its shell ended or was stopped
+ * - `renamed`: `{ id, title }`, the person renamed it
  * - `opened` / `closed`: a terminal was started or closed, here or in another page
  */
 export async function GET(request: Request) {
@@ -64,14 +65,15 @@ export async function GET(request: Request) {
       };
       const subscription = terminals().subscribeTask(taskId, (event: TaskTerminalEvent) => {
         if (event.type === 'data') write('output', { id: event.id, data: event.data });
-        else if (event.type === 'exit') write('exit', { id: event.id, exitCode: event.exitCode });
+        else if (event.type === 'exit') write('exit', { id: event.id, exitCode: event.exitCode, stopped: event.stopped });
         else if (event.type === 'opened') write('opened', event.terminal);
+        else if (event.type === 'renamed') write('renamed', { id: event.id, title: event.title });
         else write('closed', { id: event.id });
       });
       write('terminals', subscription.terminals.map(item => item.info));
       for (const { info, replay } of subscription.terminals) {
         write('replay', { id: info.id, data: replay });
-        if (info.status === 'exited') write('exit', { id: info.id, exitCode: info.exitCode });
+        if (info.status === 'exited') write('exit', { id: info.id, exitCode: info.exitCode, stopped: info.stopped });
       }
       redrawing = false;
       const heartbeat = setInterval(() => {

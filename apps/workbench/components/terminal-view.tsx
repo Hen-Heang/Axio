@@ -26,19 +26,49 @@ export interface TerminalSink {
   /** Everything printed so far, drawn on a clean screen (every (re)connection). */
   replay(data: string): void;
   output(data: string): void;
-  exit(code: number | null): void;
+  /** The shell ended; `stopped` when the person stopped it rather than it exiting. */
+  exit(code: number | null, stopped: boolean): void;
 }
 export type AttachTerminal = (id: string, sink: TerminalSink) => () => void;
+
+/**
+ * One dark palette in both themes (see --term-* in globals.css): shells colour their
+ * output for a dark background, and a dark screen marks the terminal as the working area.
+ */
+const TERMINAL_THEME = {
+  background: '#0b0e14',
+  foreground: '#d5dce6',
+  cursor: '#d5dce6',
+  cursorAccent: '#0b0e14',
+  selectionBackground: '#2b4a74',
+  black: '#1c2129', red: '#f07178', green: '#9ece6a', yellow: '#e6c07b',
+  blue: '#6ea8ff', magenta: '#c792ea', cyan: '#73d0d0', white: '#c8d0da',
+  brightBlack: '#5c6773', brightRed: '#ff8b92', brightGreen: '#b5e48c', brightYellow: '#ffd88a',
+  brightBlue: '#8fbcff', brightMagenta: '#dcb0f5', brightCyan: '#95e6e6', brightWhite: '#f2f5f8',
+};
 
 function cssVar(name: string, fallback: string): string {
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return value || fallback;
 }
 
-export function TerminalView({ id, title, hidden, attach }: { id: string; title: string; hidden: boolean; attach: AttachTerminal }) {
+export interface TerminalViewProps {
+  id: string;
+  title: string;
+  hidden: boolean;
+  attach: AttachTerminal;
+  /** Keys that belong to the page rather than the shell; the task page's by default. */
+  appKey?: (event: KeyboardEvent) => boolean;
+  /** Called when the screen takes focus, so a workspace can mark it active. */
+  onFocus?: () => void;
+  className?: string;
+}
+
+export function TerminalView({ id, title, hidden, attach, appKey = isAppKey, onFocus, className }: TerminalViewProps) {
   const element = useRef<HTMLDivElement>(null);
   const attachRef = useRef(attach);
-  useEffect(() => { attachRef.current = attach; }, [attach]);
+  const appKeyRef = useRef(appKey);
+  useEffect(() => { attachRef.current = attach; appKeyRef.current = appKey; }, [attach, appKey]);
 
   useEffect(() => {
     const host = element.current;
@@ -49,24 +79,18 @@ export function TerminalView({ id, title, hidden, attach }: { id: string; title:
     void (async () => {
       const [{ Terminal }, { FitAddon }] = await Promise.all([import('@xterm/xterm'), import('@xterm/addon-fit')]);
       if (disposed) return;
-      const dark = document.documentElement.classList.contains('dark');
       const terminal = new Terminal({
         fontFamily: cssVar('--font-mono', 'Consolas, monospace'),
         fontSize: 13,
-        lineHeight: 1.15,
+        lineHeight: 1.2,
         cursorBlink: true,
         scrollback: 5000,
-        theme: {
-          background: cssVar('--background', dark ? '#0c0a09' : '#ffffff'),
-          foreground: cssVar('--foreground', dark ? '#fafaf9' : '#1c1917'),
-          cursor: cssVar('--foreground', dark ? '#fafaf9' : '#1c1917'),
-          selectionBackground: dark ? '#44403c' : '#d6d3d1',
-        },
+        theme: TERMINAL_THEME,
       });
       const fit = new FitAddon();
       terminal.loadAddon(fit);
       terminal.open(host);
-      terminal.attachCustomKeyEventHandler(event => !isAppKey(event));
+      terminal.attachCustomKeyEventHandler(event => !appKeyRef.current(event));
 
       // Keystrokes, in order, a few requests at most however fast they arrive.
       let pending = '';
@@ -118,8 +142,9 @@ export function TerminalView({ id, title, hidden, attach }: { id: string; title:
         output(data) {
           terminal.write(data);
         },
-        exit(code) {
-          terminal.write(`\r\n\x1b[2m${t('terminal.exitedLine', { code: code ?? '?' })}\x1b[0m\r\n`);
+        exit(code, stopped) {
+          const line = stopped ? t('terminal.stoppedLine') : t('terminal.exitedLine', { code: code ?? '?' });
+          terminal.write(`\r\n\x1b[2m${line}\x1b[0m\r\n`);
         },
       });
 
@@ -146,8 +171,9 @@ export function TerminalView({ id, title, hidden, attach }: { id: string; title:
       hidden={hidden}
       // Keys typed into the shell stay there: the page's own shortcuts (the palette's
       // Ctrl+K, the conversation's Ctrl+F) do not see them, except the app keys above.
-      onKeyDown={event => { if (!isAppKey(event.nativeEvent)) event.stopPropagation(); }}
-      className="h-full min-h-0 min-w-0 overflow-hidden rounded-md border bg-background p-1.5"
+      onKeyDown={event => { if (!appKey(event.nativeEvent)) event.stopPropagation(); }}
+      onFocus={onFocus}
+      className={className ?? 'h-full min-h-0 min-w-0 overflow-hidden rounded-md border border-[var(--term-line)] bg-[var(--term-bg)] p-1.5'}
     >
       <div ref={element} data-terminal={id} className="h-full w-full" />
     </div>

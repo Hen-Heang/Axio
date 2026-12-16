@@ -6,7 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { WorkbenchStore } from '../lib/server/store';
 import {
-  chooseShell, MAX_INPUT_BYTES, MAX_PER_TASK, MAX_TOTAL, SCROLLBACK_BYTES, TerminalManager,
+  chooseShell, cleanTitle, MAX_INPUT_BYTES, MAX_PER_TASK, MAX_TITLE, MAX_TOTAL, SCROLLBACK_BYTES, TerminalManager,
   type PtyProcess, type PtySpawn, type TaskTerminalEvent, type TerminalMessage,
 } from '../lib/server/terminals';
 import { inputChunk } from '../lib/terminal-input';
@@ -257,7 +257,7 @@ test('a task feed carries every terminal of the task: snapshot, output, exit, op
 
   assert.deepEqual(seen.map(event => event.type), ['data', 'opened', 'exit', 'closed']);
   assert.deepEqual(seen[0], { type: 'data', id: first.value.id, data: 'after' });
-  assert.deepEqual(seen[2], { type: 'exit', id: second.value.id, exitCode: 2 });
+  assert.deepEqual(seen[2], { type: 'exit', id: second.value.id, exitCode: 2, stopped: false });
   assert.deepEqual(seen[3], { type: 'closed', id: first.value.id });
 
   feed.unsubscribe();
@@ -299,4 +299,71 @@ test('input is chunked without cutting a surrogate pair', () => {
   }
   assert.equal(parts.join(''), long);
   assert.ok(parts.every(part => !/[\ud800-\udbff]$/.test(part)));
+});
+
+test('stop ends the process tree but keeps the terminal and its output until it is closed', async () => {
+  const { store, taskId } = await setup();
+  const { spawn, started } = fakeSpawner();
+  const calls: number[] = [];
+  const manager = new TerminalManager(store, { env: WIN, platform: 'linux', spawn, check: present('/bin/bash'), killTree: pid => calls.push(pid) });
+  const created = await manager.create(taskId);
+  assert.ok(created.ok);
+  started[0]!.pty.print('kept output');
+  const seen: TaskTerminalEvent[] = [];
+  const feed = manager.subscribeTask(taskId, event => seen.push(event));
+
+  const stopped = manager.stop(created.value.id);
+  assert.ok(stopped.ok);
+  assert.equal(stopped.value.status, 'exited');
+  assert.equal(stopped.value.stopped, true);
+  assert.deepEqual(calls, [started[0]!.pty.pid]);
+  assert.equal(started[0]!.pty.killed, true);
+  assert.deepEqual(seen, [{ type: 'exit', id: created.value.id, exitCode: null, stopped: true }]);
+  // The shell's own exit, arriving after the stop, is not announced twice.
+  started[0]!.pty.end(1);
+  assert.equal(seen.length, 1);
+  // It is still listed, with what it printed, and cannot be typed into.
+  assert.equal(manager.list(taskId).length, 1);
+  assert.equal(manager.subscribeTask(taskId, () => undefined).terminals[0]!.replay, 'kept output');
+  assert.equal(manager.write(created.value.id, 'ls\r').ok, false);
+  // Stopping again changes nothing and signals nothing.
+  assert.ok(manager.stop(created.value.id).ok);
+  assert.deepEqual(calls, [started[0]!.pty.pid]);
+  assert.ok(manager.close(created.value.id).ok);
+  assert.equal(manager.list(taskId).length, 0);
+  assert.equal(manager.stop(created.value.id).ok, false);
+  feed.unsubscribe();
+});
+
+test('rename changes the label only, cleaned and bounded, and tells the task feed', async () => {
+  const { store, taskId } = await setup();
+  const { spawn, started } = fakeSpawner();
+  const manager = new TerminalManager(store, { env: WIN, platform: 'linux', spawn, check: present('/bin/bash'), killTree: () => undefined });
+  const created = await manager.create(taskId);
+  assert.ok(created.ok);
+  const seen: TaskTerminalEvent[] = [];
+  manager.subscribeTask(taskId, event => seen.push(event));
+
+  const renamed = manager.rename(created.value.id, '  dev\u001b[31m   server\n');
+  assert.ok(renamed.ok);
+  assert.equal(renamed.value.title, 'dev [31m server');
+  assert.deepEqual(seen, [{ type: 'renamed', id: created.value.id, title: 'dev [31m server' }]);
+  assert.deepEqual(started[0]!.pty.written, [], 'nothing is typed into the shell');
+  for (const bad of ['', '   ', '\u0007', 42, null]) assert.equal(manager.rename(created.value.id, bad).ok, false);
+  assert.equal(manager.rename('term-000000000000', 'x').ok, false);
+  assert.equal(cleanTitle('x'.repeat(200))!.length, MAX_TITLE);
+  assert.equal(manager.list(taskId)[0]!.title, 'dev [31m server');
+});
+
+test('listAll returns every task\'s terminals, names and states only', async () => {
+  const one = await setup();
+  const { spawn } = fakeSpawner();
+  const manager = new TerminalManager(one.store, { env: WIN, platform: 'linux', spawn, check: present('/bin/bash'), killTree: () => undefined });
+  const second = await one.store.createTask({ projectId: one.projectId, title: 'Second task' });
+  assert.ok(second.ok);
+  assert.ok((await manager.create(one.taskId)).ok);
+  assert.ok((await manager.create(second.value.id)).ok);
+  const all = manager.listAll();
+  assert.deepEqual(all.map(item => item.taskId), [one.taskId, second.value.id]);
+  for (const item of all) assert.deepEqual(Object.keys(item).sort(), ['createdAt', 'cwd', 'exitCode', 'id', 'status', 'stopped', 'taskId', 'title']);
 });
