@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { ORIGIN, seed, unlock } from './support';
+import { chooseTheme, openSettingsDialog, ORIGIN, seed, unlock } from './support';
 
 /*
  * The application frame at desktop width: navigation, planned items, and the display
@@ -14,9 +14,14 @@ test('the sidebar lists only screens that exist, with New session first', async 
   const nav = page.getByRole('navigation', { name: 'Main' });
   const sidebar = page.getByRole('complementary', { name: 'Axio' });
   await expect(sidebar.getByRole('link', { name: 'New session' })).toHaveAttribute('href', '/');
-  for (const name of ['Home', 'Tasks', 'AI Sessions', 'Prompt Library']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+  for (const name of ['Home', 'Workspace', 'Tasks']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Projects', exact: true })).toHaveAttribute('href', '/projects');
-  await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
+  // History and Settings sit at the bottom, outside the main list.
+  await expect(sidebar.getByRole('link', { name: 'History', exact: true })).toHaveAttribute('href', '/sessions');
+  await expect(sidebar.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
+  // The Prompt Library, the engineering reference and the theme moved to Search, Quick Start and Settings.
+  for (const name of ['Prompt Library', 'Engineering', 'AI Sessions']) await expect(sidebar.getByRole('link', { name, exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole('group', { name: 'Theme' })).toHaveCount(0);
   // Tools that have no screen yet are left out of the navigation entirely.
   for (const name of ['Workflows', 'Changes', 'Verification', 'Connections', 'Knowledge']) await expect(sidebar.getByText(name, { exact: true })).toHaveCount(0);
   await nav.getByRole('link', { name: 'Tasks' }).click();
@@ -39,9 +44,9 @@ test('the sidebar collapses to an icon rail and stays collapsed after a reload',
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Projects' })).toBeVisible();
   // The project tree has no room in the rail; its filter goes with it.
   await expect(sidebar.getByRole('searchbox', { name: 'Filter projects, tasks and sessions' })).toBeHidden();
-  // The engineering reference is one icon in the rail, opening its overview.
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Engineering' })).toHaveAttribute('href', '/engineering');
-  await expect(page.getByRole('button', { name: 'Engineering' })).toBeHidden();
+  // History and Settings keep their icons in the rail.
+  await expect(sidebar.getByRole('link', { name: 'History' })).toBeVisible();
+  await expect(sidebar.getByRole('link', { name: 'Settings' })).toBeVisible();
 
   await page.reload();
   await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
@@ -49,15 +54,17 @@ test('the sidebar collapses to an icon rail and stays collapsed after a reload',
   expect((await sidebar.boundingBox())!.width).toBeGreaterThan(200);
 });
 
-test('the theme can be set explicitly and survives a reload', async ({ page }) => {
+test('the theme is set in Settings → Appearance and survives a reload', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  const theme = page.getByRole('group', { name: 'Theme' });
+  const dialog = await openSettingsDialog(page, 'Appearance');
+  const theme = dialog.getByRole('group', { name: 'Theme' });
   await theme.getByRole('button', { name: 'Dark' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await expect(theme.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
   await page.reload();
   await expect(page.locator('html')).toHaveClass(/dark/);
-  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }).click();
+  await chooseTheme(page, 'System');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
 });
 
@@ -206,14 +213,19 @@ test('Settings resets the layout without touching drafts or the theme, and lists
   await page.getByRole('tablist', { name: 'Task panel' }).getByRole('tab', { name: 'Handoff' }).click();
   await page.getByRole('button', { name: 'Hide task panel' }).click();
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
-  await page.getByRole('button', { name: /^Theme: System/ }).click(); // the collapsed rail cycles System → Light
-  await page.getByRole('button', { name: /^Theme: Light/ }).click(); // → Dark
+  await chooseTheme(page, 'Dark');
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
 
-  await page.goto('/settings');
-  await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
+  // A deep link opens the page on one section; choosing another keeps the address in step.
+  await page.goto('/settings?section=shortcuts');
+  await expect(page.getByRole('tab', { name: 'Shortcuts' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('⌘K / Ctrl+K')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'About' })).toContainText(/Axio \d+\.\d+\.\d+ · Experimental · Local only/);
+  await expect(page.getByText('⌘, / Ctrl+,')).toBeVisible();
+  await page.getByRole('tab', { name: 'About' }).click();
+  await expect(page).toHaveURL(/section=about/);
+  await expect(page.getByRole('tabpanel')).toContainText(/Version \d+\.\d+\.\d+ · Experimental/);
+  await expect(page.getByRole('tabpanel')).toContainText('Local only');
+  await page.getByRole('tab', { name: 'General' }).click();
   await page.getByRole('button', { name: 'Reset layout' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Layout reset.' })).toBeVisible();
   await expect(page.locator('html')).not.toHaveAttribute('data-sidebar', 'collapsed');
@@ -225,5 +237,5 @@ test('Settings resets the layout without touching drafts or the theme, and lists
   await expect(page.getByRole('tablist', { name: 'Task panel' }).getByRole('tab', { name: 'Context' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Next prompt')).toHaveValue('Draft kept across a reset');
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
-  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }).click();
+  await chooseTheme(page, 'System');
 });

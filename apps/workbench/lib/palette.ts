@@ -1,3 +1,5 @@
+import type { SettingsSection } from '@/lib/settings-sections';
+
 /*
  * The command palette's entries and search. Pure and local: the index comes from
  * /api/palette when the palette opens, the commands are fixed here, and searching
@@ -15,7 +17,7 @@ export const GROUPS = ['Commands', 'Projects', 'Tasks', 'Sessions', 'Templates',
 export type PaletteGroup = (typeof GROUPS)[number];
 
 /** Actions that change only this browser's display, never a record. */
-export type PaletteAction = 'theme-system' | 'theme-light' | 'theme-dark' | 'toggle-sidebar' | 'toggle-task-panel' | 'view-code' | 'view-agent' | 'view-review';
+export type PaletteAction = 'open-settings' | 'theme-system' | 'theme-light' | 'theme-dark' | 'toggle-sidebar' | 'toggle-task-panel' | 'view-code' | 'view-agent' | 'view-review';
 
 export interface PaletteEntry {
   id: string;
@@ -28,6 +30,8 @@ export interface PaletteEntry {
   /** Opens a screen. A command that would start or change something only opens the screen where that is confirmed. */
   href?: string;
   action?: PaletteAction;
+  /** For open-settings: the section to open on. */
+  section?: SettingsSection;
   /** Recency, for ordering within a group. */
   at?: string;
 }
@@ -43,9 +47,9 @@ export function paletteEntries(index: PaletteIndex | null, engineering: readonly
     { id: 'cmd:new-session', group: 'Commands', label: 'New session', detail: 'Describe a task on Home and start it', keywords: 'start create compose task', href: '/' },
     { id: 'cmd:home', group: 'Commands', label: 'Go to Home', href: '/' },
     { id: 'cmd:tasks', group: 'Commands', label: 'Go to Tasks', keywords: 'list all', href: '/tasks' },
-    { id: 'cmd:terminals', group: 'Commands', label: 'Go to Terminal', detail: 'Full-size terminals for a task', keywords: 'shell powershell console sessions', href: '/terminals' },
+    { id: 'cmd:terminals', group: 'Commands', label: 'Go to Workspace', detail: 'Full-size terminals for a task', keywords: 'terminal shell powershell console sessions', href: '/terminals' },
     { id: 'cmd:projects', group: 'Commands', label: 'Go to Projects', keywords: 'register repositories', href: '/projects' },
-    { id: 'cmd:sessions', group: 'Commands', label: 'Go to AI Sessions', keywords: 'conversations history', href: '/sessions' },
+    { id: 'cmd:sessions', group: 'Commands', label: 'Go to History', detail: 'Past AI conversations', keywords: 'conversations ai sessions', href: '/sessions' },
     { id: 'cmd:prompts', group: 'Commands', label: 'Go to Prompt Library', keywords: 'templates', href: '/prompts' },
     { id: 'cmd:sidebar', group: 'Commands', label: 'Toggle sidebar', detail: 'Collapse or expand the navigation', keywords: 'collapse expand rail', action: 'toggle-sidebar' },
     ...(options.onTaskPage
@@ -57,7 +61,11 @@ export function paletteEntries(index: PaletteIndex | null, engineering: readonly
         { id: 'cmd:view-review', group: 'Commands', label: 'View: Review', detail: 'Checks, acceptance and handoff', keywords: 'workspace mode quality gates evidence verify', action: 'view-review' } satisfies PaletteEntry,
       ]
       : []),
-    { id: 'set:settings', group: 'Settings', label: 'Open Settings', detail: 'Providers and local configuration', keywords: 'claude code provider', href: '/settings' },
+    { id: 'set:settings', group: 'Settings', label: 'Open Settings', detail: 'Over the current screen (Ctrl+,)', keywords: 'preferences configuration', action: 'open-settings', section: 'general' },
+    { id: 'set:terminal', group: 'Settings', label: 'Settings: Terminal', detail: 'Font, size, cursor, colours, scrollback', keywords: 'font size line height cursor theme padding xterm', action: 'open-settings', section: 'terminal' },
+    { id: 'set:appearance', group: 'Settings', label: 'Settings: Appearance', detail: 'Theme and sidebar', keywords: 'theme dark light', action: 'open-settings', section: 'appearance' },
+    { id: 'set:providers', group: 'Settings', label: 'Settings: AI Providers', detail: 'Claude Code on or off', keywords: 'claude code provider assistant', action: 'open-settings', section: 'providers' },
+    { id: 'set:shortcuts', group: 'Settings', label: 'Settings: Shortcuts', keywords: 'keyboard keys', action: 'open-settings', section: 'shortcuts' },
     { id: 'set:theme-system', group: 'Settings', label: 'Theme: System', keywords: 'appearance', action: 'theme-system' },
     { id: 'set:theme-light', group: 'Settings', label: 'Theme: Light', keywords: 'appearance', action: 'theme-light' },
     { id: 'set:theme-dark', group: 'Settings', label: 'Theme: Dark', keywords: 'appearance', action: 'theme-dark' },

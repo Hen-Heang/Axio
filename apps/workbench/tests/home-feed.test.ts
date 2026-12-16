@@ -42,24 +42,37 @@ test('what waits for the person comes from statuses and phases only', () => {
     session('s-quiet', 'quiet', 14),
   ], new Map([['investigate', 'Investigate']]));
 
-  assert.deepEqual(feed.attention.map(entry => [entry.kind, entry.taskId, entry.sessionId]), [
-    ['turn-failed', 'failing', 's-fail'],
-    ['awaiting-reply', 'waiting', 's-wait'],
-    ['review', 'review', null],
-    ['blocked', 'blocked', null],
+  // Approval first, then an unanswered question, then failures, then blocked work.
+  assert.deepEqual(feed.attention.map(entry => [entry.kind, entry.taskId, entry.sessionId, entry.status.kind]), [
+    ['review', 'review', null, 'approval'],
+    ['awaiting-reply', 'waiting', 's-wait', 'waiting'],
+    ['turn-failed', 'failing', 's-fail', 'failed'],
+    ['blocked', 'blocked', null, 'waiting'],
   ]);
   assert.equal(feed.attention[1]!.note, 'Awaiting your pasted reply');
+  // Nothing in Needs attention is listed again under Continue working.
+  assert.deepEqual(feed.continue.map(entry => [entry.kind, entry.taskId, entry.sessionId]), [
+    ['conversation', 'quiet', 's-quiet'],
+    ['conversation', 'recovered', 's-new'],
+  ]);
 });
 
-test('recent conversations are the newest sessions with their real status', () => {
-  const feed = homeFeed(projects, [task('a', 1), task('b', 2)], [
+test('continue working is one entry per open task: its latest conversation, or the task itself', () => {
+  const feed = homeFeed(projects, [task('a', 1), task('b', 2), task('c', 6), task('d', 0), task('e', 0), task('f', 0), task('done', 9, { status: 'done' })], [
     session('s1', 'a', 3),
+    session('s1b', 'a', 4, { turns: [{} as never] }),
     session('s2', 'b', 5, { status: 'running' }),
-    session('s3', 'a', 4, { provider: 'manual', mode: 'manual', status: 'running', template: null }),
+    session('closed', 'done', 9),
     session('orphan', 'gone', 9),
-  ], new Map([['investigate', 'Investigate']]), { attention: 8, recent: 2 });
-  assert.deepEqual(feed.recent.map(entry => [entry.sessionId, entry.note, entry.label, entry.projectName]), [
-    ['s2', 'Running', 'Investigate', 'Orders'],
-    ['s3', 'Awaiting reply', 'Manual session', 'Orders'],
+  ], new Map([['investigate', 'Investigate']]));
+  assert.deepEqual(feed.continue.map(entry => [entry.kind, entry.taskId, entry.sessionId, entry.status.kind]), [
+    ['task', 'c', null, 'idle'],
+    ['conversation', 'b', 's2', 'running'],
+    ['conversation', 'a', 's1b', 'finished'],
+    ['task', 'd', null, 'idle'],
+    ['task', 'e', null, 'idle'],
   ]);
+  assert.equal(feed.continue[1]!.note, 'Running');
+  assert.equal(feed.continue[1]!.label, 'Investigate');
+  assert.equal(feed.openCount, 6, 'View all can say there is more than five');
 });

@@ -6,7 +6,8 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const denied = refused(request);
   if (denied) return denied;
-  return NextResponse.json({ settings: await store().getSettings() });
+  // `home` is where records are kept, shown in Settings → General; this route is local and token-checked.
+  return NextResponse.json({ settings: await store().getSettings(), home: store().home });
 }
 
 /** The one setting: whether the workbench may start the person's Claude Code. */

@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * A task's open terminals. Without `taskId`, every open terminal with its task's title
- * and project, for the sidebar's Active sessions and the Terminal workspace: names and
+ * and project (id and name), for the sidebar's Active sessions and the Terminal workspace: names and
  * states only, never output.
  */
 export async function GET(request: Request) {
@@ -15,10 +15,17 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   if (!params.has('taskId')) {
     const all = terminals().listAll();
-    const { tasks } = all.length > 0 ? await store().listTasks() : { tasks: [] };
-    const byId = new Map(tasks.map(task => [task.id, task]));
+    const [{ tasks }, { projects }] = all.length > 0
+      ? await Promise.all([store().listTasks(), store().listProjects()])
+      : [{ tasks: [] }, { projects: [] }];
+    const taskById = new Map(tasks.map(task => [task.id, task]));
+    const projectById = new Map(projects.map(project => [project.id, project]));
     return NextResponse.json({
-      terminals: all.map(info => ({ ...info, taskTitle: byId.get(info.taskId)?.title ?? null, projectId: byId.get(info.taskId)?.projectId ?? null })),
+      terminals: all.map(info => {
+        const task = taskById.get(info.taskId);
+        const project = task ? projectById.get(task.projectId) : undefined;
+        return { ...info, taskTitle: task?.title ?? null, projectId: task?.projectId ?? null, projectName: project?.name ?? null };
+      }),
     });
   }
   const taskId = params.get('taskId');

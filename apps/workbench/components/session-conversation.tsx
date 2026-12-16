@@ -1,12 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowDown } from 'lucide-react';
 import type { SessionEvent, SessionRecord } from '@ax-harness/core';
 import type { TurnHistory } from '@/lib/client/types';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { CopyButton } from '@/components/copy-button';
 import { Markdown } from '@/components/markdown';
 import { toolLine, toolLineText } from '@/lib/tool-line';
+import { SessionStatusIndicator } from '@/components/session-status-indicator';
+import { status as statusOf, type Status } from '@/lib/session-status';
 
 /**
  * A session as a conversation: each turn's prompt, then what the client said and
@@ -168,12 +171,47 @@ function Prompt({ text, kind }: { text: string; kind: 'message' | 'result' }) {
 
 type TurnStatus = SessionRecord['turns'][number]['status'];
 
-const TURN_STATUS: Record<TurnStatus, { text: string; dot: string; shown: boolean }> = {
-  running: { text: 'Working', dot: 'bg-primary motion-safe:animate-pulse', shown: true },
-  completed: { text: 'Completed', dot: 'bg-success', shown: false },
-  failed: { text: 'Failed', dot: 'bg-destructive', shown: true },
-  cancelled: { text: 'Stopped', dot: 'bg-muted-foreground', shown: true },
+// A turn's own recorded state: the client's process ended or is running. It says nothing about whether the work was right.
+const TURN_STATUS: Record<TurnStatus, { text: string; mark: Status; shown: boolean }> = {
+  running: { text: 'Working', mark: statusOf('running', 'Working'), shown: true },
+  completed: { text: 'Completed', mark: statusOf('finished', 'Completed'), shown: false },
+  failed: { text: 'Failed', mark: statusOf('failed', 'Failed'), shown: true },
+  cancelled: { text: 'Stopped', mark: statusOf('stopped', 'Stopped'), shown: true },
 };
+
+/**
+ * While a turn streams and the end of the conversation is out of view, one button
+ * scrolls to it. An IntersectionObserver decides, so nothing runs per frame or per event.
+ */
+function JumpToLatest({ active }: { active: boolean }) {
+  const end = useRef<HTMLDivElement>(null);
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const target = end.current;
+    if (!target || !active || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setAway(!entry!.isIntersecting), { rootMargin: '0px 0px -96px 0px' });
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+      setAway(false);
+    };
+  }, [active]);
+  return (
+    <>
+      <div ref={end} aria-hidden className="h-px" />
+      {active && away ? (
+        <button
+          type="button"
+          onClick={() => end.current?.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
+          className="sticky bottom-28 z-20 mx-auto inline-flex h-7 items-center gap-1 justify-self-center rounded-full border bg-background px-3 text-xs shadow-sm hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 outline-none"
+        >
+          <ArrowDown className="size-3.5" aria-hidden />
+          Jump to latest
+        </button>
+      ) : null}
+    </>
+  );
+}
 
 /** What the turn is doing now: its latest step not yet answered, in plain words. */
 function nowDoing(events: readonly SessionEvent[]): string | null {
@@ -215,7 +253,9 @@ export function Conversation({
   const byTurn = new Map(history.map(item => [item.turn, item]));
   const assistant = session.provider === 'manual' ? 'Reply' : 'Claude';
   if (session.turns.length === 0) return <p className="text-sm text-muted-foreground">No turns yet.</p>;
+  const live = session.turns.some(turn => turn.status === 'running');
   return (
+    <>
     <ol className="grid gap-4" aria-label={label}>
       {session.turns.map(turn => {
         const running = turn.status === 'running';
@@ -232,7 +272,7 @@ export function Conversation({
             <Prompt text={turn.prompt} kind={turn.kind} />
             <div className="grid gap-2 pl-3">
               <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.dot)} />
+                <SessionStatusIndicator status={status.mark} decorative />
                 <span className="font-medium text-foreground">{assistant}</span>
                 <span>turn {turn.index}</span>
                 <span className={cn(!status.shown && 'sr-only', turn.status === 'failed' && 'text-destructive')}>{status.text}</span>
@@ -265,5 +305,7 @@ export function Conversation({
         );
       })}
     </ol>
+    <JumpToLatest active={live} />
+    </>
   );
 }

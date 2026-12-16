@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { unlock } from './support';
 
-// Every reference view, the sidebar section it belongs to, and the section's tabs when
+// Every reference view, the reference section it belongs to, and the section's tabs when
 // it has more than one page.
 const references: { suffix: string; section: string; tabs?: string[] }[] = [
   { suffix: '', section: 'Overview' },
@@ -22,17 +22,16 @@ const references: { suffix: string; section: string; tabs?: string[] }[] = [
 
 test('the local engineering reference preserves every former console view', async ({ page }) => {
   await unlock(page);
-  const nav = page.getByRole('navigation', { name: 'Main' });
+  // The reference has its own section navigation; the sidebar leaves it to Search and Settings → About.
+  const nav = page.getByRole('navigation', { name: 'Engineering' });
   for (const { suffix, section, tabs } of references) {
     const path = '/engineering' + suffix;
     const response = await page.goto(path);
     expect(response?.status(), path).toBe(200);
     await expect(page.getByRole('heading', { level: 1 }), path).toBeVisible();
     await expect(page.locator('main')).toHaveCount(1);
-    await expect(page.getByRole('button', { name: 'Engineering' }), path).toHaveAttribute('aria-expanded', 'true');
     await expect(nav.getByRole('link', { name: section, exact: true }), path).toHaveAttribute('aria-current', 'page');
-    // The rail's single Engineering icon is current too, but hidden while the sidebar is expanded.
-    await expect(nav.locator('[aria-current="page"]:visible'), path).toHaveCount(1);
+    await expect(nav.locator('[aria-current="page"]'), path).toHaveCount(1);
     const pages = page.getByRole('navigation', { name: `${section} pages` });
     if (tabs) {
       await expect(pages.getByRole('link'), path).toHaveText(tabs);
@@ -44,27 +43,31 @@ test('the local engineering reference preserves every former console view', asyn
   }
 });
 
-test('the engineering group starts closed in the workspace, opens on request and on its own pages', async ({ page }) => {
+test('the engineering reference is reached from Search and from Settings, not the sidebar', async ({ page }) => {
   await unlock(page);
-  const nav = page.getByRole('navigation', { name: 'Main' });
-  const group = page.getByRole('button', { name: 'Engineering' });
   await page.goto('/tasks');
-  await expect(group).toHaveAttribute('aria-expanded', 'false');
-  await expect(nav.getByRole('link', { name: 'Quality', exact: true })).toBeHidden();
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Engineering|Quality/ })).toHaveCount(0);
 
-  await group.click();
-  await expect(group).toHaveAttribute('aria-expanded', 'true');
-  await nav.getByRole('link', { name: 'Quality', exact: true }).click();
+  // Search: one entry per reference page.
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Search Axio' }).fill('quality gates');
+  await page.getByRole('option', { name: /Quality: Quality gates/ }).click();
   await expect(page).toHaveURL(/\/engineering\/quality$/);
   await page.getByRole('navigation', { name: 'Quality pages' }).getByRole('link', { name: 'Evals' }).click();
   await expect(page).toHaveURL(/\/engineering\/evals$/);
-  await expect(nav.getByRole('link', { name: 'Quality', exact: true })).toHaveAttribute('aria-current', 'page');
+  const sections = page.getByRole('navigation', { name: 'Engineering' });
+  await expect(sections.getByRole('link', { name: 'Quality', exact: true })).toHaveAttribute('aria-current', 'page');
+  await sections.getByRole('link', { name: 'Agents', exact: true }).click();
+  await expect(page).toHaveURL(/\/engineering\/agents$/);
 
-  // The group can be closed while reading, and the choice holds when leaving.
-  await group.click();
-  await expect(group).toHaveAttribute('aria-expanded', 'false');
-  await nav.getByRole('link', { name: 'Tasks' }).click();
-  await expect(group).toHaveAttribute('aria-expanded', 'false');
+  // Settings → About opens it too, and closes Settings on the way.
+  await page.goto('/tasks');
+  await page.locator('body').press('Control+,');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('tab', { name: 'About' }).click();
+  await dialog.getByRole('link', { name: 'Open' }).click();
+  await expect(page).toHaveURL(/\/engineering$/);
+  await expect(dialog).toBeHidden();
 });
 
 test('adoption lives at /engineering/adoption, not under a second "projects" address', async ({ page }) => {

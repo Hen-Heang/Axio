@@ -47,7 +47,8 @@ test('a label that starts with the query ranks first', () => {
 test('nothing in the palette starts a session or changes a record', () => {
   for (const entry of paletteEntries(index, engineering, { onTaskPage: true })) {
     if (entry.href) assert.ok(entry.href.startsWith('/') && !entry.href.startsWith('//'), `${entry.id} stays on this app`);
-    else assert.match(entry.action ?? '', /^(theme-(system|light|dark)|toggle-sidebar|toggle-task-panel|view-(code|agent|review))$/, `${entry.id} only changes the display`);
+    else assert.match(entry.action ?? '', /^(open-settings|theme-(system|light|dark)|toggle-sidebar|toggle-task-panel|view-(code|agent|review))$/, `${entry.id} only changes the display`);
+    // Opening Settings changes nothing by itself; Claude Code is switched on only by a click inside it.
   }
   const template = entries.find(entry => entry.id === 'template:debug')!;
   assert.equal(template.href, '/?template=debug', 'a template opens Home with it chosen; the person starts the session');

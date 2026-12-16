@@ -9,6 +9,7 @@ import { paletteEntries, searchPalette, type PaletteEntry, type PaletteIndex } f
 import { ENGINEERING_SECTIONS } from './engineering-sections';
 import { CONTEXT_KEY, setPreference, SIDEBAR_KEY } from './preferences';
 import { setTheme } from './theme-toggle';
+import { openSettings } from '@/components/settings/settings-dialog';
 import { goToView } from '@/lib/client/workspace-view';
 
 /*
@@ -31,6 +32,8 @@ const ENGINEERING_LINKS = ENGINEERING_SECTIONS.flatMap(section => section.pages.
 function run(entry: PaletteEntry, navigate: (href: string) => void) {
   const root = document.documentElement;
   switch (entry.action) {
+    // After the palette has closed and handed focus back, so Settings returns it there too.
+    case 'open-settings': { const section = entry.section; window.setTimeout(() => openSettings(section), 0); return; }
     case 'theme-system': setTheme('system'); return;
     case 'theme-light': setTheme('light'); return;
     case 'theme-dark': setTheme('dark'); return;

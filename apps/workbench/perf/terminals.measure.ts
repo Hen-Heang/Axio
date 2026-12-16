@@ -53,7 +53,7 @@ test('task terminal memory in the browser', async ({ page }) => {
   samples.push(await sample(page, cdp, '4 terminals, each printed 40,000 lines'));
 
   for (let count = 4; count >= 1; count -= 1) {
-    await section.getByRole('button', { name: /^Stop and close / }).first().click();
+    await section.getByRole('button', { name: /^Close / }).first().click();
     await expect(screens).toHaveCount(count - 1);
   }
   samples.push(await sample(page, cdp, 'After closing all'));

@@ -36,7 +36,7 @@ function workspace(page: Page) {
 
 async function startShell(page: Page) {
   await workspace(page).menu.click();
-  await page.getByRole('region', { name: 'Kinds of session' }).getByRole('button', { name: /System shell/ }).click();
+  await page.getByRole('region', { name: 'Kinds of session' }).getByRole('button', { name: /^Terminal/ }).click();
 }
 
 test('opening the workspace, choosing a layout or showing an empty panel starts nothing', async ({ page }) => {
@@ -100,9 +100,9 @@ test('sessions start, rename, pin, stop, close, survive a reload, and appear in 
 
   // Side by side with one session: the second panel is empty and starts nothing.
   await ws.layouts.getByRole('button', { name: 'Side by side' }).click();
-  await expect(page.getByText('Empty panel. Nothing runs here until you start a shell.')).toBeVisible();
+  await expect(page.getByText('Empty panel. Nothing runs here until you open a terminal.')).toBeVisible();
   expect(await count(page, task!.id)).toBe(1);
-  await page.getByRole('button', { name: 'Start a shell in this panel' }).click();
+  await page.getByRole('button', { name: 'New terminal in this panel' }).click();
   await expect(ws.rows).toHaveCount(2);
   await expect(ws.screens).toHaveCount(2);
   await expect(ws.screens.nth(1)).toContainText('FAKE-SHELL');
@@ -128,10 +128,10 @@ test('sessions start, rename, pin, stop, close, survive a reload, and appear in 
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-session]', { hasText: 'API server' }).locator('[data-terminal]')).toContainText('fake-shell echo: hello from alt two');
 
-  // The sidebar lists both, by name.
-  const active = page.getByRole('navigation', { name: 'Main' }).getByRole('list', { name: 'Active sessions' });
-  await expect(active.getByRole('link', { name: /API server/ })).toBeVisible();
-  await expect(active.getByRole('link', { name: /Test shell 2/ })).toBeVisible();
+  // The sidebar lists both, by name, under their task in the project tree.
+  const active = page.getByRole('navigation', { name: 'Main' });
+  await expect(active.getByRole('link', { name: /API server, Shell running/ })).toBeVisible();
+  await expect(active.getByRole('link', { name: /Test shell 2, Shell running/ })).toBeVisible();
 
   // A refresh returns to the same running terminals, redrawn from the server.
   await page.reload();

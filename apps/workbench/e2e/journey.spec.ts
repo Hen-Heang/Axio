@@ -321,10 +321,11 @@ test('an approved implementation is compared with its baseline, verified, accept
 test('home opens on the most recently changed open task', async ({ page }) => {
   const { task } = await seed(page, 'Home service', { task: { title: 'Most recent work' } });
   await page.goto('/');
-  const resume = page.getByRole('region', { name: 'Continue' });
+  const resume = page.getByRole('list', { name: 'Continue working' });
   await expect(resume).toContainText('Most recent work');
   await expect(resume).toContainText('Home service');
-  await resume.getByRole('link', { name: 'Open task', exact: true }).click();
+  // A task without a conversation is listed as a task, and opens the task.
+  await resume.getByRole('link', { name: /Task: Most recent work/ }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${task!.id}$`));
 });
 

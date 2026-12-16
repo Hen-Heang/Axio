@@ -3,18 +3,23 @@
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronRight, FolderGit2, Plus, RotateCw } from 'lucide-react';
+import { ChevronRight, FolderGit2, Plus, RotateCw, SquareTerminal } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { get } from '@/lib/client/api';
 import {
   filterTree, isExecuting, RECORDS_CHANGED, sessionStatusLabel, TASK_STATUS_LABEL,
   type TreeProject, type TreeSession, type TreeTask,
 } from '@/lib/workspace-tree';
+import { SessionStatusIndicator } from '@/components/session-status-indicator';
+import { sessionStatus, status } from '@/lib/session-status';
+import { orderSessions, parsePins, WS_PINS_KEY, type ListedSession } from '@/lib/terminal-session';
 import { setPreference, TREE_KEY, usePreference } from './preferences';
+import { RecentlyStopped, TerminalLink, useCurrentTerminal, useTerminalList } from './terminal-sessions';
 
 /*
- * The sidebar's project tree: project → task → session, built from the records by
- * /api/workspace. Statuses are the records' own values. It reloads on navigation, after
+ * The sidebar's project tree: project → task → its AI sessions and its running terminals.
+ * Records come from /api/workspace, terminals from /api/terminals; each session is listed
+ * here once, and nowhere else in the sidebar. Statuses are the records' own values. It reloads on navigation, after
  * any change made in this window, when the window regains focus, and every few seconds
  * while a session is running. Which rows are open is a per-browser preference.
  *
@@ -40,23 +45,6 @@ function readOverrides(raw: string | null): Overrides {
   } catch {
     return {};
   }
-}
-
-function SessionDot({ session }: { session: TreeSession }) {
-  const { status } = session;
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'size-1.5 shrink-0 rounded-full',
-        isExecuting(session) && 'bg-primary motion-safe:animate-pulse',
-        status === 'running' && !isExecuting(session) && 'border border-primary',
-        status === 'idle' && 'bg-muted-foreground/50',
-        status === 'failed' && 'bg-destructive',
-        status === 'cancelled' && 'border border-muted-foreground/60',
-      )}
-    />
-  );
 }
 
 function Disclosure({ open, controls, label, onToggle }: { open: boolean; controls: string; label: string; onToggle: () => void }) {
@@ -85,7 +73,7 @@ function SessionRow({ taskId, session, current }: { taskId: string; session: Tre
         title={`${session.label} · ${kind} · ${session.turns} ${session.turns === 1 ? 'turn' : 'turns'} · ${sessionStatusLabel(session)}`}
         className={cn(ROW, 'pl-2', current ? CURRENT : IDLE)}
       >
-        <SessionDot session={session} />
+        <SessionStatusIndicator status={sessionStatus(session)} decorative />
         <span className="min-w-0 flex-1 truncate">{session.label}</span>
         <span className={cn('shrink-0 text-[0.6875rem]', session.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>
           {sessionStatusLabel(session)}
@@ -96,16 +84,20 @@ function SessionRow({ taskId, session, current }: { taskId: string; session: Tre
 }
 
 function TaskRow({
-  task, open, onToggle, currentTask, currentSession,
-}: { task: TreeTask; open: boolean; onToggle: () => void; currentTask: string | null; currentSession: string | null }) {
+  task, open, onToggle, currentTask, currentSession, terminals, currentTerminal, pins,
+}: {
+  task: TreeTask; open: boolean; onToggle: () => void; currentTask: string | null; currentSession: string | null;
+  terminals: readonly ListedSession[]; currentTerminal: string | null; pins: readonly string[];
+}) {
   const listId = useId();
+  const nested = task.sessionCount > 0 || terminals.length > 0;
   const isCurrent = currentTask === task.id && !task.sessions.some(session => session.id === currentSession);
   const running = task.sessions.some(isExecuting);
   const finished = task.status === 'done' || task.status === 'abandoned';
   return (
     <li>
       <div className={cn(ROW, 'pr-0', isCurrent ? CURRENT : IDLE)}>
-        {task.sessionCount > 0 ? (
+        {nested ? (
           <Disclosure open={open} controls={listId} label={`Sessions for ${task.title}`} onToggle={onToggle} />
         ) : (
           <span className="size-6 shrink-0" aria-hidden />
@@ -113,8 +105,10 @@ function TaskRow({
         <Link href={`/tasks/${task.id}`} aria-current={isCurrent ? 'page' : undefined} title={task.title} className={cn(LINK, finished && 'text-muted-foreground')}>
           <span className="min-w-0 flex-1 truncate">{task.title}</span>
           {running ? (
-            <span className="flex shrink-0 items-center gap-1 text-[0.6875rem] text-primary">
-              <span aria-hidden className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />Running
+            <SessionStatusIndicator status={status('running')} showLabel className="shrink-0 text-[0.6875rem] text-status-running" />
+          ) : terminals.length > 0 ? (
+            <span className="flex shrink-0 items-center gap-0.5 text-[0.6875rem] text-muted-foreground tabular-nums" title={`${terminals.length} ${terminals.length === 1 ? 'terminal' : 'terminals'} open`}>
+              <SquareTerminal className="size-3" aria-hidden />{terminals.length}<span className="sr-only"> {terminals.length === 1 ? 'terminal' : 'terminals'} open</span>
             </span>
           ) : task.status !== 'open' ? (
             <span className={cn('shrink-0 text-[0.6875rem]', task.status === 'blocked' ? 'text-destructive' : 'text-muted-foreground')}>
@@ -123,8 +117,10 @@ function TaskRow({
           ) : null}
         </Link>
       </div>
-      {task.sessionCount > 0 ? (
+      {nested ? (
+        // A closed list keeps its element (the button controls it) but not its rows: a long tree stays light.
         <ul id={listId} hidden={!open} aria-label={`Sessions for ${task.title}`} className="ml-3 grid grid-cols-1 gap-px border-l border-sidebar-border pl-1">
+          {open ? <>
           {task.sessions.map(session => (
             <SessionRow key={session.id} taskId={task.id} session={session} current={currentSession === session.id && currentTask === task.id} />
           ))}
@@ -135,6 +131,10 @@ function TaskRow({
               </Link>
             </li>
           ) : null}
+          {terminals.map(row => (
+            <li key={row.id}><TerminalLink row={row} current={currentTerminal === row.id} pinned={pins.includes(row.id)} /></li>
+          ))}
+          </> : null}
         </ul>
       ) : null}
     </li>
@@ -142,7 +142,7 @@ function TaskRow({
 }
 
 function ProjectRow({
-  project, isOpen, toggle, currentProject, currentTask, currentSession,
+  project, isOpen, toggle, currentProject, currentTask, currentSession, running, currentTerminal, pins,
 }: {
   project: TreeProject;
   isOpen: (id: string, fallback: boolean) => boolean;
@@ -150,9 +150,13 @@ function ProjectRow({
   currentProject: string | null;
   currentTask: string | null;
   currentSession: string | null;
+  running: ReadonlyMap<string, ListedSession[]>;
+  currentTerminal: string | null;
+  pins: readonly string[];
 }) {
   const listId = useId();
-  const holdsCurrent = currentProject === project.id || project.tasks.some(task => task.id === currentTask);
+  // A project or task starts open when it holds the current page or a running terminal.
+  const holdsCurrent = currentProject === project.id || project.tasks.some(task => task.id === currentTask || running.has(task.id));
   const open = isOpen(project.id, holdsCurrent);
   const isCurrent = currentProject === project.id;
   return (
@@ -177,19 +181,22 @@ function ProjectRow({
         </Link>
       </div>
       <ul id={listId} hidden={!open} aria-label={`Tasks in ${project.name}`} className="ml-3 grid grid-cols-1 gap-px border-l border-sidebar-border pl-1">
-        {project.tasks.length === 0 ? (
+        {!open ? null : project.tasks.length === 0 ? (
           <li className="px-2 py-1 text-xs text-muted-foreground">No tasks yet</li>
         ) : project.tasks.map(task => (
           <TaskRow
             key={task.id}
             task={task}
-            open={isOpen(task.id, task.id === currentTask)}
-            onToggle={() => toggle(task.id, task.id === currentTask)}
+            open={isOpen(task.id, task.id === currentTask || running.has(task.id))}
+            onToggle={() => toggle(task.id, task.id === currentTask || running.has(task.id))}
             currentTask={currentTask}
             currentSession={currentSession}
+            terminals={running.get(task.id) ?? []}
+            currentTerminal={currentTerminal}
+            pins={pins}
           />
         ))}
-        {project.taskCount > project.tasks.length ? (
+        {open && project.taskCount > project.tasks.length ? (
           <li>
             <Link href={`/projects/${project.id}`} className={cn(ROW, IDLE, 'pl-2 text-muted-foreground')}>All {project.taskCount} tasks</Link>
           </li>
@@ -213,6 +220,9 @@ export function ProjectTree() {
   const overrides = readOverrides(usePreference(TREE_KEY));
   const filterId = useId();
   const headingId = useId();
+  const terminals = useTerminalList();
+  const currentTerminal = useCurrentTerminal();
+  const pins = parsePins(usePreference(WS_PINS_KEY));
 
   // A newer request supersedes an older one, so a slow reply never overwrites a fresh one.
   const sequence = useRef(0);
@@ -256,8 +266,19 @@ export function ProjectTree() {
   };
 
   const shown = tree ? filterTree(tree, query) : [];
+  // Running terminals by task, pinned first. A terminal whose task is not in the tree (an
+  // older or finished task, or one no longer registered) is listed after it, never dropped.
+  const terminalsByTask = new Map<string, ListedSession[]>();
+  for (const row of terminals ?? []) {
+    if (row.status !== 'running') continue;
+    terminalsByTask.set(row.taskId, [...(terminalsByTask.get(row.taskId) ?? []), row]);
+  }
+  for (const [taskId, rows] of terminalsByTask) terminalsByTask.set(taskId, orderSessions(rows, pins));
+  const inTree = new Set((tree ?? []).flatMap(project => project.tasks.map(task => task.id)));
+  const elsewhere = [...terminalsByTask.entries()].filter(([taskId]) => !inTree.has(taskId)).flatMap(([, rows]) => rows);
 
   return (
+    <>
     <section aria-labelledby={headingId} className="mb-4 collapsed:hidden">
       <h2 id={headingId} className="mb-1 flex h-6 items-center px-2">
         <Link
@@ -308,12 +329,24 @@ export function ProjectTree() {
                   currentProject={currentProject}
                   currentTask={currentTask}
                   currentSession={currentSession}
+                  running={terminalsByTask}
+                  currentTerminal={currentTerminal}
+                  pins={pins}
                 />
               ))}
             </ul>
           )}
+          {elsewhere.length > 0 && !filtering ? (
+            <ul aria-label="Terminals of other tasks" className="mt-1 grid grid-cols-1 gap-px">
+              {elsewhere.map(row => (
+                <li key={row.id}><TerminalLink row={row} current={currentTerminal === row.id} pinned={pins.includes(row.id)} showTask /></li>
+              ))}
+            </ul>
+          ) : null}
         </>
       )}
     </section>
+    {terminals ? <RecentlyStopped rows={terminals} pins={pins} /> : null}
+    </>
   );
 }

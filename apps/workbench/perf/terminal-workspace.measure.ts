@@ -40,7 +40,7 @@ async function shot(page: Page, name: string) {
 
 async function startShell(page: Page) {
   await page.getByRole('button', { name: 'New session', exact: true }).click();
-  await page.getByRole('region', { name: 'Kinds of session' }).getByRole('button', { name: /System shell/ }).click();
+  await page.getByRole('region', { name: 'Kinds of session' }).getByRole('button', { name: /^Terminal/ }).click();
 }
 
 test('terminal workspace timing and memory', async ({ page }) => {

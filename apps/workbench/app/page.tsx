@@ -1,44 +1,45 @@
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
-import { getState, phaseTitle } from '@ax-harness/core';
+import { ArrowRight, ListTodo, MessagesSquare } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { buttonVariants } from '@ax-harness/reference/components/ui/button';
 import { Denied } from '@/components/denied';
 import { HomeComposer } from '@/components/home-composer';
-import { EmptyState, PageBody, PageHeader, PageTitle, Section } from '@/components/page';
-import { checkTally, isActive, StatusBadge } from '@/components/task-summary';
+import { EmptyState, PageBody, PageHeader, Section } from '@/components/page';
+import { SessionStatusIndicator } from '@/components/session-status-indicator';
+import { isActive } from '@/components/task-summary';
 import { Unreadable } from '@/components/unreadable';
 import { formatWhen } from '@/lib/format';
 import { homeFeed, type FeedEntry } from '@/lib/home-feed';
-import { groupOf } from '@/lib/phase-groups';
 import { pageAccess, store } from '@/lib/server/context';
 import { providerStatus, templateSummaries } from '@/lib/server/workspace';
 
 export const dynamic = 'force-dynamic';
 
 const linkClass = 'inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring';
+const ROW = 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
 
 function entryHref(entry: FeedEntry): string {
   return entry.sessionId ? `/tasks/${entry.taskId}?session=${entry.sessionId}` : `/tasks/${entry.taskId}`;
 }
 
-function FeedList({ entries, label }: { entries: FeedEntry[]; label: string }) {
+/** What waits for the person: each row opens the session (or task) that needs them. */
+function AttentionList({ entries }: { entries: FeedEntry[] }) {
   return (
-    <ul aria-label={label} className="divide-y rounded-lg border">
+    <ul aria-label="Needs attention" className="divide-y rounded-lg border">
       {entries.map(entry => (
         <li key={`${entry.kind}:${entry.taskId}:${entry.sessionId ?? ''}`}>
-          <Link
-            href={entryHref(entry)}
-            className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-0.5 px-3 py-2.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          >
-            <span className="min-w-0 truncate text-sm font-medium">{entry.taskTitle}</span>
-            <span className={cn('text-xs whitespace-nowrap', entry.kind === 'turn-failed' || entry.kind === 'blocked' ? 'text-destructive' : 'text-muted-foreground')}>
-              {entry.note}
+          <Link href={entryHref(entry)} className={ROW}>
+            <SessionStatusIndicator status={entry.status} />
+            <span className="grid min-w-0">
+              <span className="truncate text-sm font-medium">{entry.taskTitle}</span>
+              <span className="truncate text-xs text-muted-foreground">
+                <span className={cn(entry.status.kind === 'failed' && 'text-destructive', entry.status.kind === 'approval' && 'text-foreground')}>{entry.note}</span>
+                {' · '}{entry.projectName}{entry.label ? ` · ${entry.label}` : ''}
+              </span>
             </span>
-            <span className="min-w-0 truncate text-xs text-muted-foreground">
-              {entry.projectName}{entry.label ? ` · ${entry.label}` : ''}
+            <span className="inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap">
+              {entry.sessionId ? 'Open session' : 'Open task'}<ArrowRight className="size-3.5" aria-hidden />
             </span>
-            <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">{formatWhen(entry.at)}</span>
           </Link>
         </li>
       ))}
@@ -46,11 +47,41 @@ function FeedList({ entries, label }: { entries: FeedEntry[]; label: string }) {
   );
 }
 
+/** Recent tasks and conversations together; each row still says which one it is. */
+function ContinueList({ entries }: { entries: FeedEntry[] }) {
+  return (
+    <ul aria-label="Continue working" className="divide-y rounded-lg border">
+      {entries.map(entry => {
+        const conversation = entry.kind === 'conversation';
+        const Kind = conversation ? MessagesSquare : ListTodo;
+        return (
+          <li key={`${entry.taskId}:${entry.sessionId ?? ''}`}>
+            <Link href={entryHref(entry)} className={ROW}>
+              <Kind className="size-4 text-muted-foreground" aria-hidden />
+              <span className="grid min-w-0">
+                <span className="truncate text-sm font-medium">
+                  <span className="sr-only">{conversation ? 'Conversation: ' : 'Task: '}</span>{entry.taskTitle}
+                </span>
+                <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  <SessionStatusIndicator status={entry.status} showLabel={conversation} className="shrink-0" />
+                  <span className="truncate">
+                    {conversation ? '' : `${entry.note} · `}{entry.projectName}{entry.label ? ` · ${entry.label}` : ''}
+                  </span>
+                </span>
+              </span>
+              <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">{formatWhen(entry.at)}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /**
- * Home starts work and answers "what was I doing?": the composer first, then what is
- * waiting for the person, the task worked on last (its own edits or its sessions'
- * turns, whichever is later), and their recent conversations.
- * Everything listed is derived from the records; nothing here is stored.
+ * Home: Quick Start, then what needs the person (only when something does), then what
+ * they were working on. Everything listed is derived from the records; nothing here is
+ * stored.
  */
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ project?: string | string[]; template?: string | string[] }> }) {
   const access = await pageAccess();
@@ -63,16 +94,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     templateSummaries(),
     providerStatus(),
   ]);
-  const projectName = new Map(projects.map(project => [project.id, project.name]));
-  // Latest activity counts a session's turns as work on its task, as the sidebar tree does.
-  const lastActive = new Map(tasks.map(task => [task.id, task.updatedAt]));
-  for (const session of sessions) {
-    if ((lastActive.get(session.taskId) ?? '') < session.updatedAt) lastActive.set(session.taskId, session.updatedAt);
-  }
-  const active = tasks.filter(isActive).sort((a, b) => lastActive.get(b.id)!.localeCompare(lastActive.get(a.id)!));
-  const current = active[0];
   const feed = homeFeed(projects, tasks, sessions, new Map(templates.map(template => [template.id, template.title])));
-  const latestSession = current ? sessions.filter(session => session.taskId === current.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] : undefined;
+  // Quick Start defaults to the project of the most recent work.
+  const latest = [...feed.attention, ...feed.continue].sort((a, b) => b.at.localeCompare(a.at))[0];
+  const latestProject = latest ? tasks.find(task => task.id === latest.taskId)?.projectId ?? null : tasks.filter(isActive)[0]?.projectId ?? null;
 
   // The sidebar's "New task in …" links name the project to start in.
   const params = await searchParams;
@@ -85,12 +110,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     <>
       <PageHeader current="Home" />
       <PageBody className="mx-auto grid max-w-3xl grid-cols-1 gap-8">
-        <PageTitle description="Start a session, or pick up where you left off.">Home</PageTitle>
+        <h1 className="sr-only">Home</h1>
         <Unreadable records={[...unreadable, ...unreadableTasks]} />
 
         {projects.length === 0 ? (
           <EmptyState title="Register a repository to start">
-            <p className="mb-3">Axio records tasks against local repositories. It reads only known manifest files to describe a project, never source code.</p>
+            <p className="mb-3">Axio records tasks against local repositories.</p>
             <Link href="/projects" className={buttonVariants()}>Register a project</Link>
           </EmptyState>
         ) : (
@@ -98,59 +123,29 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <HomeComposer
               key={`${chosenProject ?? 'default'}:${chosenTemplate ?? ''}`}
               projects={projects.map(({ id, name }) => ({ id, name }))}
-              defaultProjectId={chosenProject ?? current?.projectId ?? null}
+              defaultProjectId={chosenProject ?? latestProject}
               initialTemplateId={chosenTemplate}
               templates={templates}
               providers={providers}
             />
 
             {feed.attention.length > 0 ? (
-              <Section title="Needs you" id="attention-heading">
-                <FeedList entries={feed.attention} label="Needs you" />
+              <Section title="Needs attention" id="attention-heading">
+                <AttentionList entries={feed.attention} />
               </Section>
             ) : null}
 
             <Section
-              title="Continue"
+              title="Continue working"
               id="continue-heading"
-              actions={active.length > 1 ? <Link href="/tasks" className={linkClass}>All open tasks <ArrowRight className="size-3.5" aria-hidden /></Link> : undefined}
+              actions={<Link href="/tasks" className={linkClass}>View all{feed.openCount > feed.continue.length ? ` ${feed.openCount}` : ''} <ArrowRight className="size-3.5" aria-hidden /></Link>}
             >
-              {current ? (
-                <div className="grid grid-cols-1 gap-3 rounded-lg border p-4">
-                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">{projectName.get(current.projectId) ?? current.projectId}</p>
-                      <p className="text-base font-semibold break-words">{current.title}</p>
-                    </div>
-                    <StatusBadge status={current.status} />
-                  </div>
-                  <p className="text-sm">
-                    <span className="font-medium">{groupOf(current.phase)?.title}</span>
-                    <span className="text-muted-foreground"> · {phaseTitle(current.phase)} · {checkTally(current)}</span>
-                  </p>
-                  <p className="text-sm text-muted-foreground">{getState(current.phase)?.description}</p>
-                  <div>
-                    <Link href={latestSession ? `/tasks/${current.id}?session=${latestSession.id}` : `/tasks/${current.id}`} className={buttonVariants()}>
-                      {latestSession ? 'Continue conversation' : 'Open task'} <ArrowRight aria-hidden />
-                    </Link>
-                  </div>
-                </div>
+              {feed.continue.length > 0 ? (
+                <ContinueList entries={feed.continue} />
               ) : (
-                <EmptyState title="No open tasks">
-                  <p>Describe one above to start.</p>
-                </EmptyState>
+                <p className="text-sm text-muted-foreground">{feed.attention.length > 0 ? 'Nothing else open.' : 'No open tasks. Describe one above to start.'}</p>
               )}
             </Section>
-
-            {feed.recent.length > 0 ? (
-              <Section
-                title="Recent conversations"
-                id="recent-heading"
-                actions={<Link href="/sessions" className={linkClass}>All sessions <ArrowRight className="size-3.5" aria-hidden /></Link>}
-              >
-                <FeedList entries={feed.recent} label="Recent conversations" />
-              </Section>
-            ) : null}
           </>
         )}
       </PageBody>

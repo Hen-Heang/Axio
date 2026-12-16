@@ -512,7 +512,7 @@ includes explicitly allowlisted safe files.
 ### Unified local workspace
 
 Start Axio with `npm run axio` (`npm run workbench` also works). The **Engineering**
-group in the sidebar holds the read-only reference: overview, architecture and workflow,
+reference, opened from Search (⌘K) or Settings → About, holds the read-only reference: overview, architecture and workflow,
 agents, skills, profiles, policies and tools, quality gates, evals and example runs,
 adoption, configuration and docs. These views describe the harness; they are not
 evidence about your tasks. Axio is local only: never deploy it.

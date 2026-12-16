@@ -85,7 +85,7 @@ test('tabs, split and grid show up to four; a fifth is refused; the × stops one
 
   await layout.getByRole('button', { name: 'Single' }).click();
   await expect(visible).toHaveCount(1);
-  await layout.getByRole('button', { name: 'Split' }).click();
+  await layout.getByRole('button', { name: 'Side by side' }).click();
   await expect(visible).toHaveCount(2);
   await layout.getByRole('button', { name: 'Grid' }).click();
   await expect(visible).toHaveCount(4);
@@ -95,7 +95,7 @@ test('tabs, split and grid show up to four; a fifth is refused; the × stops one
   await expect(terminal.section.getByRole('alert')).toContainText('A task can have 4 terminals');
   await expect(terminal.tabs).toHaveCount(4);
 
-  await terminal.section.getByRole('button', { name: 'Stop and close Test shell 2' }).click();
+  await terminal.section.getByRole('button', { name: 'Close Test shell 2' }).click();
   await expect(terminal.tabs).toHaveCount(3);
   await expect(terminal.tabs.filter({ hasText: 'Test shell 2' })).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
@@ -149,7 +149,7 @@ test('two pages on one task share its terminals: opened in one, typed in the oth
   await typeInto(second, there.screen(0), 'from the second page');
   await expect(here.screen(0)).toContainText('fake-shell echo: from the second page');
 
-  await there.section.getByRole('button', { name: 'Stop and close Test shell 1' }).click();
+  await there.section.getByRole('button', { name: 'Close Test shell 1' }).click();
   await expect(there.tabs).toHaveCount(0);
   await expect(here.tabs).toHaveCount(0);
   await expect(here.section.getByText(/No terminal open/)).toBeVisible();
