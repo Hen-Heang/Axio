@@ -15,6 +15,7 @@
   },
   "scripts": {
     "prepare": "npm run build --workspace @ax-harness/core",
+    "postinstall": "node apps/workbench/scripts/pty-permissions.mjs",
     "axio": "node apps/workbench/scripts/launch.mjs start --build-if-needed",
     "axweft": "npm run axio --",
     "workbench": "npm run axio --",

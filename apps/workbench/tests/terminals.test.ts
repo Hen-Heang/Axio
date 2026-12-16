@@ -233,6 +233,23 @@ test('terminals started together cannot pass the limits, and still get distinct 
   for (let index = 0; index < MAX_PER_TASK + 2; index += 1) assert.equal((await failing.create(taskId) as { status: number }).status, 503);
 });
 
+test('a shell that cannot be spawned explains how to restore node-pty\'s spawn-helper', async () => {
+  const { store, taskId } = await setup();
+  const env = { SHELL: '/bin/zsh' };
+  const check = present('/bin/zsh');
+  const blocked = new TerminalManager(store, { env, platform: 'darwin', spawn: () => { throw new Error('posix_spawnp failed.'); }, check, killTree: () => undefined });
+  const refused = await blocked.create(taskId);
+  assert.ok(!refused.ok);
+  assert.equal(refused.status, 503);
+  assert.match(refused.error, /^The shell could not be started: posix_spawnp failed\. Run npm install in the Axio folder/);
+
+  // Another failure keeps its own message, with nothing added.
+  const other = new TerminalManager(store, { env, platform: 'darwin', spawn: () => { throw new Error('no pty'); }, check, killTree: () => undefined });
+  const failed = await other.create(taskId);
+  assert.ok(!failed.ok);
+  assert.equal(failed.error, 'The shell could not be started: no pty');
+});
+
 test('a task feed carries every terminal of the task: snapshot, output, exit, open and close', async () => {
   const { store, taskId } = await setup();
   const other = await setup();

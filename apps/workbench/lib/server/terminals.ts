@@ -312,7 +312,11 @@ export class TerminalManager {
       const spawn = this.options.spawn ?? await loadPty();
       pty = spawn(shell.file, shell.args, { cwd, cols, rows, env });
     } catch (error) {
-      return { ok: false, status: 503, error: `The shell could not be started: ${(error as Error).message}` };
+      const message = `The shell could not be started: ${(error as Error).message}`;
+      // npm can install node-pty's spawn-helper without execute permission, and then
+      // every spawn fails this way. The root postinstall restores it.
+      const reported = /posix_spawnp/.test(message) ? `${message.replace(/\.$/, '')}. Run npm install in the Axio folder to restore node-pty's spawn-helper permission, then try again.` : message;
+      return { ok: false, status: 503, error: reported };
     }
 
     // Titles are chosen now, after the waits, so terminals started together still differ.
