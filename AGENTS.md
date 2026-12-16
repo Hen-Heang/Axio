@@ -62,7 +62,10 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   and never written to disk; every terminal ends when it is closed or the workbench
   stops. Claude is not started in a terminal by the workbench, and no client's settings
   (such as `~/.claude`) are changed. A terminal runs as the person and is not a sandbox.
-  See `docs/axio-phase-3-terminal.md`.
+  The Terminal workspace (`/terminals`) shows the same terminals at full size and starts
+  nothing on its own; it lists AI CLIs (Claude Code, Codex, Gemini) only as commands the
+  person may copy and type, and a rename is a label that runs nothing.
+  See `docs/axio-phase-3-terminal.md` and `docs/axio-terminal-workspace.md`.
 - **Project files** are readable in the Code view, by the person's decision of
   2026-12-15, read-only: only paths Git lists for the task's registered project root
   (tracked and untracked, without ignored files), never credential-like paths, AX run

@@ -359,6 +359,44 @@ inside a terminal. Whether it is shown and the layout are per-browser preference
 - Claude stays in the conversation. Nothing starts `claude` in a terminal, and nothing
   reads what a terminal shows into a prompt.
 
+#### Terminal workspace
+
+**Terminal** in the sidebar (`/terminals`) shows the same task terminals at full size;
+the expand button in the task panel opens it on that task. It adds nothing on the
+server: same TerminalManager, same SSE stream, same limits (four per task, twelve in
+all). See [axio-terminal-workspace.md](axio-terminal-workspace.md) for the design,
+diagrams and measurements.
+
+- The page is a slim toolbar, a tab strip, the terminals and a one-line status bar.
+  The toolbar's breadcrumb (*project / task*) opens a searchable list of every
+  project's tasks. Each tab is one terminal (pinned first) with its state dot; its menu
+  renames it (a label only; double-click also renames), pins it (a per-browser
+  preference) or **stops** it (its process tree ends and its output stays on screen),
+  and its × **closes** it (ended and forgotten). The status bar shows the connection,
+  the count (n/4) and the active terminal's folder.
+- Terminals are always dark, in the light theme too, with one ANSI palette; the task
+  panel's terminals use the same surface.
+- Layouts: **Single**, **Side by side**, **Stacked**, **Main and side** and **Grid**,
+  resizable by dragging the bar between panels or with the arrow keys when it has
+  focus. **Focus mode** covers the whole window, sidebar included, with one terminal. Below 768 px one terminal
+  shows at a time. An empty panel shows a button and starts nothing until it is clicked.
+- **Alt+1** to **Alt+4** focus a session, even from inside a terminal.
+- **+ Shell** at the end of the tabs starts the person's shell; its caret (**New
+  session**) offers **System shell**, which Axio starts, and lists Claude Code,
+  Codex CLI and Gemini CLI as *Start it yourself*, with the command to copy and type in a
+  shell you opened. Axio never types a command into a terminal and never starts an AI
+  client there. *Running elsewhere* lists running terminals of other tasks.
+- States are what Axio knows: *Starting*, *Running*, *Exited · code N*, *Exited ·
+  stopped*, *Error* (a start that failed) and *Disconnected* (the page's stream is lost;
+  the server's terminals keep running). There is no *working*, *waiting* or *completed*:
+  nothing reads terminal output, and an exit code is not evidence that work was done.
+- The task and the active terminal are in the URL, so a refresh returns to the same
+  running terminal, redrawn from what the server kept. Layout, split size, pins, focus
+  mode and the last task are per-browser preferences.
+- The sidebar's **Active sessions** lists open terminals by name and state, from
+  `GET /api/terminals` (no output). It holds no connection: it reloads on navigation,
+  when this window changes a terminal, and when the window regains focus.
+
 The lifecycle's twelve states are shown as seven working phases (Define, Investigate,
 Plan, Implement, Verify, Review, Deliver) with the exact state written underneath. The
 record still stores the exact state and only `canTransition` decides moves; the grouping

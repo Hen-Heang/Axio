@@ -128,7 +128,7 @@ test('Ctrl+` hides and shows the panel, keeps the shell running, and a shell tha
 
   await typeInto(page, terminal.screen(0), 'exit');
   await expect(terminal.screen(0)).toContainText('Process exited with code 3.');
-  await expect(terminal.tabs.first()).toContainText('exited');
+  await expect(terminal.tabs.first()).toContainText('Exited · code 3');
   await closeAll(page, task!.id);
 });
 

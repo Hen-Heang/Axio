@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Suspense, useId, useState } from 'react';
 import {
-  BookText, Bot, ChevronRight, FolderGit2, House, Library, ListTodo, Plus, Search, Settings, type LucideIcon,
+  BookText, Bot, ChevronRight, FolderGit2, House, Library, ListTodo, Plus, Search, Settings, SquareTerminal, type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
+import { ActiveSessions } from './active-sessions';
 import { ENGINEERING_ROOT, ENGINEERING_SECTIONS, activeSection, isEngineeringPath } from './engineering-sections';
 import { openPalette } from './command-palette';
 import { ProjectTree } from './project-tree';
@@ -21,14 +22,20 @@ interface Item {
 }
 
 /*
- * Tools for managing work. The project tree above them is how a person returns to
- * active work; these are the full lists. Only screens that exist are listed.
+ * The sidebar, top to bottom: Workspace (the screens for doing work, the Terminal
+ * workspace among them), Projects (the tree of projects, tasks and AI sessions), Active
+ * sessions (open terminals), History (past AI conversations), Engineering, Settings.
+ * Only screens that exist are listed.
  */
 const WORKSPACE: Item[] = [
   { label: 'Home', Icon: House, href: '/', match: path => path === '/' },
+  { label: 'Terminal', Icon: SquareTerminal, href: '/terminals', match: path => path === '/terminals' },
   { label: 'Tasks', Icon: ListTodo, href: '/tasks', match: path => path === '/tasks' },
-  { label: 'AI Sessions', Icon: Bot, href: '/sessions', match: path => path === '/sessions' },
   { label: 'Prompt Library', Icon: BookText, href: '/prompts', match: path => path === '/prompts' },
+];
+
+const HISTORY: Item[] = [
+  { label: 'AI Sessions', Icon: Bot, href: '/sessions', match: path => path === '/sessions' },
 ];
 
 /** The project tree has no room in the icon rail; one icon opens the projects screen. */
@@ -150,16 +157,23 @@ export function SidebarNav() {
         </button>
       </div>
       <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+        <div className="mb-4">
+          <h2 className={cn(GROUP_LABEL, 'mb-1 px-2 collapsed:sr-only')}>Workspace</h2>
+          <ul className="grid grid-cols-1 gap-0.5">
+            {WORKSPACE.map(item => <NavItem key={item.label} item={item} pathname={pathname} />)}
+          </ul>
+        </div>
         <Suspense fallback={null}>
           <ProjectTree />
         </Suspense>
         <ul className="mb-4 hidden collapsed:grid">
           <NavItem item={PROJECTS_RAIL} pathname={pathname} />
         </ul>
+        <ActiveSessions />
         <div className="mb-4">
-          <h2 className={cn(GROUP_LABEL, 'mb-1 px-2 collapsed:sr-only')}>Workspace</h2>
+          <h2 className={cn(GROUP_LABEL, 'mb-1 px-2 collapsed:sr-only')}>History</h2>
           <ul className="grid grid-cols-1 gap-0.5">
-            {WORKSPACE.map(item => <NavItem key={item.label} item={item} pathname={pathname} />)}
+            {HISTORY.map(item => <NavItem key={item.label} item={item} pathname={pathname} />)}
           </ul>
         </div>
         <EngineeringGroup pathname={pathname} />

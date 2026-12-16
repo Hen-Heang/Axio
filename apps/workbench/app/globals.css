@@ -38,3 +38,18 @@
   background-color: #fbbf24;
   color: #0c0a09;
 }
+
+/*
+ * Terminal surfaces stay dark in both themes, as most terminal workspaces do: a shell's
+ * own colours assume a dark background, and the terminal reads as the working area
+ * against the lighter or darker page around it. Used by the task panel and /terminals.
+ */
+:root {
+  --term-bg: #0b0e14;
+  --term-head: #11161e;
+  --term-line: #232a35;
+  --term-line-strong: #3a4556;
+  --term-fg: #d5dce6;
+  --term-muted: #8b95a5;
+  --term-accent: #6ea8ff;
+}

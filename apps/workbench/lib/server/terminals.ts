@@ -36,6 +36,8 @@ export const SCROLLBACK_BYTES = 512 * 1024;
 /** One input request: a paste larger than this is refused rather than split. */
 export const MAX_INPUT_BYTES = 16 * 1024;
 export const COLS = { min: 10, max: 500 };
+/** A terminal's name, as the person renames it. */
+export const MAX_TITLE = 60;
 export const ROWS = { min: 3, max: 200 };
 
 /** The primary device-attributes query, and the answer xterm.js gives to it. */
@@ -56,6 +58,8 @@ export interface TerminalInfo {
   cwd: string;
   status: 'running' | 'exited';
   exitCode: number | null;
+  /** True when the person stopped it; its exit code then says nothing about a command. */
+  stopped: boolean;
   createdAt: string;
 }
 
@@ -65,7 +69,8 @@ export type TerminalMessage = { type: 'data'; data: string } | { type: 'exit'; e
 export type TaskTerminalEvent =
   | { type: 'opened'; terminal: TerminalInfo }
   | { type: 'data'; id: string; data: string }
-  | { type: 'exit'; id: string; exitCode: number | null }
+  | { type: 'exit'; id: string; exitCode: number | null; stopped: boolean }
+  | { type: 'renamed'; id: string; title: string }
   | { type: 'closed'; id: string };
 
 /** The part of a node-pty process the manager uses, so tests can supply their own. */
@@ -116,6 +121,17 @@ export async function chooseShell(platform: NodeJS.Platform, env: Environment, c
     if (file && await check(file)) return { file, args: ['-l'], name: basename(file) };
   }
   return null;
+}
+
+/**
+ * A name the person typed: control characters removed, whitespace collapsed, trimmed,
+ * at most MAX_TITLE characters. Null when nothing is left.
+ */
+export function cleanTitle(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  return [...text].slice(0, MAX_TITLE).join('').trim();
 }
 
 function clamp(value: unknown, range: { min: number; max: number }, fallback: number): number {
@@ -247,6 +263,11 @@ export class TerminalManager {
     return [...this.terminals.values()].filter(item => item.info.taskId === taskId).map(item => ({ ...item.info }));
   }
 
+  /** Every terminal, of every task, oldest first. */
+  listAll(): TerminalInfo[] {
+    return [...this.terminals.values()].map(item => ({ ...item.info }));
+  }
+
   get size(): number {
     return this.terminals.size;
   }
@@ -303,6 +324,7 @@ export class TerminalManager {
       cwd,
       status: 'running',
       exitCode: null,
+      stopped: false,
       createdAt: new Date().toISOString(),
     };
     const terminal: Terminal = { info, pty, chunks: [], bytes: 0, listeners: new Set() };
@@ -331,12 +353,12 @@ export class TerminalManager {
       this.emit(taskId, { type: 'data', id: info.id, data });
     });
     pty.onExit(event => {
-      // A terminal that was closed has already said so.
-      if (!this.terminals.has(info.id)) return;
+      // A terminal that was closed or stopped has already said so.
+      if (!this.terminals.has(info.id) || info.status === 'exited') return;
       info.status = 'exited';
       info.exitCode = typeof event.exitCode === 'number' ? event.exitCode : null;
       for (const listener of terminal.listeners) listener({ type: 'exit', exitCode: info.exitCode });
-      this.emit(taskId, { type: 'exit', id: info.id, exitCode: info.exitCode });
+      this.emit(taskId, { type: 'exit', id: info.id, exitCode: info.exitCode, stopped: false });
     });
     this.emit(taskId, { type: 'opened', terminal: { ...info } });
     return { ok: true, value: { ...info } };
@@ -363,6 +385,32 @@ export class TerminalManager {
       }
     }
     return { ok: true, value: null };
+  }
+
+  /**
+   * Ends the terminal's process tree but keeps it, with its output, until it is closed,
+   * so what it printed can still be read. Stopping one that has exited changes nothing.
+   */
+  stop(id: unknown): TerminalResult<TerminalInfo> {
+    const terminal = this.find(id);
+    if (!terminal) return { ok: false, status: 404, error: 'No such terminal.' };
+    if (terminal.info.status === 'running') {
+      terminal.info.stopped = true;
+      this.end(terminal, false);
+      this.emit(terminal.info.taskId, { type: 'exit', id: terminal.info.id, exitCode: terminal.info.exitCode, stopped: true });
+    }
+    return { ok: true, value: { ...terminal.info } };
+  }
+
+  /** Gives a terminal the name the person chose. It is a label only: nothing runs. */
+  rename(id: unknown, title: unknown): TerminalResult<TerminalInfo> {
+    const terminal = this.find(id);
+    if (!terminal) return { ok: false, status: 404, error: 'No such terminal.' };
+    const clean = cleanTitle(title);
+    if (!clean) return { ok: false, status: 400, error: `Send a name of 1 to ${MAX_TITLE} characters as \`title\`.` };
+    terminal.info.title = clean;
+    this.emit(terminal.info.taskId, { type: 'renamed', id: terminal.info.id, title: clean });
+    return { ok: true, value: { ...terminal.info } };
   }
 
   /** Ends the terminal's process tree and forgets it, with its output. */
