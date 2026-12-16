@@ -164,6 +164,8 @@ test('sessions start, rename, pin, stop, close, survive a reload, and appear in 
   await expect(page.getByRole('button', { name: 'Leave focus mode' })).toBeVisible();
   await page.getByRole('button', { name: 'Leave focus mode' }).click();
   await expect(page.locator('[data-focus="on"]')).toHaveCount(0);
+  // Leaving gives the page its own scrolling back.
+  expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('');
 
   // The conversation is one click away.
   await expect(page.getByRole('link', { name: 'Conversation', exact: true })).toHaveAttribute('href', `/tasks/${task!.id}`);
@@ -175,6 +177,8 @@ test('the task panel and the workspace show the same terminals', async ({ page }
   await page.goto(`/tasks/${task!.id}`);
   const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Terminal', exact: true }) });
   await section.getByRole('button', { name: 'New terminal' }).click();
+  // xterm draws only while a screen is in view; the panel can sit below the fold.
+  await section.locator('[data-terminal]').first().scrollIntoViewIfNeeded();
   await expect(section.locator('[data-terminal]').first()).toContainText('FAKE-SHELL');
   await section.locator('[data-terminal]').first().click();
   await page.keyboard.type('typed under the conversation');
