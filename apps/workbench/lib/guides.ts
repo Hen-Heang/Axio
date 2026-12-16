@@ -6,7 +6,7 @@ export const GUIDES_ROOT = '/engineering/guides';
 export const GUIDE_LINKS: GuideLinks = {
   guide: (slug, anchor) => `${GUIDES_ROOT}/${slug}${anchor ? `#${anchor}` : ''}`,
   reference: path => `/engineering${path}`,
-  // Axweft is already running, so installing the CLI is the repository's job to explain.
+  // Axio is already running, so installing the CLI is the repository's job to explain.
   install: 'https://github.com/Hen-Heang/ax-engineering-harness#installation',
 };
 

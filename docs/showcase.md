@@ -45,7 +45,7 @@ Axio itself is never hosted; this site describes it.
 - `robots.txt`, `sitemap.xml`, `icon.svg` and `og.png`; every page has its own title,
   description and a canonical address on the production domain.
 
-The guides and their layout live in `@ax-harness/reference`, so Axweft shows the same
+The guides and their layout live in `@ax-harness/reference`, so Axio shows the same
 pages under `/engineering/guides`. `guides/*` holds each guide's content,
 `components/docs/` the shell (a grouped sidebar that becomes a disclosure menu in narrow
 space, an "On this page" outline in wide space, and previous/next links in sidebar
@@ -53,7 +53,7 @@ order), and `styles/docs.css` the typography. A guide never writes an address: i
 every link from the `GuideLinks` the app passes in, which the showcase defines in
 `components/docs-nav.ts`. The install page stays here, because only the showcase needs
 it. The layout follows the width of its container rather than the window, so it fits
-beside Axweft's sidebar.
+beside Axio's sidebar.
 
 Product statements live in one file, `apps/showcase/lib/content.ts`, so the pages cannot
 disagree; each was checked against `docs/workbench.md` and the source when written.
