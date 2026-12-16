@@ -4,7 +4,9 @@ Axio is the product name of the local AI engineering workspace. Package names, d
 
 ## Unified engineering reference
 
-Run `npm run axio` or the compatible `npm run workbench`. Open the engineering reference from Search (⌘K or Ctrl+K) or **Settings → About** to browse the former console's reference views inside the local application; on its pages a row of sections moves between them. They are grouped into ten sections (Overview, Architecture, Agents, Skills, Profiles, Policies & Tools, Quality, Adoption, Configuration, Docs); a section with several pages, such as Quality (gates, evals, example runs), shows tabs between them. The reference routes are namespaced under `/engineering` so they do not conflict with local projects or tasks. They use the existing allowlisted catalog and do not read project records or execute tools. Each page checks the local access guard. Example runs, evaluations and simulations remain examples, not evidence of actual execution.
+Run `npm run axio` or the compatible `npm run workbench`. Open the engineering reference from Search (⌘K or Ctrl+K) or **Settings → About** to browse the former console's reference views inside the local application; on its pages a row of sections moves between them. They are grouped into eleven sections (Overview, Architecture, Agents, Skills, Profiles, Policies & Tools, Quality, Adoption, Configuration, Docs, Guides); a section with several pages, such as Quality (gates, evals, example runs), shows tabs between them. The reference routes are namespaced under `/engineering` so they do not conflict with local projects or tasks. They use the existing allowlisted catalog and do not read project records or execute tools. Each page checks the local access guard. Example runs, evaluations and simulations remain examples, not evidence of actual execution.
+
+**Guides** (`/engineering/guides`) are the developer guides the static showcase publishes under `/getting-started`: adopting a project, the Learn guides (engineering foundations, following one request, debugging, learning a new codebase and a prompt library for work), the daily Git workflow, keeping the decisions, task briefs, reviewing an AI change, tracing a feature and the CLI commands. Their content and layout live in `@ax-harness/reference`; Axio supplies only the addresses (`lib/guides.ts`). They link to the repository and the Engineering Lab on the web, which are the only external links in Axio; the existing `Referrer-Policy: no-referrer` header means following one sends no local address.
 
 Axio is the repository's only application. The public `apps/web` console was retired on 2026-11-30 after its views, tests and navigation had moved here; its last version is the tag `archive/web-console-v0.3.0`, and [its documentation](web-console.md) is kept as a record. `npm run axio` starts Axio, `npm run dev` develops it, and `npm run build`, `test`, `lint`, `e2e` and `check` cover the harness core, the CLI and Axio.
 
@@ -666,7 +668,7 @@ turn; nothing loops, retries or runs in the background.
   exact-plan confirmation still required before a run, the keyboard and the palette
   switching views, a 390 px layout without sideways scrolling, axe checks of the Code
   and Review views, and the access check for every view. Every engineering reference page,
-  listed in `e2e/engineering-routes.ts` with two configuration details, is in the width,
+  listed in `e2e/engineering-routes.ts` with two configuration details and three guides, is in the width,
   landmark and axe checks at every width and in both schemes, and is reached from Search,
   Settings → About and its own section row. `engineering.spec.ts` covers those ways in, the section tabs, and
   the keyboard use of definition lists and the adoption simulator. `settings.spec.ts` covers

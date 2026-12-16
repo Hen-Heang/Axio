@@ -62,6 +62,8 @@ for (const scheme of ['light', 'dark'] as const) {
 // The engineering reference: every page, in both schemes, at every width.
 for (const scheme of ['light', 'dark'] as const) {
   test(`every engineering page has no detectable violations (${scheme})`, async ({ page }) => {
+    // One test visits every page, so its budget grows with the list rather than a fixed 30 s.
+    test.setTimeout(10_000 + ENGINEERING_ROUTES.length * 2_500);
     await page.emulateMedia({ colorScheme: scheme });
     await unlock(page);
     for (const path of ENGINEERING_ROUTES) {

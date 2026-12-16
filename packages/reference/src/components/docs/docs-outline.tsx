@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { cn } from '@ax-harness/reference/lib/utils';
+import { cn } from '../../lib/utils';
 
 /**
  * "On this page": the guide's sections, with the one being read marked. The marker follows
