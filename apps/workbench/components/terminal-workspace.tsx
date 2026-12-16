@@ -603,6 +603,15 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
   const storedLayout = (taskId ? memory[taskId]?.layout : undefined) ?? lastLayout;
   const focus = usePreference(WS_FOCUS_KEY) === 'on';
   const layout: WorkspaceLayout = narrow || focus ? 'single' : storedLayout;
+  // Focus mode covers the window, so the page behind it must not scroll: where scrollbars
+  // always show (Windows, or macOS set that way) a long page's scrollbar would stay beside it.
+  useEffect(() => {
+    if (!focus) return;
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = 'hidden';
+    return () => { root.style.overflow = before; };
+  }, [focus]);
   const ratio = parseRatio(usePreference(WS_RATIO_KEY));
   const grid = useRef<HTMLDivElement>(null);
 
