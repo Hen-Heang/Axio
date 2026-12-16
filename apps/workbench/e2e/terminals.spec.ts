@@ -144,6 +144,9 @@ test('two pages on one task share its terminals: opened in one, typed in the oth
   await expect(here.screen(0)).toContainText('FAKE-SHELL');
   // The other page learns of it from its own event stream, without a reload.
   await expect(there.tabs).toHaveCount(1);
+  // xterm draws only while a screen is in view, and nothing has scrolled this page to
+  // its terminal panel, so look at it the way a person would before reading it.
+  await there.screen(0).scrollIntoViewIfNeeded();
   await expect(there.screen(0)).toContainText('FAKE-SHELL');
 
   await typeInto(second, there.screen(0), 'from the second page');
