@@ -2,6 +2,7 @@ import { readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { isIdentifier } from '@ax-harness/core';
 import { applyResult, readiness, type ResultInput } from '@/lib/work/verification';
+import { revisionSince } from '@/lib/work/revisions';
 import { summaryDraft, type SummaryFormat, type SummaryLanguage } from '@/lib/work/summary';
 import { assembleContext, CONTEXT_PRESETS, contextSections } from '@/lib/work/context';
 import { isFailing, REVIEW_STATE_LABEL, reviewStatus, type ReviewStatus } from '@/lib/work/review-state';
@@ -421,7 +422,8 @@ export class WorkService {
       if (!record) return fail(404, 'No such TRD in Axio.');
       const criterion = record.remote?.acceptanceCriteria.find(entry => entry.id === criterionId);
       if (!criterion) return fail(404, 'No such acceptance criterion. Refresh the TRD first.');
-      const result = applyResult(record.local.results[criterion.id], input, criterion.text, this.work.timestamp());
+      // The same rules as every other path: evidence must belong to the criterion as it is now.
+      const result = applyResult(record.local.results[criterion.id], input, criterion, this.work.timestamp(), revisionSince(record)[criterion.id]);
       if (!result.ok) return fail(400, result.error);
       const next = { ...record, local: { ...record.local, results: { ...record.local.results, [criterion.id]: result.value } } };
       await this.work.save(next, connection.cacheRemote);
@@ -465,6 +467,7 @@ export class WorkService {
       title: record.remote?.title ?? record.externalId,
       criteria: record.remote?.acceptanceCriteria ?? [],
       results: record.local.results,
+      since: revisionSince(record),
       notes: record.local.notes,
       unresolvedReview: unresolvedReview(record),
       ...(changedFiles === undefined ? {} : { changedFiles }),
@@ -496,7 +499,7 @@ export function unresolvedReview(record: WorkRecord): number {
 export { isFailing };
 
 export function recordReadiness(record: WorkRecord) {
-  return readiness(record.remote?.acceptanceCriteria ?? [], record.local.results, unresolvedReview(record));
+  return readiness(record.remote?.acceptanceCriteria ?? [], record.local.results, unresolvedReview(record), revisionSince(record));
 }
 
 /**

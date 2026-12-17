@@ -51,7 +51,7 @@ test('JUnit XML: cases, failures, skipped and entities are read as text', () => 
 });
 
 test('evidence categories: a build never passes a criterion; one JUnit test may support several criteria', () => {
-  const text = 'Given A, expected B';
+  const text = { id: 'AC-01', text: 'Given A, expected B' };
   const build = applyResult(undefined, { state: 'passed', evidence: { kind: 'tool', category: 'gradle-build', text: './gradlew build OK' } }, text, NOW);
   assert.equal(build.ok, false);
   assert.match(build.ok ? '' : build.error, /compiles, not that this criterion is met/);
@@ -59,8 +59,8 @@ test('evidence categories: a build never passes a criterion; one JUnit test may 
   assert.equal(applyResult(undefined, { state: 'passed', evidence: { kind: 'tool', category: 'bogus', text: 'x' } }, text, NOW).ok, false);
 
   const junit = { kind: 'tool', category: 'junit', text: 'JUnit DemoTest.savesOrder passed' };
-  const one = applyResult(undefined, { state: 'passed', evidence: junit }, 'AC-01', NOW);
-  const two = applyResult(undefined, { state: 'passed', evidence: junit }, 'AC-02', NOW);
+  const one = applyResult(undefined, { state: 'passed', evidence: junit }, { id: 'AC-01', text: 'AC-01' }, NOW);
+  const two = applyResult(undefined, { state: 'passed', evidence: junit }, { id: 'AC-02', text: 'AC-02' }, NOW);
   assert.ok(one.ok && two.ok);
   const criteria = [{ id: 'AC-01', text: 'AC-01' }, { id: 'AC-02', text: 'AC-02' }];
   const status = readiness(criteria, { 'AC-01': one.value, 'AC-02': two.value });

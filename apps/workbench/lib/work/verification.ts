@@ -5,11 +5,14 @@
  * Rules this module enforces:
  * - A criterion counts as verified only when it is Passed with evidence observed by a
  *   tool or confirmed by the person, or Not applicable with a written reason.
+ * - Evidence belongs to the requirement revision it was recorded against. When the
+ *   criterion changes (its text, given/expected or how to verify it), earlier evidence
+ *   stays in the history but never counts toward the new revision: passing it again
+ *   needs fresh evidence. Changing back to an earlier text does not revive old evidence,
+ *   because a revision only counts from the moment it (again) became current.
  * - An AI-generated statement is recorded as a suggestion and never counts.
  * - A build result is evidence for the build, not for any one criterion; the readiness
  *   is computed per criterion, so a green build with open criteria is still Not ready.
- * - When a criterion's text changes after it was verified, its result becomes
- *   Needs re-verification. The earlier evidence is kept.
  * - The official status in the external system is never read or written here.
  */
 
@@ -57,6 +60,9 @@ export const EVIDENCE_CATEGORY_LABEL: Record<EvidenceCategory, string> = {
 
 const BUILD_ONLY: ReadonlySet<EvidenceCategory> = new Set(['gradle-build', 'maven-build']);
 
+/** How many evidence entries a result keeps. Trimming never drops the entries that justify the current result. */
+export const EVIDENCE_LIMIT = 30;
+
 export interface Evidence {
   kind: EvidenceKind;
   /** Optional: what kind of check produced it. */
@@ -64,6 +70,11 @@ export interface Evidence {
   /** What was observed: a command and its result, a quality run ID, what the person checked. */
   text: string;
   at: string;
+  /**
+   * The requirement revision (criterionRevision) it was recorded against. Absent on
+   * evidence recorded before revisions existed; such evidence is judged by its result.
+   */
+  revision?: string;
 }
 
 export interface CriterionResult {
@@ -73,11 +84,29 @@ export interface CriterionResult {
   note?: string;
   /** When the state was last set. */
   at?: string;
-  /** A hash of the criterion text the state was recorded against. */
+  /** The requirement revision the state was recorded against (criterionRevision). */
+  revision?: string;
+  /** Legacy: a hash of the criterion text alone. Still written, so an older Axio can read the record. */
   textHash?: string;
 }
 
 export type ResultMap = Record<string, CriterionResult>;
+
+/** What identifies one version of a criterion: everything a person verifies against. */
+export interface CriterionRef {
+  id: string;
+  text: string;
+  given?: string;
+  expected?: string;
+  verifyMethod?: string;
+}
+
+/**
+ * When each criterion's current revision became current, by criterion ID. Evidence or
+ * results recorded before that moment belong to an earlier revision, even when the text
+ * is identical to it (a requirement changed and then changed back).
+ */
+export type RevisionSince = Readonly<Record<string, string>>;
 
 /** Small, stable string hash (FNV-1a), enough to notice that a criterion's text changed. */
 export function textHash(text: string): string {
@@ -89,24 +118,66 @@ export function textHash(text: string): string {
   return hash.toString(16).padStart(8, '0');
 }
 
+/**
+ * The criterion's revision: a fingerprint of everything verified against. `text` already
+ * holds "given → expected" when the provider splits them; given and expected are added in
+ * case a provider changes one without the other. Without those parts it equals the legacy
+ * textHash, so records written before revisions keep their meaning.
+ */
+export function criterionRevision(criterion: Pick<CriterionRef, 'text' | 'given' | 'expected' | 'verifyMethod'>): string {
+  const extra = [criterion.given, criterion.expected, criterion.verifyMethod].map(part => part?.trim() ?? '');
+  if (extra.every(part => !part)) return textHash(criterion.text);
+  return `r${textHash([criterion.text, ...extra].join('\u241E'))}`;
+}
+
+/** Evidence of a kind that may pass a criterion: tool-observed or human-confirmed, and not a build alone. */
 export function countsAsEvidence(evidence: Evidence): boolean {
   if (evidence.category && BUILD_ONLY.has(evidence.category)) return false;
   return evidence.kind === 'tool' || evidence.kind === 'human';
 }
 
-/** Is this one criterion resolved for review? */
-export function isResolved(result: CriterionResult | undefined): boolean {
+/** Was this result recorded against the criterion's current revision? */
+export function resultIsCurrent(result: CriterionResult | undefined, criterion: CriterionRef, since?: string): boolean {
   if (!result) return false;
-  if (result.state === 'not-applicable') return !!result.note?.trim();
-  return result.state === 'passed' && result.evidence.some(countsAsEvidence);
+  const matches = result.revision !== undefined
+    ? result.revision === criterionRevision(criterion)
+    // Legacy result: only its text hash is known. A later change of anything else is caught by `since`.
+    : result.textHash !== undefined && result.textHash === textHash(criterion.text);
+  if (!matches) return false;
+  return !since || (!!result.at && result.at >= since);
 }
 
-/** The state shown, taking a changed criterion text into account. */
-export function effectiveState(result: CriterionResult | undefined, currentText: string): VerifyState {
-  if (!result) return 'not-tested';
-  if (result.textHash && result.textHash !== textHash(currentText) && result.state !== 'not-tested') return 'needs-reverify';
-  // Passed without counting evidence is not shown as passed.
+/** Was this evidence recorded against the criterion's current revision? */
+export function evidenceIsCurrent(evidence: Evidence, result: CriterionResult, criterion: CriterionRef, since?: string): boolean {
+  const matches = evidence.revision !== undefined
+    ? evidence.revision === criterionRevision(criterion)
+    // Legacy evidence carries no revision; it belongs to the result it was kept in.
+    : result.revision === undefined && result.textHash !== undefined && result.textHash === textHash(criterion.text);
+  if (!matches) return false;
+  return !since || evidence.at >= since;
+}
+
+/** Evidence that counts for the criterion as it is now. */
+export function currentEvidence(result: CriterionResult | undefined, criterion: CriterionRef, since?: string): Evidence[] {
+  if (!result) return [];
+  return result.evidence.filter(entry => countsAsEvidence(entry) && evidenceIsCurrent(entry, result, criterion, since));
+}
+
+/** Is this one criterion resolved for review, as it is now? */
+export function isResolved(result: CriterionResult | undefined, criterion: CriterionRef, since?: string): boolean {
+  if (!result || !resultIsCurrent(result, criterion, since)) return false;
+  if (result.state === 'not-applicable') return !!result.note?.trim();
+  return result.state === 'passed' && currentEvidence(result, criterion, since).length > 0;
+}
+
+/** The state shown, taking a changed requirement into account. */
+export function effectiveState(result: CriterionResult | undefined, criterion: CriterionRef, since?: string): VerifyState {
+  if (!result || result.state === 'not-tested') return 'not-tested';
+  // Passed with nothing that ever counted (an AI statement) is simply not tested.
   if (result.state === 'passed' && !result.evidence.some(countsAsEvidence)) return 'not-tested';
+  if (!resultIsCurrent(result, criterion, since)) return 'needs-reverify';
+  // Passed on evidence that no longer counts (an earlier revision) must be verified again.
+  if (result.state === 'passed' && currentEvidence(result, criterion, since).length === 0) return 'needs-reverify';
   return result.state;
 }
 
@@ -119,14 +190,14 @@ export interface Readiness {
   reasons: string[];
 }
 
-export function readiness(criteria: readonly { id: string; text: string }[], results: ResultMap, unresolvedReviewItems = 0): Readiness {
+export function readiness(criteria: readonly CriterionRef[], results: ResultMap, unresolvedReviewItems = 0, since: RevisionSince = {}): Readiness {
   const counts = Object.fromEntries(VERIFY_STATES.map(state => [state, 0])) as Record<VerifyState, number>;
   let verified = 0;
   for (const criterion of criteria) {
     const result = results[criterion.id];
-    const state = effectiveState(result, criterion.text);
+    const state = effectiveState(result, criterion, since[criterion.id]);
     counts[state] += 1;
-    if (state !== 'needs-reverify' && isResolved(result)) verified += 1;
+    if (isResolved(result, criterion, since[criterion.id])) verified += 1;
   }
   const reasons: string[] = [];
   if (criteria.length === 0) reasons.push('No acceptance criteria were imported; check the TRD itself before review.');
@@ -145,30 +216,64 @@ export interface ResultInput {
   evidence?: unknown;
 }
 
-/** Validates a result a person submits. Returns an error message, or the new result. */
-export function applyResult(previous: CriterionResult | undefined, input: ResultInput, criterionText: string, now: string): { ok: true; value: CriterionResult } | { ok: false; error: string } {
+export const STALE_EVIDENCE_ERROR = 'Requirement changed. Verify again: attach new evidence for the current requirement. Earlier evidence is kept as history but does not count.';
+
+/**
+ * Keeps at most EVIDENCE_LIMIT entries, dropping the oldest history first. Entries that
+ * count for the current revision are dropped only when there are more of them than the
+ * limit, and the newest of them is always kept.
+ */
+function trimEvidence(evidence: Evidence[], keep: (entry: Evidence) => boolean): Evidence[] {
+  const list = [...evidence];
+  for (let index = 0; list.length > EVIDENCE_LIMIT && index < list.length;) {
+    if (!keep(list[index]!)) list.splice(index, 1);
+    else index += 1;
+  }
+  while (list.length > EVIDENCE_LIMIT) list.shift();
+  return list;
+}
+
+/**
+ * Validates a result a person submits (by hand, or from an imported JUnit report). The
+ * only way a result is recorded, so every route shares these rules. Returns an error
+ * message, or the new result.
+ */
+export function applyResult(previous: CriterionResult | undefined, input: ResultInput, criterion: CriterionRef, now: string, since?: string): { ok: true; value: CriterionResult } | { ok: false; error: string } {
   if (!(VERIFY_STATES as readonly unknown[]).includes(input.state)) return { ok: false, error: 'Choose a verification state.' };
   const state = input.state as VerifyState;
   if (state === 'needs-reverify') return { ok: false, error: 'Needs re-verification is set by Axio when a criterion changes.' };
   const note = typeof input.note === 'string' ? input.note.trim().slice(0, 1000) : '';
   if ((state === 'not-applicable' || state === 'blocked') && !note) return { ok: false, error: state === 'blocked' ? 'Say what blocks it (for example: the development database is unreachable).' : 'Explain why this criterion does not apply.' };
-  const evidence = [...(previous?.evidence ?? [])];
+  const revision = criterionRevision(criterion);
+  // Earlier evidence is kept as history, stamped with the revision it belongs to, so it can
+  // never be mistaken for evidence of this revision once the result is saved again.
+  const previousCurrent = !!previous && resultIsCurrent(previous, criterion, since);
+  const evidence: Evidence[] = (previous?.evidence ?? []).map(entry => {
+    if (entry.revision !== undefined) return entry;
+    const stillCurrent = previousCurrent && evidenceIsCurrent(entry, previous!, criterion, since);
+    return { ...entry, revision: stillCurrent ? revision : `legacy-${previous?.textHash ?? 'unknown'}` };
+  });
   if (input.evidence !== undefined) {
     const item = input.evidence as Partial<Evidence> | null;
     if (!item || !(EVIDENCE_KINDS as readonly unknown[]).includes(item.kind) || typeof item.text !== 'string' || !item.text.trim()) {
       return { ok: false, error: 'Evidence needs a kind and a description.' };
     }
     if (item.category !== undefined && !(EVIDENCE_CATEGORIES as readonly unknown[]).includes(item.category)) return { ok: false, error: 'Unknown evidence category.' };
-    evidence.push({ kind: item.kind as EvidenceKind, ...(item.category ? { category: item.category as EvidenceCategory } : {}), text: item.text.trim().slice(0, 2000), at: now });
+    // The revision is always Axio's own; a submitted one is ignored.
+    evidence.push({ kind: item.kind as EvidenceKind, ...(item.category ? { category: item.category as EvidenceCategory } : {}), text: item.text.trim().slice(0, 2000), at: now, revision });
   }
-  if (state === 'passed' && !evidence.some(countsAsEvidence)) {
+  const counts = (entry: Evidence) => countsAsEvidence(entry) && entry.revision === revision && (!since || entry.at >= since);
+  if (state === 'passed' && !evidence.some(counts)) {
+    const stale = evidence.some(countsAsEvidence);
     const onlyBuild = evidence.some(entry => entry.category && BUILD_ONLY.has(entry.category));
     return {
       ok: false,
-      error: onlyBuild
-        ? 'A successful build shows the code compiles, not that this criterion is met. Add a test result or a check you made.'
-        : 'Passed needs tool-observed or human-confirmed evidence. An AI statement does not count.',
+      error: stale
+        ? STALE_EVIDENCE_ERROR
+        : onlyBuild
+          ? 'A successful build shows the code compiles, not that this criterion is met. Add a test result or a check you made.'
+          : 'Passed needs tool-observed or human-confirmed evidence. An AI statement does not count.',
     };
   }
-  return { ok: true, value: { state, evidence: evidence.slice(-20), ...(note ? { note } : {}), at: now, textHash: textHash(criterionText) } };
+  return { ok: true, value: { state, evidence: trimEvidence(evidence, counts), ...(note ? { note } : {}), at: now, revision, textHash: textHash(criterion.text) } };
 }

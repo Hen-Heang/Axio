@@ -4,6 +4,7 @@
  */
 import type { ResultMap } from './verification';
 import type { RelatedDocument } from './documents';
+import type { PreviousCriterion } from './revisions';
 
 export interface AcceptanceCriterion {
   /** As the provider numbers it, e.g. AC-01. */
@@ -95,8 +96,14 @@ export interface WorkRecord {
   review: ExternalReview | null;
   /** Whether `remote` holds the detail (criteria, body), not just a list row. */
   detailed: boolean;
-  /** Hash of each criterion's text when it was first seen or last acknowledged. */
+  /** Hash of each criterion's text (legacy change detection; still written). */
   criteriaHashes: Record<string, string>;
+  /** Each criterion's current revision (lib/work/verification.ts criterionRevision). Absent on older records. */
+  criteriaRevisions?: Record<string, string>;
+  /** When each criterion's current revision became current; evidence from before it never counts. */
+  criteriaSince?: Record<string, string>;
+  /** The text a changed criterion had before, for "View previous requirement". WE-ADP text: cached like `remote`. */
+  previousCriteria?: Record<string, PreviousCriterion>;
   /** Set when a refresh found changed criteria; cleared when the person acknowledges. */
   requirementsChangedAt: string | null;
   firstSeenAt: string;

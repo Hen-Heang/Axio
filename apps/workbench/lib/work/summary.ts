@@ -1,4 +1,4 @@
-import { effectiveState, readiness, type ResultMap } from './verification';
+import { currentEvidence, effectiveState, readiness, type CriterionRef, type ResultMap, type RevisionSince } from './verification';
 
 /**
  * A work-progress summary draft built only from what Axio recorded: the criteria, the
@@ -21,8 +21,10 @@ export const SUMMARY_FORMAT_LABEL: Record<SummaryFormat, string> = { quick: 'Qui
 export interface SummaryInput {
   externalId: string;
   title: string;
-  criteria: readonly { id: string; text: string }[];
+  criteria: readonly CriterionRef[];
   results: ResultMap;
+  /** When each criterion's revision became current; evidence from before it is history, never reported. */
+  since?: RevisionSince;
   /** The person's own notes about what was done, used verbatim. */
   notes?: string;
   /** Changed file count from Git, when it was observed. */
@@ -73,13 +75,14 @@ function tally(input: SummaryInput): Tally {
   const result: Tally = { passed: 0, failed: 0, blocked: 0, open: 0, reverify: 0, total: input.criteria.length, evidence: [], blockers: [] };
   for (const criterion of input.criteria) {
     const recorded = input.results[criterion.id];
-    const state = effectiveState(recorded, criterion.text);
+    const state = effectiveState(recorded, criterion, input.since?.[criterion.id]);
     if (state === 'passed' || state === 'not-applicable') result.passed += 1;
     else if (state === 'failed') result.failed += 1;
     else if (state === 'blocked') { result.blocked += 1; if (recorded?.note) result.blockers.push(recorded.note); }
     else if (state === 'needs-reverify') result.reverify += 1;
     else result.open += 1;
-    const last = recorded?.evidence.at(-1);
+    // Only evidence for the current requirement is reported; earlier evidence is history.
+    const last = currentEvidence(recorded, criterion, input.since?.[criterion.id]).at(-1);
     if (state === 'passed' && last) result.evidence.push(`${criterion.id}: ${last.text}`);
   }
   return result;
@@ -166,7 +169,7 @@ export function summaryDraft(input: SummaryInput, language: SummaryLanguage, for
   const remaining: string[] = [];
   for (const criterion of input.criteria) {
     const result = input.results[criterion.id];
-    const state = effectiveState(result, criterion.text);
+    const state = effectiveState(result, criterion, input.since?.[criterion.id]);
     const why = result?.note ?? '';
     if (state === 'passed') tests.push(w.passed(criterion.id, criterion.text));
     else if (state === 'not-applicable') tests.push(w.na(criterion.id, why));
@@ -176,7 +179,7 @@ export function summaryDraft(input: SummaryInput, language: SummaryLanguage, for
     else remaining.push(w.untested(criterion.id, criterion.text));
   }
   if (input.unresolvedReview) remaining.push(w.review(input.unresolvedReview));
-  const status = readiness(input.criteria, input.results, input.unresolvedReview ?? 0);
+  const status = readiness(input.criteria, input.results, input.unresolvedReview ?? 0, input.since);
   const work = [input.notes?.trim() || w.noNotes];
   if (typeof input.changedFiles === 'number') work.push(w.files(input.changedFiles));
 
