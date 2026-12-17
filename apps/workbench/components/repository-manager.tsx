@@ -8,6 +8,7 @@ import { Button } from '@ax-harness/reference/components/ui/button';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { AddProjectButton } from '@/components/add-project-dialog';
 import { CopyButton } from '@/components/copy-button';
+import { Dialog } from '@/components/dialog';
 import { FormError } from '@/components/fields';
 import { FolderBrowser } from '@/components/folder-browser';
 import { EmptyState, StatusIndicator } from '@/components/page';
@@ -112,16 +113,17 @@ export function RepositoryManager({ mode, rows, scan, initialDiscover = false }:
         )
       ) : (
         <ul aria-label={`${VIEW_LABEL[view]} repositories`} className="divide-y rounded-lg border">
-          {shown.map(row => <RepositoryItem key={row.key} row={row} issue={problem(row, duplicates)} onChanged={() => router.refresh()} />)}
+          {shown.map(row => <RepositoryItem key={row.key} row={row} issue={problem(row, duplicates)} mode={mode} onChanged={() => router.refresh()} />)}
         </ul>
       )}
     </div>
   );
 }
 
-function RepositoryItem({ row, issue, onChanged }: { row: ManagedRepository; issue: string | null; onChanged: () => void }) {
+function RepositoryItem({ row, issue, mode, onChanged }: { row: ManagedRepository; issue: string | null; mode: 'work' | 'personal'; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   async function connect() {
     setBusy(true);
@@ -154,6 +156,11 @@ function RepositoryItem({ row, issue, onChanged }: { row: ManagedRepository; iss
         <span className="ml-auto flex items-center gap-1">
           {!row.projectId && row.repositoryId && !row.missing ? <Button type="button" size="sm" variant="outline" onClick={connect} disabled={busy} aria-label={`Add ${row.name} to Axio`}>{busy ? 'Adding…' : 'Add'}</Button> : null}
           <CopyButton value={row.root} label={`Copy path of ${row.name}`} />
+          {row.projectId ? (
+            <Button type="button" size="icon-sm" variant="ghost" onClick={() => setRemoving(true)} aria-label={`Remove ${row.name} from Axio`} title="Remove from Axio">
+              <Trash2 aria-hidden />
+            </Button>
+          ) : null}
         </span>
       </div>
       {row.projectId ? null : <p className="truncate pl-6 font-mono text-meta text-muted-foreground" title={row.root}>{shortPath(row.root, 3)}</p>}
@@ -161,7 +168,56 @@ function RepositoryItem({ row, issue, onChanged }: { row: ManagedRepository; iss
       {issue ? <p className="pl-6 text-meta text-warning">{issue}</p> : null}
       {!row.projectId && row.checkedAt ? <p className="pl-6 text-meta text-muted-foreground">Checked {formatWhen(row.checkedAt)}</p> : null}
       <FormError message={error} />
+      {removing && row.projectId ? <RemoveProjectDialog row={row} projectId={row.projectId} mode={mode} onClose={() => setRemoving(false)} onRemoved={() => { setRemoving(false); onChanged(); }} /> : null}
     </li>
+  );
+}
+
+/**
+ * Confirms "Remove from Axio". Only Axio's record of the project goes: the folder on disk
+ * is untouched, its tasks stay, and TRDs connected to it go back to Needs repository.
+ */
+function RemoveProjectDialog({ row, projectId, mode, onClose, onRemoved }: { row: ManagedRepository; projectId: string; mode: 'work' | 'personal'; onClose: () => void; onRemoved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    const reply = await send('DELETE', `/api/projects/${encodeURIComponent(projectId)}`, undefined);
+    setBusy(false);
+    if (reply.ok) onRemoved();
+    else setError(reply.error);
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Remove ${row.name} from Axio?`}
+      testId="remove-project"
+      footer={(
+        <>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="destructive" onClick={remove} disabled={busy}>
+            <Trash2 aria-hidden />
+            {busy ? 'Removing…' : 'Remove from Axio'}
+          </Button>
+        </>
+      )}
+    >
+      <div className="grid gap-3 text-sm">
+        <p className="font-mono text-xs break-all text-muted-foreground">{row.root}</p>
+        <ul className="grid list-disc gap-1.5 pl-5">
+          <li>The folder and its files stay on this computer. Axio does not touch them.</li>
+          <li>{row.openTasks === 1 ? 'Its open task is kept' : `Its tasks are kept (${row.openTasks} open)`}, without a project.</li>
+          {mode === 'work' ? <li>TRDs connected to it go back to <strong>Needs repository</strong>. Their notes and results stay.</li> : null}
+          <li>Approved commands for it are forgotten.</li>
+        </ul>
+        <p className="text-muted-foreground">You can add the folder again later.</p>
+        <FormError message={error} />
+      </div>
+    </Dialog>
   );
 }
 

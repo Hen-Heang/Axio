@@ -22,6 +22,7 @@ const tasks = await import('../app/api/tasks/route');
 const task = await import('../app/api/tasks/[id]/route');
 const workspace = await import('../app/api/workspace/route');
 const palette = await import('../app/api/palette/route');
+const project = await import('../app/api/projects/[id]/route');
 
 test.after(() => rm(base, { recursive: true, force: true }));
 
@@ -143,4 +144,21 @@ test('the palette index lists names, titles and statuses, never task description
   const task = body.tasks.find(item => item.title === 'Findable title');
   assert.deepEqual(task && { projectName: task.projectName, phase: task.phase }, { projectName: 'Palette demo', phase: 'Requirement' });
   assert.ok(body.templates.some(template => template.id === 'investigate'));
+});
+
+test('DELETE /api/projects/[id] removes only the record, refuses a cross-site request, and 404s an unknown id', async () => {
+  const root = await realpath(await mkdtemp(join(base, 'remove-')));
+  const added = await projects.POST(request('POST', '/api/projects', { root, name: 'Remove demo' }));
+  const { project: record } = await added.json() as { project: { id: string } };
+  const created = await tasks.POST(request('POST', '/api/tasks', { projectId: record.id, title: 'Kept task' }));
+  const { task: kept } = await created.json() as { task: { id: string } };
+  const crossSite = await project.DELETE(request('DELETE', `/api/projects/${record.id}`, undefined, { origin: 'http://evil.example' }), params(record.id));
+  assert.equal(crossSite.status, 403);
+  const removed = await project.DELETE(request('DELETE', `/api/projects/${record.id}`), params(record.id));
+  assert.equal(removed.status, 200);
+  assert.deepEqual(await removed.json().then(body => (body as { tasks: number; trds: number })).then(({ tasks, trds }) => ({ tasks, trds })), { tasks: 1, trds: 0 });
+  const listed = await (await projects.GET(request('GET', '/api/projects'))).json() as { projects: { id: string }[] };
+  assert.ok(!listed.projects.some(entry => entry.id === record.id));
+  assert.equal((await task.GET(request('GET', `/api/tasks/${kept.id}`), params(kept.id))).status, 200, 'the task was deleted');
+  assert.equal((await project.DELETE(request('DELETE', `/api/projects/${record.id}`), params(record.id))).status, 404);
 });

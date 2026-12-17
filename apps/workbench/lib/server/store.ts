@@ -330,6 +330,29 @@ export class WorkbenchStore {
     });
   }
 
+  /**
+   * Takes a project off Axio's list. Only this record changes: the folder on disk, the
+   * project's tasks and their sessions are left as they are (the tasks then show without
+   * a project). The caller clears what else points at it.
+   */
+  removeProject(id: string): Promise<StoreResult<WorkbenchProject>> {
+    return this.exclusive(async () => {
+      if (!isIdentifier(id)) return { ok: false, error: { code: 'not-found', message: 'No such project.' } };
+      const current = await this.listProjects();
+      if (current.unreadable.length) {
+        return { ok: false, error: { code: 'storage', message: 'projects.json has entries that do not validate; fix or remove them before removing a project.' } };
+      }
+      const project = current.projects.find(entry => entry.id === id);
+      if (!project) return { ok: false, error: { code: 'not-found', message: 'No such project.' } };
+      try {
+        await writeAtomic(this.projectsFile, { schemaVersion: 1, projects: current.projects.filter(entry => entry.id !== id) });
+      } catch {
+        return { ok: false, error: { code: 'storage', message: 'The project could not be removed.' } };
+      }
+      return { ok: true, value: project };
+    });
+  }
+
   private taskFile(id: string): string {
     // Callers have checked `isIdentifier(id)`; the pattern admits no separator or dot.
     return join(this.tasksDirectory, `${id}.json`);

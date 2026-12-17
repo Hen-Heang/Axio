@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isIdentifier } from '@ax-harness/core';
 import { readBounded, writeAtomic } from '../store';
@@ -85,6 +85,12 @@ export class ApprovalStore {
       await writeAtomic(this.file(projectId), next, 64 * 1024);
       return approval;
     });
+  }
+
+  /** Drops every approval of a project that was removed from Axio. */
+  async forget(projectId: string): Promise<void> {
+    if (!isIdentifier(projectId)) return;
+    await this.exclusive(() => rm(this.file(projectId), { force: true }));
   }
 
   async revoke(projectId: string, actionId: string): Promise<void> {

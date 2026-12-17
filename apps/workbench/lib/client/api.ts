@@ -22,7 +22,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
  * A success announces that records changed, so views built from them (the sidebar's
  * project tree) reload without each caller having to know about them.
  */
-export async function send<T>(method: 'POST' | 'PATCH' | 'PUT', url: string, body: unknown): Promise<Reply<T>> {
+export async function send<T>(method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, body: unknown): Promise<Reply<T>> {
   const reply = await request<T>(method, url, body);
   if (reply.ok && typeof window !== 'undefined') window.dispatchEvent(new Event(RECORDS_CHANGED));
   return reply;

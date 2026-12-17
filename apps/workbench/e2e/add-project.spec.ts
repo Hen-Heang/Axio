@@ -1,4 +1,5 @@
-import { basename, dirname } from 'node:path';
+import { existsSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { freshRepo, seed, unlock } from './support';
@@ -138,4 +139,25 @@ test('Browse walks folders by name and fills the path; nothing is added until Ad
   await dialog.getByRole('button', { name: 'Add project' }).click();
   await expect(dialog).toBeHidden();
   expect(await listed()).toBe(true);
+});
+
+test('Remove from Axio asks first, then takes the project off the list and leaves its folder and task', async ({ page }) => {
+  const { project, task } = await seed(page, 'Remove me', { task: { title: 'Task that stays' } });
+  await page.goto('/projects');
+  const row = page.locator(`[data-repository="Remove me"]`);
+  await row.getByRole('button', { name: 'Remove Remove me from Axio' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Remove Remove me from Axio?' });
+  await expect(dialog).toContainText('The folder and its files stay on this computer');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toBeVisible();
+
+  await row.getByRole('button', { name: 'Remove Remove me from Axio' }).click();
+  await dialog.getByRole('button', { name: 'Remove from Axio' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toHaveCount(0);
+  expect(existsSync(join(project.root, 'pom.xml'))).toBe(true);
+  const projects = ((await (await page.request.get('/api/projects')).json()) as { projects: { id: string }[] }).projects;
+  expect(projects.some(entry => entry.id === project.id)).toBe(false);
+  expect((await page.request.get(`/api/tasks/${task!.id}`)).status()).toBe(200);
 });
