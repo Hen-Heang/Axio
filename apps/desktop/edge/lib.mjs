@@ -75,31 +75,87 @@ const sameText = (a, b) => {
   return left.length === right.length && timingSafeEqual(left, right);
 };
 
+/**
+ * Turns one line of the Axio launcher's output into a loading step, or null when
+ * the line says nothing about progress. Percentages are a rough guide to the
+ * build's usual proportions, never a promise of time left.
+ */
+export function progressFrom(line) {
+  const text = String(line).replace(/\u001b\[[0-9;]*m/g, '').trim();
+  let match;
+  if (/^Building @ax-harness\/core/.test(text)) return { message: "Building Axio's core…", percent: 8, building: true };
+  if (/^Building @ax-harness\/workbench/.test(text)) return { message: 'Preparing the build…', percent: 12, building: true };
+  if (/Creating an optimized production build/.test(text)) return { message: 'Compiling Axio…', percent: 18, building: true };
+  if (/Compiled successfully/.test(text)) return { message: 'Compiled. Checking types…', percent: 50, building: true };
+  if (/Running TypeScript/.test(text)) return { message: 'Checking types…', percent: 52, building: true };
+  if (/Collecting page data/.test(text)) return { message: 'Collecting page data…', percent: 70, building: true };
+  if ((match = /Generating static pages.*\((\d+)\/(\d+)\)/.exec(text)) && Number(match[2]) > 0) {
+    return { message: `Preparing pages (${match[1]}/${match[2]})…`, percent: 75 + Math.round((15 * Number(match[1])) / Number(match[2])), building: true };
+  }
+  if (/^Build is up to date/.test(text)) return { message: 'Starting the local server…', percent: 85, building: false };
+  if (/^▲ Next\.js/.test(text) && !/Turbopack/.test(text)) return { message: 'Starting the local server…', percent: 92, building: false };
+  if (/Ready in/.test(text)) return { message: 'Signing you in…', percent: 97 };
+  return null;
+}
+
 const LOADING_HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Axio</title><link rel="stylesheet" href="/a/loading.css"></head>
 <body><main aria-labelledby="t"><div class="mark" aria-hidden="true">A</div>
-<h1 id="t">Starting Axio…</h1><p id="m" role="status" aria-live="polite">Starting the local server</p>
+<h1 id="t">Starting Axio…</h1>
+<div class="row"><span class="spin" id="s" aria-hidden="true"></span><p id="m" role="status" aria-live="polite">Starting the local server…</p><span id="c" class="time" aria-hidden="true"></span></div>
+<div class="bar" id="b" role="progressbar" aria-label="Starting Axio" aria-valuemin="0" aria-valuemax="100"><span id="f"></span></div>
+<p id="h" class="hint" hidden>The first start after an update builds Axio. This usually takes a minute or two.</p>
 <pre id="e" hidden></pre><p class="note">Axio runs only on this computer.</p></main>
 <script src="/a/loading.js"></script></body></html>`;
 
 const LOADING_CSS = `:root{color-scheme:dark}html,body{height:100%;margin:0}body{display:grid;place-items:center;background:#111113;color:#ededef;font:14px/1.5 "Segoe UI Variable","Segoe UI","Malgun Gothic",system-ui,sans-serif}
 main{width:min(34rem,90vw);display:grid;gap:10px}.mark{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:#8b9cf6;color:#0b0e14;font-weight:700;font-size:20px}
 h1{margin:4px 0 0;font-size:20px;font-weight:600}#m,.note{margin:0;color:#a1a1aa}.note{font-size:12px;margin-top:8px}
+.row{display:flex;align-items:center;gap:10px;min-height:22px}.row #m{flex:1}
+.spin{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid #2f2f36;border-top-color:#8b9cf6;animation:spin .8s linear infinite}
+.time{color:#71717a;font-variant-numeric:tabular-nums;font-size:12px}
+.bar{position:relative;height:4px;border-radius:2px;background:#232329;overflow:hidden}
+.bar>span{position:absolute;inset:0 auto 0 0;width:4%;border-radius:2px;background:#8b9cf6;transition:width .6s ease}
+.bar.indeterminate>span{width:30%;animation:slide 1.4s ease-in-out infinite}
+.hint{margin:0;color:#a1a1aa;font-size:12px}
+body.failed .spin,body.failed .bar,body.failed .time,body.failed .hint{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes slide{0%{left:-30%}100%{left:100%}}
+@media (prefers-reduced-motion:reduce){.spin,.bar.indeterminate>span{animation:none}.bar>span{transition:none}.bar.indeterminate>span{left:0;width:100%;opacity:.35}}
 pre{margin:0;padding:12px;border:1px solid #2a2a2e;border-radius:8px;background:#18181b;white-space:pre-wrap;font:12px/1.5 Consolas,monospace;max-height:40vh;overflow:auto}`;
 
 // The code is the page's own last path segment: it never contains the secret.
 const LOADING_JS = `(() => {
   const code = location.pathname.split('/').pop();
-  const message = document.getElementById('m'), error = document.getElementById('e'), title = document.getElementById('t');
+  const $ = id => document.getElementById(id);
+  const message = $('m'), error = $('e'), title = $('t'), bar = $('b'), fill = $('f'), clock = $('c'), hint = $('h');
+  const started = Date.now();
+  let timer = setInterval(() => {
+    const s = Math.floor((Date.now() - started) / 1000);
+    clock.textContent = s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s';
+  }, 1000);
+  function progress(percent) {
+    if (typeof percent === 'number') {
+      bar.classList.remove('indeterminate');
+      fill.style.width = Math.max(4, Math.min(100, percent)) + '%';
+      bar.setAttribute('aria-valuenow', String(percent));
+    } else {
+      bar.classList.add('indeterminate');
+      bar.removeAttribute('aria-valuenow');
+    }
+  }
+  function stop() { clearInterval(timer); document.body.classList.add('failed'); }
+  progress();
   async function poll() {
     try {
       const response = await fetch('/s/' + code, { cache: 'no-store' });
-      if (response.status === 404) { title.textContent = 'This Axio window has expired'; message.textContent = 'Open Axio again from its shortcut.'; return; }
+      if (response.status === 404) { stop(); title.textContent = 'This Axio window has expired'; message.textContent = 'Open Axio again from its shortcut.'; return; }
       const status = await response.json();
-      if (status.state === 'ready') { location.replace('/h/' + code); return; }
-      if (status.state === 'failed') { title.textContent = 'Axio could not start'; message.textContent = ''; error.hidden = false; error.textContent = status.detail || ''; return; }
-      message.textContent = status.message || 'Starting the local server';
+      if (status.state === 'ready') { progress(100); message.textContent = 'Opening Axio…'; location.replace('/h/' + code); return; }
+      if (status.state === 'failed') { stop(); title.textContent = 'Axio could not start'; message.textContent = 'Nothing was changed. The details are below.'; error.hidden = false; error.textContent = status.detail || ''; return; }
+      message.textContent = status.message || 'Starting the local server…';
+      progress(status.percent);
+      hint.hidden = !status.building;
     } catch { message.textContent = 'Waiting for the launcher…'; }
     setTimeout(poll, 500);
   }
@@ -161,7 +217,7 @@ export function createHandoff({ status, secret, target, ttlMs = 10 * 60_000, now
     }
     if (kind === 's') {
       response.writeHead(200, { ...headers, 'content-type': 'application/json' })
-        .end(JSON.stringify({ state: current.state, message: current.message ?? '', detail: current.state === 'failed' ? current.detail ?? '' : '' }));
+        .end(JSON.stringify({ state: current.state, message: current.message ?? '', percent: typeof current.percent === 'number' ? current.percent : null, building: !!current.building, detail: current.state === 'failed' ? current.detail ?? '' : '' }));
       return;
     }
     // kind === 'h'

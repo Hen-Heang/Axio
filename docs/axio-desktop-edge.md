@@ -24,8 +24,12 @@ itself, already signed in. There is no terminal and no link to copy.
 | `npm run axio` | Unchanged; still the browser way. |
 | `npm run desktop:open` / `desktop:stop` | The launcher from a terminal. |
 
-The first start after an update may build Axio (`--build-if-needed`, exactly as
-`npm run axio`); the loading page says "Building Axio…".
+The first start after an update builds Axio first (`--build-if-needed`, exactly as
+`npm run axio`). This usually takes a minute or two. The loading page shows a spinner, an
+elapsed-time counter, and a progress bar that follows the real build steps (compiling,
+checking types, preparing pages, starting the server). The bar is a guide to the usual
+proportions, not a promise of time left. With reduced motion turned on in Windows, the page
+does not animate.
 
 ## How it works
 
@@ -126,7 +130,8 @@ Records stay in `%LOCALAPPDATA%\ax-workbench`. Nothing is migrated.
 
 ## Testing
 
-Unit tests: `node --test apps/desktop/edge/` (8 tests: secret parsing and redaction,
+Unit tests: `node --test apps/desktop/edge/` (8 tests, including the build-step
+parsing from recorded build output: secret parsing and redaction,
 Axio's refusal text, PATH rebuild, listener ownership, handoff single use, expiry,
 Host check). Result on 2026-12-17: 8 passed, 0 failed.
 
