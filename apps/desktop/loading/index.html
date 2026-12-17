@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Axio</title>
+  <link rel="stylesheet" href="loading.css">
+</head>
+<body>
+  <main aria-labelledby="title">
+    <div class="mark" aria-hidden="true">A</div>
+    <h1 id="title">Starting Axio…</h1>
+    <p id="detail" class="detail"></p>
+    <p id="progress" class="progress" role="status" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span><span id="progress-text">Starting the local server</span>
+    </p>
+    <pre id="error" class="error" hidden></pre>
+    <div id="actions" class="actions" hidden>
+      <button id="retry" type="button" class="primary">Try again</button>
+      <button id="quit" type="button">Quit</button>
+    </div>
+    <ul id="warnings" class="warnings" aria-label="Things to check" hidden></ul>
+    <p class="note">Axio runs only on this computer. Nothing here is sent anywhere.</p>
+  </main>
+  <script src="loading.js"></script>
+</body>
+</html>
