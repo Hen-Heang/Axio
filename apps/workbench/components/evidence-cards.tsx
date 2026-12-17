@@ -115,9 +115,9 @@ function render(card: EvidenceCard) {
       );
     }
     case 'quality-run': {
-      const title = card.state === 'none' ? 'Quality gates: not run'
-        : card.state === 'unreadable' ? 'Quality gates: run unreadable'
-          : `Quality gates: ${card.finalStatus === 'pass' ? 'pass' : card.finalStatus === 'fail' ? 'fail' : 'incomplete'}${card.state === 'stale' ? ' · out of date' : ''}`;
+      const title = card.state === 'none' ? 'Project checks: not run'
+        : card.state === 'unreadable' ? 'Project checks: run unreadable'
+          : `Project checks: ${card.finalStatus === 'pass' ? 'pass' : card.finalStatus === 'fail' ? 'fail' : 'incomplete'}${card.state === 'stale' ? ' · out of date' : ''}`;
       return (
         <Card key={card.kind} title={title} origin={card.origin} source={card.source} at={card.at} action={<Open tab="evidence">Open Verify</Open>}>
           {card.state === 'none' ? (

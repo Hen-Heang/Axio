@@ -156,7 +156,7 @@ function Verification({ card }: { card: Extract<DecisionCard, { kind: 'verificat
   const state = RUN_STATE[card.status];
   return (
     <Card
-      title="Run the quality gates"
+      title="Run the project checks"
       state={state.text}
       tone={state.tone}
       actions={<Button type="button" variant={card.status === 'current' ? 'outline' : 'default'} onClick={openEvidence}>Open Verify</Button>}

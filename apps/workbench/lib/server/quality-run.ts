@@ -70,7 +70,21 @@ export interface QualityRunOutcome {
    * The end of each gate's output, for the person who just ran it. Run records do not
    * keep output, so neither does the workbench: this is returned once and not stored.
    */
-  output: Array<{ stage: string; title: string; outcome: string; tail: string }>;
+  output: Array<{
+    stage: string;
+    title: string;
+    outcome: string;
+    tail: string;
+    /** Why a gate did not run, such as "not-selected" when only another check was asked for. */
+    reason: string | null;
+    command: string | null;
+    exitCode: number | null;
+    durationMs: number | null;
+    startedAt: string | null;
+    finishedAt: string | null;
+  }>;
+  /** Where and on what the run happened. */
+  context: { root: string; branch: string | null; commit: string | null; clean: boolean | null; startedAt: string; finishedAt: string; only: string | null };
 }
 
 export const OUTPUT_TAIL_CHARS = 2000;
@@ -84,13 +98,17 @@ export async function runTaskQuality(
   store: WorkbenchStore,
   taskId: string,
   approvedDigest: unknown,
-  options: { env?: NodeJS.ProcessEnv } = {},
+  options: { env?: NodeJS.ProcessEnv; stage?: unknown } = {},
 ): Promise<StoreResult<QualityRunOutcome>> {
+  if (options.stage !== undefined && (typeof options.stage !== 'string' || !/^[a-z_]{1,40}$/.test(options.stage))) {
+    return { ok: false, error: { code: 'invalid', message: 'Choose one of the project checks.' } };
+  }
+  const only = typeof options.stage === 'string' ? options.stage : null;
   if (typeof approvedDigest !== 'string' || !/^[0-9a-f]{16}$/.test(approvedDigest)) {
     return { ok: false, error: { code: 'invalid', message: 'Review the plan and approve it before running.' } };
   }
   if (runningQuality() !== null) {
-    return { ok: false, error: { code: 'conflict', message: 'Quality gates are already running. Wait for them to finish.' } };
+    return { ok: false, error: { code: 'conflict', message: 'Project checks are already running. Wait for them to finish.' } };
   }
   shared.__axQualityRunning = taskId;
   try {
@@ -109,6 +127,11 @@ export async function runTaskQuality(
     if (!plan.gates.some(gate => gate.readiness === 'ready')) {
       return { ok: false, error: { code: 'conflict', message: 'No gate has a command to run.' } };
     }
+    // One check: it must be a check of this plan with a command. The command itself still
+    // comes from the plan the person reviewed, never from the request.
+    if (only !== null && !plan.gates.some(gate => gate.stage.id === only && gate.readiness === 'ready')) {
+      return { ok: false, error: { code: 'invalid', message: 'That check has no command to run in this project.' } };
+    }
 
     const git = gitClient(plan.root, { timeoutSeconds: 10 });
     const commitBefore = await commitSnapshot(git);
@@ -121,6 +144,7 @@ export async function runTaskQuality(
       actor: WORKBENCH_ACTOR,
       project: plan.config,
       env: clientEnvironment(options.env ?? process.env) as NodeJS.ProcessEnv,
+      ...(only === null ? {} : { only: [only] }),
     });
 
     const after = await readWorktree(project, store.home);
@@ -158,7 +182,22 @@ export async function runTaskQuality(
           title: gate.title,
           outcome: gate.outcome,
           tail: gate.execution ? outputTail(gate.execution.stdout, gate.execution.stderr) : '',
+          reason: gate.reason,
+          command: gate.command,
+          exitCode: gate.execution?.exitCode ?? null,
+          durationMs: gate.execution?.durationMs ?? null,
+          startedAt: gate.execution?.startedAt ?? null,
+          finishedAt: gate.execution?.finishedAt ?? null,
         })),
+        context: {
+          root: plan.root,
+          branch: commitBefore?.branch ?? null,
+          commit: commitBefore?.commit ?? null,
+          clean: repository?.clean ?? null,
+          startedAt: result.startedAt,
+          finishedAt: result.finishedAt,
+          only,
+        },
       },
     };
   } finally {

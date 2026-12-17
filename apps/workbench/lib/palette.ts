@@ -61,7 +61,7 @@ export function paletteEntries(index: PaletteIndex | null, engineering: readonly
         { id: 'cmd:view-agent', group: 'Commands', label: 'View: Agent', detail: 'The conversation and the composer', keywords: 'workspace mode chat session conversation', action: 'view-agent' } satisfies PaletteEntry,
         { id: 'cmd:view-terminal', group: 'Commands', label: 'View: Terminal', detail: 'This task’s terminals', keywords: 'workspace mode shell console', action: 'view-terminal' } satisfies PaletteEntry,
         { id: 'cmd:view-changes', group: 'Commands', label: 'View: Changes', detail: 'Changed files and diffs', keywords: 'workspace mode diff files code git', action: 'view-changes' } satisfies PaletteEntry,
-        { id: 'cmd:view-verify', group: 'Commands', label: 'View: Verify', detail: 'Acceptance checks, evidence and handoff', keywords: 'workspace mode quality gates evidence review acceptance', action: 'view-verify' } satisfies PaletteEntry,
+        { id: 'cmd:view-verify', group: 'Commands', label: 'View: Verify', detail: 'Acceptance checks, evidence and handoff', keywords: 'workspace mode project checks quality gates tests evidence review acceptance', action: 'view-verify' } satisfies PaletteEntry,
       ]
       : []),
     { id: 'set:settings', group: 'Settings', label: 'Open Settings', detail: 'Over the current screen (Ctrl+,)', keywords: 'preferences configuration', action: 'open-settings', section: 'general' },

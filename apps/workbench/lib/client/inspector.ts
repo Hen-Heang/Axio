@@ -20,6 +20,9 @@ export function openInspectorTab(tab: 'context' | 'changes' | 'evidence' | 'hand
   const land = () => {
     const section = heading ? document.getElementById(heading)?.closest('section') : null;
     if (section) {
+      // A Personal task keeps handoff under Advanced: open it so the section can be shown.
+      const folded = section.closest('details');
+      if (folded && !folded.open) folded.open = true;
       section.scrollIntoView({ block: 'start', behavior: 'smooth' });
       const target = document.getElementById(heading!);
       if (target) {
