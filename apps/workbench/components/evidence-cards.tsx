@@ -119,9 +119,9 @@ function render(card: EvidenceCard) {
         : card.state === 'unreadable' ? 'Quality gates: run unreadable'
           : `Quality gates: ${card.finalStatus === 'pass' ? 'pass' : card.finalStatus === 'fail' ? 'fail' : 'incomplete'}${card.state === 'stale' ? ' · out of date' : ''}`;
       return (
-        <Card key={card.kind} title={title} origin={card.origin} source={card.source} at={card.at} action={<Open tab="evidence">Open Evidence</Open>}>
+        <Card key={card.kind} title={title} origin={card.origin} source={card.source} at={card.at} action={<Open tab="evidence">Open Verify</Open>}>
           {card.state === 'none' ? (
-            <p className="text-muted-foreground">No build, test or other gate has a recorded result for this task, so every one is unrun. Run them in Evidence, or attach a run from <code>ax quality --execute</code>.</p>
+            <p className="text-muted-foreground">No build, test or other gate has a recorded result for this task, so every one is unrun. Run them in Verify, or attach a run from <code>ax quality --execute</code>.</p>
           ) : card.state === 'unreadable' ? (
             <p className="text-muted-foreground">The run attached to this task cannot be read or no longer matches what was attached. Its results are not counted.</p>
           ) : (
@@ -143,7 +143,7 @@ function render(card: EvidenceCard) {
     }
     case 'checklist':
       return (
-        <Card key={card.kind} title="Acceptance checklist" origin={card.origin} source={card.source} action={<Open tab="evidence">Open Evidence</Open>}>
+        <Card key={card.kind} title="Acceptance checklist" origin={card.origin} source={card.source} action={<Open tab="evidence">Open Verify</Open>}>
           <ul aria-label="Acceptance checks" className="divide-y rounded-md border">
             {card.checks.map((check, index) => (
               <li key={index} className="grid gap-0.5 px-2.5 py-1.5">
@@ -160,7 +160,7 @@ function render(card: EvidenceCard) {
       );
     case 'findings':
       return (
-        <Card key={card.kind} title="Review findings" origin={card.origin} source={card.source} action={<Open tab="evidence">Open Evidence</Open>}>
+        <Card key={card.kind} title="Review findings" origin={card.origin} source={card.source} action={<Open tab="evidence">Open Verify</Open>}>
           <p>
             {card.open} open{card.blocking ? `, ${card.blocking} blocking` : ''}
             {card.resolved ? ` · ${card.resolved} resolved` : ''}

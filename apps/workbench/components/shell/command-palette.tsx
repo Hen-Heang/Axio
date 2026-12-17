@@ -48,9 +48,10 @@ function run(entry: PaletteEntry, navigate: (href: string) => void) {
       else root.dataset['sidebar'] = 'collapsed';
       return;
     }
-    case 'view-code': goToView('code'); return;
     case 'view-agent': goToView('agent'); return;
-    case 'view-review': goToView('review'); return;
+    case 'view-terminal': goToView('terminal'); return;
+    case 'view-changes': goToView('changes'); return;
+    case 'view-verify': goToView('verify'); return;
     case 'toggle-task-panel': {
       const closed = root.dataset['context'] === 'closed';
       setPreference(CONTEXT_KEY, closed ? 'open' : 'closed');

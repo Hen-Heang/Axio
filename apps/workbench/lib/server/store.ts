@@ -119,7 +119,7 @@ export function newSessionId(): string {
 /** Reads and renames of one record take turns, so the process never blocks its own writes. */
 const gate = new FileGate();
 
-function readBounded(file: string, limit: number = MAX_RECORD_BYTES): Promise<{ ok: true; text: string } | { ok: false; code: string }> {
+export function readBounded(file: string, limit: number = MAX_RECORD_BYTES): Promise<{ ok: true; text: string } | { ok: false; code: string }> {
   return gate.run(file, () => readUnguarded(file, limit));
 }
 
@@ -147,7 +147,7 @@ class RecordTooLarge extends Error {
   }
 }
 
-async function writeAtomic(file: string, value: unknown, limit: number = MAX_RECORD_BYTES): Promise<void> {
+export async function writeAtomic(file: string, value: unknown, limit: number = MAX_RECORD_BYTES): Promise<void> {
   await writeTextAtomic(file, `${JSON.stringify(value, null, 2)}\n`, limit);
 }
 

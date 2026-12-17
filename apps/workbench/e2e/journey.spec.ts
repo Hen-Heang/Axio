@@ -3,7 +3,12 @@ import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { HOME, ORIGIN, REPOS, advance, breadcrumb, freshRepo, lifecycleState, openAddProject, seed, taskTab, unlock } from './support';
+import { HOME, ORIGIN, REPOS, advance, breadcrumb, expectLifecycle, freshRepo, openAddProject, seed, taskDetails, taskView, unlock } from './support';
+
+/** The task workspace header: project link, title and the task's status. */
+function taskHeader(page: Page) {
+  return page.getByRole('main').locator('header').filter({ has: page.getByRole('heading', { level: 1 }) });
+}
 
 async function axe(page: Page) {
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
@@ -90,13 +95,15 @@ test('a task goes from creation through edits, and every change survives a reloa
   const taskUrl = page.url();
   const main = page.getByRole('main');
   await expect(page.getByRole('heading', { name: 'Add order cancellation', level: 1 })).toBeVisible();
-  // The task reads as text first, not as a form.
+  // The task reads as text first, not as a form: Details → Overview.
+  await taskDetails(page, 'Overview');
   await expect(main).toContainText('Service layer only.');
   await expect(page.getByLabel('Description')).toHaveCount(0);
-  await expect(lifecycleState(page)).toHaveText('Requirement');
-  await expect(page.locator('[aria-current="step"]')).toHaveText('Define');
-  await expect(page.getByRole('button', { name: 'Move to Load context' })).toBeVisible();
+  // Details → Context: the lifecycle as one line, and the one permitted next step.
+  await expectLifecycle(page, 'Requirement', 1);
+  await expect(page.getByRole('button', { name: 'Load task context' })).toBeVisible();
 
+  await taskDetails(page, 'Overview');
   await page.getByRole('button', { name: 'Edit task' }).click();
   await expect(page.getByLabel('Description')).toHaveValue('Cancel before shipping.\nService layer only.');
   // Only the current phase and the lifecycle's permitted next step are offered.
@@ -106,8 +113,8 @@ test('a task goes from creation through edits, and every change survives a reloa
   await expect(page.getByLabel('Check 2 text')).toHaveValue('No unrelated edits');
   await expect(page.getByLabel('Check 1 state')).toHaveValue('unrun');
   await expect(page.getByLabel('Check 3 text')).toHaveCount(0);
-  // The next-step buttons stand down while the form is open, so they cannot race it.
-  await expect(page.getByRole('button', { name: 'Move to Load context' })).toHaveCount(0);
+  // The next step lives in Details → Context, a different tab from this form, so it cannot race it.
+  await expect(page.getByRole('button', { name: 'Load task context' })).toHaveCount(0);
 
   await phase.selectOption('load-context');
   await page.getByLabel('Status').selectOption('blocked');
@@ -121,8 +128,9 @@ test('a task goes from creation through edits, and every change survives a reloa
   await expect(page.getByLabel('Title')).toHaveCount(0);
 
   await page.reload();
-  await expect(lifecycleState(page)).toHaveText('Load context');
-  await expect(page.locator('[data-slot="badge"]', { hasText: 'Blocked' })).toBeVisible();
+  await expectLifecycle(page, 'Load context', 2);
+  await expect(taskHeader(page)).toContainText('Blocked');
+  await taskDetails(page, 'Overview');
   const checks = page.getByRole('region', { name: 'Acceptance checks' }).getByRole('listitem');
   await expect(checks).toHaveText([/Unit tests pass\s*Passed/, /No unrelated edits\s*Failed/, /Docs updated\s*Unrun/]);
   await page.getByRole('button', { name: 'Edit task' }).click();
@@ -143,12 +151,12 @@ test('a task goes from creation through edits, and every change survives a reloa
   await page.getByRole('button', { name: 'Cancel' }).click();
 
   // The next step is one click, without the form.
-  await page.getByRole('button', { name: 'Move to Investigate' }).click();
-  await expect(lifecycleState(page)).toHaveText('Investigate');
-  await expect(page.locator('[aria-current="step"]')).toHaveText('Investigate');
+  await taskDetails(page, 'Context');
+  await page.getByRole('button', { name: 'Start investigating' }).click();
+  await expectLifecycle(page, 'Investigate', 3);
 
   // The project, the project list and the task list summarise the task truthfully.
-  await breadcrumb(page).getByRole('link', { name: 'Lifecycle service' }).click();
+  await taskHeader(page).getByRole('link', { name: 'Lifecycle service' }).click();
   const row = page.getByRole('main').getByRole('link', { name: /Add order cancellation/ });
   await expect(row).toContainText('Blocked');
   await expect(row).toContainText('Investigate · 1/2 checks marked passed');
@@ -180,7 +188,7 @@ test('the task Changes panel reads selected Git diffs without changing the repos
 
   const { task } = await seed(page, 'Changes service', { root, task: { title: 'Inspect task changes' } });
   await page.goto(`/tasks/${task!.id}`);
-  await taskTab(page, 'Changes');
+  await taskView(page, 'Changes');
   const panel = page.getByRole('region', { name: 'Changes' });
   await expect(panel.getByText(/Read-only Git snapshot · main/)).toBeVisible();
   await expect(panel.getByRole('button', { name: /app\.ts/ })).toBeVisible();
@@ -226,7 +234,7 @@ test('an attached CLI result becomes stale when the checkout changes', async ({ 
 
   const { task } = await seed(page, 'Verification demo', { root, task: { title: 'Verify the demo' } });
   await page.goto(`/tasks/${task!.id}`);
-  await taskTab(page, 'Evidence');
+  await taskView(page, 'Verify');
   const panel = page.getByRole('region', { name: 'Verification' });
   await panel.getByText('Attach a run from AX CLI instead').click();
   await panel.getByLabel('CLI run ID').fill(runId!);
@@ -263,9 +271,10 @@ test('an approved implementation is compared with its baseline, verified, accept
   await advance(page, task!.id, ['load-context', 'investigate', 'plan', 'implement']);
   await page.goto(`/tasks/${task!.id}`);
 
-  // An implementation session: Claude Code is not offered, approval is explicit.
-  await expect(page.getByRole('radio', { name: /^Implementation/ })).toBeChecked();
-  await expect(page.getByRole('radio', { name: /^Claude Code/ })).toBeDisabled();
+  // An implementation session: chosen as Implement; Claude Code is not offered, approval is explicit.
+  await page.getByRole('group', { name: 'Suggested starts' }).getByRole('button', { name: 'Implement' }).click();
+  await expect(page.getByLabel('Assistant')).toHaveValue('manual');
+  await expect(page.getByLabel('Assistant')).toBeDisabled();
   const startButton = page.getByRole('button', { name: 'Approve and start' });
   await expect(startButton).toBeDisabled();
   await page.getByRole('checkbox', { name: /I approve changes to this project/ }).check();
@@ -274,14 +283,14 @@ test('an approved implementation is compared with its baseline, verified, accept
 
   // The person's own client makes the change.
   await writeFile(join(root, 'ok.txt'), 'done\n');
-  await taskTab(page, 'Changes');
+  await taskView(page, 'Changes');
   const changes = page.getByRole('region', { name: 'Changes' });
   await changes.getByRole('button', { name: 'Refresh' }).click();
   await expect(changes.getByText(/Compared with the baseline recorded/)).toBeVisible();
   await expect(changes.getByRole('button', { name: /ok\.txt/ })).toContainText('new since baseline');
 
   // Run the reviewed plan.
-  await taskTab(page, 'Evidence');
+  await taskView(page, 'Verify');
   const verification = page.getByRole('region', { name: 'Verification' });
   await verification.getByRole('button', { name: 'Run quality gates…' }).click();
   await verification.getByRole('button', { name: 'Run now' }).click();
@@ -295,8 +304,9 @@ test('an approved implementation is compared with its baseline, verified, accept
   await reviewPanel.getByRole('button', { name: 'Accept' }).click();
   await expect(reviewPanel.getByText(/Accepted on .* every check verified by a recorded run/)).toBeVisible();
 
-  // The conversation's evidence cards: each observed, each naming its source.
+  // The evidence cards (Details → Review): each observed, each naming its source.
   await page.reload();
+  await taskDetails(page, 'Review');
   const evidence = page.getByRole('region', { name: 'Evidence', exact: true });
   const changed = evidence.getByRole('region', { name: 'Changed files' });
   await expect(changed).toContainText('Observed by Axio');
@@ -310,11 +320,13 @@ test('an approved implementation is compared with its baseline, verified, accept
   await expect(gateList).toContainText(/Human approval\s*Not run/);
   await expect(gates).toContainText(/Source: Quality run run-[0-9a-f-]{36} · run from Axio/);
   await expect(evidence.getByRole('region', { name: 'Acceptance checklist' })).toContainText('Observed: gate Unit tests');
+  // Open Handoff lands on the Handoff section of the Verify view, with focus there.
   await evidence.getByRole('region', { name: 'Ready to hand off' }).getByRole('button', { name: 'Open Handoff' }).click();
-  await expect(page.getByRole('tab', { name: 'Handoff' })).toBeFocused();
+  await expect(page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Verify' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Handoff', exact: true })).toBeFocused();
   expect(await axe(page), 'task page with evidence cards').toEqual([]);
 
-  await taskTab(page, 'Handoff');
+  await taskView(page, 'Verify');
   const handoffPanel = page.getByRole('region', { name: 'Handoff' });
   await handoffPanel.getByRole('button', { name: 'Prepare handoff' }).click();
   const markdown = handoffPanel.getByLabel('Handoff Markdown', { exact: true });
@@ -341,9 +353,10 @@ test('a failure path is offered as a return, separately from the next step', asy
   const { task } = await seed(page, 'Failure path service', { task: { title: 'Verify me' } });
   await advance(page, task!.id, ['load-context', 'investigate', 'plan', 'implement', 'verify']);
   await page.goto(`/tasks/${task!.id}`);
-  await expect(page.getByRole('button', { name: 'Move to Review' })).toBeVisible();
+  await taskDetails(page, 'Context');
+  await expect(page.getByRole('button', { name: 'Review the changes' })).toBeVisible();
   await page.getByRole('button', { name: 'Return to Implement' }).click();
-  await expect(lifecycleState(page)).toHaveText('Implement');
+  await expectLifecycle(page, 'Implement', 5);
 });
 
 test('the server refuses a phase skip even if a request asks for one', async ({ page }) => {
@@ -352,12 +365,13 @@ test('the server refuses a phase skip even if a request asks for one', async ({ 
   expect(skipped.status()).toBe(400);
   expect(((await skipped.json()) as { error: string }).error).toMatch(/does not permit moving/);
   await page.goto(`/tasks/${task!.id}`);
-  await expect(lifecycleState(page)).toHaveText('Requirement');
+  await expectLifecycle(page, 'Requirement', 1);
 });
 
 test('a save that fails shows why and keeps what was typed', async ({ page }) => {
   const { task } = await seed(page, 'Failure service', { task: { title: 'Will fail to save' } });
   await page.goto(`/tasks/${task!.id}`);
+  await taskDetails(page, 'Overview');
   await page.getByRole('button', { name: 'Edit task' }).click();
   await page.route(`**/api/tasks/${task!.id}`, route => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"The task could not be saved."}' }));
   await page.getByLabel('Title').fill('Edited but not saved');
@@ -371,9 +385,10 @@ test('a phase move that fails says why and leaves the task where it was', async 
   const { task } = await seed(page, 'Move failure service', { task: { title: 'Will fail to move' } });
   await page.goto(`/tasks/${task!.id}`);
   await page.route(`**/api/tasks/${task!.id}`, route => route.fulfill({ status: 409, contentType: 'application/json', body: '{"error":"The task changed since this page loaded."}' }));
-  await page.getByRole('button', { name: 'Move to Load context' }).click();
+  await taskDetails(page, 'Context');
+  await page.getByRole('button', { name: 'Load task context' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toHaveText('The task changed since this page loaded.');
-  await expect(lifecycleState(page)).toHaveText('Requirement');
+  await expectLifecycle(page, 'Requirement', 1);
   await page.unroute(`**/api/tasks/${task!.id}`);
 });
 
@@ -423,36 +438,41 @@ test('decision cards ask for each decision in the conversation, through the cont
   // The lifecycle allows only Plan → Implement, so the card offers no other move.
   await expect(plan.getByRole('button', { name: /^Return to/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Approve plan' })).toHaveCount(1);
+  await taskDetails(page, 'Context');
   await expect(page.getByRole('region', { name: 'Next step' })).toContainText('Decide on the plan in the Approve the plan card');
   expect(await axe(page), 'task page with a plan decision').toEqual([]);
   await plan.getByRole('button', { name: 'Approve plan' }).click();
-  await expect(lifecycleState(page)).toHaveText('Implement');
+  await expectLifecycle(page, 'Implement', 5);
 
   // Implement: the card opens the session form, where the approval is actually given.
   const awaiting = page.getByRole('region', { name: 'Approve changes for this task' });
   await expect(awaiting).toContainText('Waiting for you');
   await awaiting.getByRole('button', { name: 'Set up the implementation session' }).click();
-  await expect(page.getByRole('radio', { name: /^Implementation/ })).toBeChecked();
+  await expect(page.getByRole('group', { name: 'Suggested starts' }).getByRole('button', { name: 'Implement' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Assistant')).toHaveValue('manual');
+  await expect(page.getByRole('button', { name: 'Approve and start' })).toBeDisabled();
   await page.getByRole('checkbox', { name: /I approve changes to this project/ }).check();
   await page.getByRole('button', { name: 'Approve and start' }).click();
   const approved = page.getByRole('region', { name: 'Changes approved' });
   await expect(approved).toContainText(/Approved \d{4}-\d{2}-\d{2}/);
   await expect(approved).toContainText('The working tree was recorded at that moment');
 
-  // Verify: the card reports the run state and leads to Evidence, where runs are authorised.
+  // Verify: the card reports the run state and leads to the Verify view, where runs are authorised.
   await advance(page, task!.id, ['verify']);
   await page.reload();
   const verification = page.getByRole('region', { name: 'Run the quality gates' });
   await expect(verification).toContainText('No quality run yet');
   await expect(verification.getByRole('button', { name: /Run|Accept/ })).toHaveCount(0);
-  await verification.getByRole('button', { name: 'Open Evidence' }).click();
-  await expect(page.getByRole('tab', { name: 'Evidence' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tab', { name: 'Evidence' })).toBeFocused();
+  await verification.getByRole('button', { name: 'Open Verify' }).click();
+  await expect(page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Verify' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Verification', exact: true })).toBeFocused();
   await expect(page.getByRole('region', { name: 'Verification', exact: true })).toBeVisible();
 
-  // Approval: the blockers come from the review record, and the decision stays in Evidence.
+  // Approval: the blockers come from the review record, and the decision stays in Verify.
   await advance(page, task!.id, ['review', 'evaluate', 'human-approval']);
   await page.reload();
+  // The address kept the Verify view; the decision card is in the conversation (Agent).
+  await taskView(page, 'Agent');
   const acceptance = page.getByRole('region', { name: 'Accept the change' });
   await expect(acceptance).toContainText('Blocked');
   await expect(acceptance.getByRole('list', { name: 'Why it cannot be accepted yet' })).not.toBeEmpty();

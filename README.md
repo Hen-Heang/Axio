@@ -65,6 +65,13 @@ and validating agent harnesses, MCP, evaluation, and delivery practices.
   data directory outside any repository. Claude Code is off until you turn it on. The
   workbench does not edit code, run checks or write to Git yet. See
   [Axio](docs/workbench.md).
+- **Axio Work mode (Experimental).** A Work / Personal switch. Work's Home is *My TRDs*:
+  WE-ADP tasks read through the WE-ADP MCP server, read-only and off by default, or
+  imported by hand. Each TRD maps to a registered repository, opens as an ordinary
+  Axio task, and has an acceptance-criteria verification table (tool, human and AI
+  evidence kept apart; an AI statement never counts) and a Korean or English progress
+  draft built only from recorded evidence. Tested with synthetic data only; the live
+  connection has not been tested. See [Work mode](docs/axio-we-adp-work-mode.md).
 
 The harness **runs the quality gates a project declares** through
 `ax quality --execute`, and **carries out Git, pull request and deployment plans** a

@@ -33,13 +33,13 @@ export interface PhaseOption {
  * to the next lifecycle state, is a button of its own and needs no form; it is hidden
  * while the form is open so the two cannot overwrite each other's phase.
  */
-export function TaskDetails({ task, phaseOptions, children }: { task: TaskRecord; phaseOptions: PhaseOption[]; children: ReactNode }) {
+export function TaskDetails({ task, phaseOptions, children, next = true }: { task: TaskRecord; phaseOptions: PhaseOption[]; children: ReactNode; /** Show the lifecycle's next step above the details. */ next?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      {editing ? (
+      {!next ? null : editing ? (
         <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground">Finish editing to move the task to another phase.</p>
       ) : (
         <NextAction task={task} options={phaseOptions.filter(option => option.id !== task.phase)} />
@@ -69,7 +69,21 @@ export function TaskDetails({ task, phaseOptions, children }: { task: TaskRecord
   );
 }
 
-function NextAction({ task, options }: { task: TaskRecord; options: PhaseOption[] }) {
+/** What moving to a state means, in the words of the action rather than the lifecycle's. */
+const FRIENDLY: Record<string, string> = {
+  'load-context': 'Load task context',
+  investigate: 'Start investigating',
+  plan: 'Write the plan',
+  implement: 'Start implementing',
+  verify: 'Run verification',
+  review: 'Review the changes',
+  'human-approval': 'Ask for approval',
+  'pr-ci': 'Open a pull request',
+  handoff: 'Prepare the handoff',
+  feedback: 'Record feedback',
+};
+
+export function NextAction({ task, options, compact = false }: { task: TaskRecord; options: PhaseOption[]; compact?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -94,25 +108,25 @@ function NextAction({ task, options }: { task: TaskRecord; options: PhaseOption[
   const planDecision = task.phase === 'plan' && task.status === 'open' && forward.length > 0;
 
   return (
-    <section aria-labelledby="next-heading" className="grid grid-cols-1 gap-3 rounded-lg border bg-card p-4">
+    <section aria-labelledby="next-heading" className={compact ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-1 gap-3 rounded-lg border bg-card p-4'}>
       <h2 id="next-heading" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Next step</h2>
       {closed ? (
         <p className="text-sm">This task is {task.status}. Change its status with Edit task to continue working on it.</p>
       ) : planDecision ? (
-        <p className="text-sm">Decide on the plan in the <span className="font-medium">Approve the plan</span> card below the conversation.</p>
+        <p className="text-sm">Decide on the plan in the <span className="font-medium">Approve the plan</span> card at the end of the conversation.</p>
       ) : options.length === 0 ? (
         <p className="text-sm">This is the end of the lifecycle. Nothing follows this state.</p>
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
             {forward.map(option => (
-              <Button key={option.id} onClick={() => move(option)} disabled={busy !== null}>
+              <Button key={option.id} size={compact ? 'sm' : 'default'} onClick={() => move(option)} disabled={busy !== null} title={`Moves the task to ${option.title}`}>
                 {/* Leaving Plan is the person approving the plan, so the button says so. */}
-                {busy === option.id ? 'Moving…' : <>{task.phase === 'plan' ? 'Approve plan' : `Move to ${option.title}`} <ArrowRight aria-hidden /></>}
+                {busy === option.id ? 'Moving…' : <>{task.phase === 'plan' ? 'Approve plan' : FRIENDLY[option.id] ?? `Move to ${option.title}`} <ArrowRight aria-hidden /></>}
               </Button>
             ))}
             {back.map(option => (
-              <Button key={option.id} variant="outline" onClick={() => move(option)} disabled={busy !== null}>
+              <Button key={option.id} variant="outline" size={compact ? 'sm' : 'default'} onClick={() => move(option)} disabled={busy !== null}>
                 <Undo2 aria-hidden /> {busy === option.id ? 'Moving…' : `Return to ${option.title}`}
               </Button>
             ))}

@@ -157,6 +157,17 @@ export function sessionStatusLabel(session: Pick<TreeSession, 'provider' | 'stat
 }
 
 /** Whether a program is executing for this session right now. */
+/**
+ * A task opened from a TRD is titled with the TRD number first ("TRD-000000-101 Title").
+ * The sidebar shows the title on one line and the number on the next, so tasks in one
+ * project can be told apart. Only a leading document number is split off; nothing is
+ * shortened or invented.
+ */
+export function splitTaskTitle(title: string): { id: string | null; name: string } {
+  const match = /^([A-Z][A-Z0-9]{1,9}-\d{3,}(?:-\d{1,6})?)\s+(\S.*)$/.exec(title);
+  return match ? { id: match[1]!, name: match[2]! } : { id: null, name: title };
+}
+
 export function isExecuting(session: Pick<TreeSession, 'provider' | 'status'>): boolean {
   return session.status === 'running' && session.provider !== 'manual';
 }

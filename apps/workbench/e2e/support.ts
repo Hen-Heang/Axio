@@ -88,20 +88,39 @@ export function breadcrumb(page: Page) {
   return page.getByRole('navigation', { name: 'Breadcrumb' });
 }
 
-/** The exact lifecycle state the task page reports. */
+/** The exact lifecycle state the task page reports (in Details → Context). */
 export function lifecycleState(page: Page) {
   return page.getByTestId('lifecycle-state');
 }
 
-/** Opens a tab of the task page's side panel: Context, Changes, Evidence or Handoff. */
-export async function taskTab(page: Page, name: 'Context' | 'Changes' | 'Evidence' | 'Handoff'): Promise<void> {
-  const tab = page.getByRole('tablist', { name: 'Task panel' }).getByRole('tab', { name, exact: true });
+/**
+ * Opens the task details drawer on a tab: Overview, Review or Context. From 1280 px the
+ * drawer is a column that is open unless put away; below, an overlay opened on request.
+ */
+export async function taskDetails(page: Page, name: 'Overview' | 'Review' | 'Context'): Promise<void> {
+  const drawer = page.getByRole('complementary', { name: 'Task details' });
+  if (!(await drawer.isVisible())) await page.getByRole('button', { name: 'Show task details' }).click();
+  const tab = drawer.getByRole('tab', { name, exact: true });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
+/** The task's lifecycle state, read from Details → Context (opening it if needed). */
+export async function expectLifecycle(page: Page, title: string, step?: number): Promise<void> {
+  await taskDetails(page, 'Context');
+  await expect(lifecycleState(page)).toHaveText(title);
+  if (step !== undefined) await expect(page.getByTestId('lifecycle')).toContainText(`step ${step} of 12`);
+}
+
+/** Chooses a workspace view: Agent, Terminal, Changes or Verify. */
+export async function taskView(page: Page, name: 'Agent' | 'Terminal' | 'Changes' | 'Verify'): Promise<void> {
+  const tab = page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name, exact: true });
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
 
 /** Opens Settings over the current screen with Ctrl+, and shows one section. */
-export async function openSettingsDialog(page: Page, section?: 'General' | 'Appearance' | 'Terminal' | 'AI Providers' | 'Shortcuts' | 'About') {
+export async function openSettingsDialog(page: Page, section?: 'General' | 'Appearance' | 'Connections' | 'Terminal' | 'AI Providers' | 'Shortcuts' | 'About') {
   await page.locator('body').press('Control+,');
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await expect(dialog).toBeVisible();

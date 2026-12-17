@@ -1,3 +1,4 @@
+import { guardSession } from '@/lib/server/work/scope';
 import { NextResponse } from 'next/server';
 import { jsonBody, refused, sessions, store, storeError } from '@/lib/server/context';
 import type { StreamMessage } from '@/lib/server/sessions';
@@ -11,6 +12,8 @@ const ACTIONS = ['messages', 'result', 'reply', 'manual-result', 'stop'] as cons
 export async function POST(request: Request, { params }: Context) {
   const denied = refused(request);
   if (denied) return denied;
+  const other = await guardSession(request, (await params).id);
+  if (other) return other;
   const { id, action } = await params;
   if (!(ACTIONS as readonly string[]).includes(action)) return NextResponse.json({ error: 'Unknown action.' }, { status: 404 });
   const body = await jsonBody(request);
@@ -51,6 +54,8 @@ async function rawOutput(request: Request, id: string): Promise<Response> {
 export async function GET(request: Request, { params }: Context) {
   const denied = refused(request);
   if (denied) return denied;
+  const other = await guardSession(request, (await params).id);
+  if (other) return other;
   const { id, action } = await params;
   if (action === 'raw') return rawOutput(request, id);
   if (action !== 'events') return NextResponse.json({ error: 'Unknown action.' }, { status: 404 });

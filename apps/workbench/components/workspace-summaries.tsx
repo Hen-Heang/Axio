@@ -69,7 +69,7 @@ export function RecordedOutput({ run }: { run: AttachedRunRead | null }) {
         ) : (
           <p className="text-muted-foreground">
             {run?.state === 'unavailable' ? 'The attached run is unavailable or has changed since it was attached. ' : 'No run is attached to this task, so there is no recorded output. '}
-            Approve and run the declared checks in <ViewLink view="review">Review</ViewLink>.
+            Approve and run the declared checks in <ViewLink view="verify">Verify</ViewLink>.
           </p>
         )}
       </div>

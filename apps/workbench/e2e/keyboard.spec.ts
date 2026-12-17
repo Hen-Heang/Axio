@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { freshRepo, lifecycleState, seed, unlock } from './support';
+import { expectLifecycle, freshRepo, lifecycleState, seed, unlock } from './support';
 
 test.beforeEach(async ({ page }) => {
   await unlock(page);
@@ -65,12 +65,20 @@ test('a task can be opened, advanced and edited with the keyboard alone', async 
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Keyboard task', level: 1 })).toBeVisible();
 
-  const next = page.getByRole('button', { name: 'Move to Load context' });
+  // Details → Context holds the lifecycle and the next step; its tab is reached by keyboard.
+  const details = page.getByRole('complementary', { name: 'Task details' });
+  await details.getByRole('tab', { name: 'Context' }).focus();
+  await page.keyboard.press('Enter');
+  const next = page.getByRole('button', { name: 'Load task context' });
   await next.focus();
   expect(await next.evaluate(el => getComputedStyle(el).boxShadow), 'the focused button shows a ring').not.toBe('none');
   await page.keyboard.press('Enter');
   await expect(lifecycleState(page)).toHaveText('Load context');
 
+  // Arrow keys move between the drawer's tabs (ARIA tabs pattern): Context → Overview.
+  await details.getByRole('tab', { name: 'Context' }).focus();
+  await page.keyboard.press('Home');
+  await expect(details.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: 'Edit task' }).focus();
   await page.keyboard.press('Enter');
   await page.getByLabel('Phase').focus();
@@ -82,5 +90,5 @@ test('a task can be opened, advanced and edited with the keyboard alone', async 
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status').filter({ hasText: /^Saved / })).toBeVisible();
   await page.reload();
-  await expect(lifecycleState(page)).toHaveText('Investigate');
+  await expectLifecycle(page, 'Investigate', 3);
 });

@@ -8,6 +8,7 @@ import { isActive } from '@/components/task-summary';
 import { Unreadable } from '@/components/unreadable';
 import { shortPath } from '@/lib/format';
 import { pageAccess, store } from '@/lib/server/context';
+import { pageFilter } from '@/lib/server/work/scope';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Projects' };
@@ -16,10 +17,12 @@ export default async function ProjectsPage() {
   const access = await pageAccess();
   if (!access.ok) return <Denied reason={access.reason} />;
 
-  const [{ projects, unreadable }, { tasks, unreadable: unreadableTasks }] = await Promise.all([
+  const [{ projects: all, unreadable }, { tasks, unreadable: unreadableTasks }, { keep }] = await Promise.all([
     store().listProjects(),
     store().listTasks(),
+    pageFilter(),
   ]);
+  const projects = all.filter(project => keep(project.id));
   const openCount = (projectId: string) => tasks.filter(task => task.projectId === projectId && isActive(task)).length;
 
   return (

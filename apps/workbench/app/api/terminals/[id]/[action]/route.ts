@@ -1,3 +1,4 @@
+import { guardTerminal } from '@/lib/server/work/scope';
 import { NextResponse } from 'next/server';
 import { jsonBody, refused, terminals } from '@/lib/server/context';
 
@@ -14,6 +15,8 @@ type Context = { params: Promise<{ id: string; action: string }> };
 export async function POST(request: Request, { params }: Context) {
   const denied = refused(request);
   if (denied) return denied;
+  const other = await guardTerminal(request, (await params).id);
+  if (other) return other;
   const { id, action } = await params;
   if (!['input', 'resize', 'stop', 'rename', 'close'].includes(action)) return NextResponse.json({ error: 'Unknown action.' }, { status: 404 });
   const body = await jsonBody(request);

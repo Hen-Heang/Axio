@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ENGINEERING_ROUTES } from './engineering-routes';
-import { ORIGIN, seed, unlock } from './support';
+import { ORIGIN, seed, taskDetails, unlock } from './support';
 
 /**
  * Every screen at every width: the page never scrolls sideways, and nothing pokes out
@@ -42,19 +42,24 @@ test('every screen fits the viewport', async ({ page }, info) => {
     await page.waitForLoadState('networkidle');
     await noSidewaysScroll(page, label);
   }
+  await taskDetails(page, 'Overview');
+  await noSidewaysScroll(page, 'task details');
   await page.getByRole('button', { name: 'Edit task' }).click();
   await noSidewaysScroll(page, 'task editor');
 
   // The primary action on each screen is reachable without horizontal scrolling and is a usable target.
   const viewport = page.viewportSize()!;
-  for (const [path, role, label] of [
-    ['/', 'button', 'Advanced options'],
-    ['/projects', 'button', 'Add project'],
-    [`/projects/${project.id}`, 'button', 'New task'],
-    [`/tasks/${task!.id}`, 'button', 'Move to Load context'],
-    [`/tasks/${task!.id}`, 'button', 'Edit task'],
+  // On the task page the next step and Edit task live in the details (a drawer below 1280 px).
+  for (const [path, role, label, details] of [
+    ['/', 'button', 'Advanced options', null],
+    ['/projects', 'button', 'Add project', null],
+    [`/projects/${project.id}`, 'button', 'New task', null],
+    [`/tasks/${task!.id}`, 'textbox', /^(First prompt|Message Claude)$/, null],
+    [`/tasks/${task!.id}`, 'button', 'Load task context', 'Context'],
+    [`/tasks/${task!.id}`, 'button', 'Edit task', 'Overview'],
   ] as const) {
     await page.goto(path);
+    if (details) await taskDetails(page, details);
     // Exact names, inside the page: the sidebar has its own Add project button.
     const box = (await page.getByRole('main').getByRole(role, { name: label, exact: true }).first().boundingBox())!;
     expect(box.x + box.width, `${label} fits`).toBeLessThanOrEqual(viewport.width);

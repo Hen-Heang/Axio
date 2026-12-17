@@ -1,5 +1,5 @@
 /*
- * The task workspace's three views: Code, Agent and Review. A view is a layout over
+ * The task workspace's four views: Agent, Terminal, Changes and Verify. A view is a layout over
  * the same task, project and sessions; it is never a record. It lives in the `view`
  * query parameter so a link, reload or Back restores it, and every other parameter
  * (session, beside) is kept as it is. Pure, so the page, the switcher, the palette and
@@ -8,26 +8,31 @@
 
 import { t } from './i18n';
 
-export const WORKSPACE_VIEWS = ['code', 'agent', 'review'] as const;
+export const WORKSPACE_VIEWS = ['agent', 'terminal', 'changes', 'verify'] as const;
 export type WorkspaceView = (typeof WORKSPACE_VIEWS)[number];
 
 /** Agent is the default: old links, a missing value and an invalid one all land there. */
 export const DEFAULT_VIEW: WorkspaceView = 'agent';
 
 export const VIEW_LABEL: Record<WorkspaceView, string> = {
-  code: t('views.code.label'),
   agent: t('views.agent.label'),
-  review: t('views.review.label'),
+  terminal: t('views.terminal.label'),
+  changes: t('views.changes.label'),
+  verify: t('views.verify.label'),
 };
 
 export const VIEW_DESCRIPTION: Record<WorkspaceView, string> = {
-  code: t('views.code.description'),
   agent: t('views.agent.description'),
-  review: t('views.review.description'),
+  terminal: t('views.terminal.description'),
+  changes: t('views.changes.description'),
+  verify: t('views.verify.description'),
 };
 
+/** Views renamed in V2.3: an old link still opens the view that took its place. */
+const RENAMED: Record<string, WorkspaceView> = { code: 'changes', review: 'verify' };
+
 /**
- * Alt+1, Alt+2 and Alt+3 (Option on a Mac) choose Code, Agent and Review, in the
+ * Alt+1 to Alt+4 (Option on a Mac) choose Agent, Terminal, Changes and Verify, in the
  * switcher's order. Checked against the shortcuts this could shadow:
  * - The workbench binds no other Alt chord.
  * - Chrome and Edge use Ctrl+1–9 (Cmd on a Mac) for tabs, not Alt; Firefox on Linux
@@ -42,9 +47,10 @@ export const VIEW_DESCRIPTION: Record<WorkspaceView, string> = {
  *   input method is composing.
  */
 export const VIEW_SHORTCUT: Record<WorkspaceView, { code: string; label: string }> = {
-  code: { code: 'Digit1', label: 'Alt+1' },
-  agent: { code: 'Digit2', label: 'Alt+2' },
-  review: { code: 'Digit3', label: 'Alt+3' },
+  agent: { code: 'Digit1', label: 'Alt+1' },
+  terminal: { code: 'Digit2', label: 'Alt+2' },
+  changes: { code: 'Digit3', label: 'Alt+3' },
+  verify: { code: 'Digit4', label: 'Alt+4' },
 };
 
 export interface ShortcutKey {
@@ -65,6 +71,7 @@ export function viewForShortcut(key: ShortcutKey, context: { mac: boolean; editi
 
 export function parseView(value: string | string[] | null | undefined): WorkspaceView {
   const text = Array.isArray(value) ? value[0] : value;
+  if (text && Object.hasOwn(RENAMED, text)) return RENAMED[text]!;
   return (WORKSPACE_VIEWS as readonly string[]).includes(text ?? '') ? text as WorkspaceView : DEFAULT_VIEW;
 }
 
@@ -87,7 +94,7 @@ export function viewSearch(search: string, view: WorkspaceView): string {
  */
 export function withView(search: string, next: URLSearchParams): string {
   const view = new URLSearchParams(search).get('view');
-  if (view && parseView(view) !== DEFAULT_VIEW) next.set('view', view);
+  if (view && parseView(view) !== DEFAULT_VIEW) next.set('view', parseView(view));
   const text = next.toString();
   return text ? `?${text}` : '';
 }

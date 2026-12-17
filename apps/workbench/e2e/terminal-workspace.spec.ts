@@ -34,9 +34,15 @@ function workspace(page: Page) {
   };
 }
 
+/** Starts a shell: the empty stage's one New terminal action, or the New session menu's Terminal. */
 async function startShell(page: Page) {
-  await workspace(page).menu.click();
-  await page.getByRole('region', { name: 'Kinds of session' }).getByRole('button', { name: /^Terminal/ }).click();
+  const ws = workspace(page);
+  if (await ws.menu.isVisible()) {
+    await ws.menu.click();
+    await page.getByRole('region', { name: 'Kinds of session' }).getByRole('button', { name: /^Terminal/ }).click();
+  } else {
+    await page.getByRole('button', { name: 'New terminal', exact: true }).click();
+  }
 }
 
 test('opening the workspace, choosing a layout or showing an empty panel starts nothing', async ({ page }) => {
@@ -45,26 +51,17 @@ test('opening the workspace, choosing a layout or showing an empty panel starts 
   const ws = workspace(page);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Idle workspace task');
   await expect(page.getByText(/No terminal open/).first()).toBeVisible();
-  await ws.layouts.getByRole('button', { name: 'Grid' }).click();
+  // Grid is a rarer layout, kept in More layouts.
+  await ws.layouts.getByRole('button', { name: 'More layouts' }).click();
+  await page.getByRole('menuitem', { name: 'Grid' }).click();
   await page.reload();
   await expect(ws.layouts.getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'true');
   expect(await count(page, task!.id)).toBe(0);
 
-  // The AI clients are listed as manual: copying shows the command, and nothing starts.
-  await ws.menu.click();
-  const menu = page.getByRole('region', { name: 'Kinds of session' });
-  for (const name of ['Claude Code', 'Codex CLI', 'Gemini CLI']) await expect(menu.getByText(name, { exact: true })).toBeVisible();
-  await expect(menu.getByText('Start it yourself')).toHaveCount(3);
-  // Not clipped by the tab strip: the menu's own last line is what is drawn at its centre.
-  const note = menu.getByText(/does not start AI clients/);
-  expect(await note.evaluate(element => {
-    const box = element.getBoundingClientRect();
-    return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
-  })).toBe(true);
-  await expect(menu.getByRole('button', { name: /Claude Code/ })).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await expect(menu).toBeHidden();
-  await expect(ws.menu).toBeFocused();
+  // With no terminal, the stage holds the one New terminal action; the New session menu
+  // (and its list of AI clients) appears once a terminal is open.
+  await expect(page.getByRole('button', { name: 'New terminal', exact: true })).toHaveCount(1);
+  await expect(ws.menu).toHaveCount(0);
   expect(await count(page, task!.id)).toBe(0);
 
   // The breadcrumb names the project and task, and opens a searchable list of tasks.
@@ -97,6 +94,23 @@ test('sessions start, rename, pin, stop, close, survive a reload, and appear in 
   await expect(ws.screens.first()).toContainText('fake-shell echo: typed without a click');
   await expect(ws.rows.first().getByRole('button', { name: /Test shell 1, Running/ })).toBeVisible();
   await expect.poll(async () => (await ws.screens.first().innerText()).replace(/\s+/g, '')).toContain(`cwd=${project.root}`.replace(/\s+/g, ''));
+
+  // The AI clients are listed as manual: copying shows the command, and nothing starts.
+  await ws.menu.click();
+  const menu = page.getByRole('region', { name: 'Kinds of session' });
+  for (const name of ['Claude Code', 'Codex CLI', 'Gemini CLI']) await expect(menu.getByText(name, { exact: true })).toBeVisible();
+  await expect(menu.getByText('Start it yourself')).toHaveCount(3);
+  // Not clipped by the tab strip: the menu's own last line is what is drawn at its centre.
+  const note = menu.getByText(/does not start AI clients/);
+  expect(await note.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+  })).toBe(true);
+  await expect(menu.getByRole('button', { name: /Claude Code/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(ws.menu).toBeFocused();
+  expect(await count(page, task!.id)).toBe(1);
 
   // Side by side with one session: the second panel is empty and starts nothing.
   await ws.layouts.getByRole('button', { name: 'Side by side' }).click();
@@ -175,6 +189,7 @@ test('sessions start, rename, pin, stop, close, survive a reload, and appear in 
 test('the task panel and the workspace show the same terminals', async ({ page }) => {
   const { task } = await seed(page, 'Workspace Cedar', { task: { title: 'Shared terminals' } });
   await page.goto(`/tasks/${task!.id}`);
+  await page.getByRole('button', { name: 'Show terminal' }).click();
   const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Terminal', exact: true }) });
   await section.getByRole('button', { name: 'New terminal' }).click();
   // xterm draws only while a screen is in view; the panel can sit below the fold.
@@ -184,7 +199,8 @@ test('the task panel and the workspace show the same terminals', async ({ page }
   await page.keyboard.type('typed under the conversation');
   await page.keyboard.press('Enter');
 
-  await section.getByRole('link', { name: 'Open in the Terminal workspace' }).click();
+  await section.getByRole('button', { name: 'More terminal actions' }).click();
+  await page.getByRole('menuitem', { name: 'Open in the Terminal workspace' }).click();
   await expect(page).toHaveURL(new RegExp(`/terminals\\?task=${task!.id}`));
   await expect(workspace(page).screens.first()).toContainText('fake-shell echo: typed under the conversation');
   expect(await count(page, task!.id)).toBe(1);

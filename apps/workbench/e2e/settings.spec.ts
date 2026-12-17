@@ -60,7 +60,7 @@ test('Settings opens over the page with Ctrl+, and from the sidebar, traps focus
   }
 
   // Only functional sections are listed.
-  await expect(dialog.getByRole('tab')).toHaveText(['General', 'Appearance', 'Terminal', 'AI Providers', 'Shortcuts', 'About']);
+  await expect(dialog.getByRole('tab')).toHaveText(['General', 'Appearance', 'Connections', 'Terminal', 'AI Providers', 'Shortcuts', 'About']);
   expect(await axe(page), 'settings dialog').toEqual([]);
 
   // Escape closes it and focus returns to the Settings link.
@@ -88,8 +88,8 @@ test('the command palette opens Settings on a section', async ({ page }) => {
 test('terminal settings ask before discarding, and a saved font size reaches a running terminal without restarting it', async ({ page }) => {
   const { task } = await seed(page, 'Settings Larch', { task: { title: 'Larch task' } });
   await page.goto(`/terminals?task=${task!.id}`);
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
-  await page.getByRole('region', { name: 'Kinds of session' }).getByRole('button', { name: /^Terminal/ }).click();
+  // With no terminal open, the stage holds the one New terminal action.
+  await page.getByRole('button', { name: 'New terminal', exact: true }).click();
   const screen = page.locator('[data-session]:not([hidden]) [data-terminal]').first();
   await expect(screen).toContainText('FAKE-SHELL');
   await page.keyboard.type('kept through settings');

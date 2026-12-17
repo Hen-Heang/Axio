@@ -16,10 +16,12 @@ export const metadata: Metadata = {
  * reaching any network. Inter is used when it is installed, then each platform's own
  * UI face, named before the generic ones: on some Windows locales `system-ui`
  * resolves to a face whose Latin letters are cramped, so Segoe UI must come first.
- * Code uses JetBrains Mono when it is installed, then the platform's monospace.
+ * Korean text falls back to Pretendard or Noto Sans KR when installed, else the
+ * platform's Korean face (Malgun Gothic, Apple SD Gothic Neo); Khmer to Noto Sans Khmer
+ * or Khmer UI. Code uses JetBrains Mono when it is installed, then the platform's monospace.
  */
 const fonts = {
-  '--font-sans': 'Inter, "Inter Variable", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Noto Sans", Roboto, Ubuntu, ui-sans-serif, system-ui, sans-serif',
+  '--font-sans': 'Inter, "Inter Variable", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Noto Sans", Roboto, Ubuntu, Pretendard, "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans Khmer", "Khmer UI", ui-sans-serif, system-ui, sans-serif',
   '--font-mono': '"JetBrains Mono", "Cascadia Code", "Cascadia Mono", "SF Mono", Menlo, Consolas, ui-monospace, monospace',
 } as CSSProperties;
 

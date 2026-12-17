@@ -8,7 +8,7 @@ import type { Catalog } from '../lib/i18n';
 test('English is the default and the only complete catalog', () => {
   assert.equal(DEFAULT_LOCALE, 'en');
   assert.deepEqual([...LOCALES], ['en', 'ko', 'km']);
-  assert.equal(t('views.code.label'), 'Code');
+  assert.equal(t('views.changes.label'), 'Changes');
   assert.ok(englishEntries().length > 10);
   for (const [, text] of englishEntries()) assert.ok(text.trim(), 'an English message is empty');
 });
@@ -25,7 +25,7 @@ test('every translated key exists in English and keeps its placeholders', () => 
 });
 
 test('a missing translation falls back to English', () => {
-  assert.equal(translator('ko')('views.review.label'), 'Review');
+  assert.equal(translator('ko')('views.verify.label'), 'Verify');
   assert.equal(translator('km')('conversationSearch.count', { current: 2, total: 5 }), '2 of 5');
 });
 

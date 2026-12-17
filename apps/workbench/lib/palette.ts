@@ -17,7 +17,7 @@ export const GROUPS = ['Commands', 'Projects', 'Tasks', 'Sessions', 'Templates',
 export type PaletteGroup = (typeof GROUPS)[number];
 
 /** Actions that change only this browser's display, never a record. */
-export type PaletteAction = 'add-project' | 'new-session' | 'open-settings' | 'theme-system' | 'theme-light' | 'theme-dark' | 'toggle-sidebar' | 'toggle-task-panel' | 'view-code' | 'view-agent' | 'view-review';
+export type PaletteAction = 'add-project' | 'new-session' | 'open-settings' | 'theme-system' | 'theme-light' | 'theme-dark' | 'toggle-sidebar' | 'toggle-task-panel' | 'view-agent' | 'view-terminal' | 'view-changes' | 'view-verify';
 
 export interface PaletteEntry {
   id: string;
@@ -55,11 +55,12 @@ export function paletteEntries(index: PaletteIndex | null, engineering: readonly
     { id: 'cmd:sidebar', group: 'Commands', label: 'Toggle sidebar', detail: 'Collapse or expand the navigation', keywords: 'collapse expand rail', action: 'toggle-sidebar' },
     ...(options.onTaskPage
       ? [
-        { id: 'cmd:task-panel', group: 'Commands', label: 'Toggle task panel', detail: 'Show or hide the side panel', keywords: 'inspector side panel context changes evidence handoff', action: 'toggle-task-panel' } satisfies PaletteEntry,
+        { id: 'cmd:task-panel', group: 'Commands', label: 'Toggle task details', detail: 'Show or hide the requirement, review and context', keywords: 'inspector side panel drawer details requirement review context', action: 'toggle-task-panel' } satisfies PaletteEntry,
         // Switching view changes the layout only: the session, its drafts and the project stay as they are.
-        { id: 'cmd:view-code', group: 'Commands', label: 'View: Code', detail: 'Changed files and recorded diffs', keywords: 'workspace mode diff files output', action: 'view-code' } satisfies PaletteEntry,
-        { id: 'cmd:view-agent', group: 'Commands', label: 'View: Agent', detail: 'Conversations and the composer', keywords: 'workspace mode chat session conversation', action: 'view-agent' } satisfies PaletteEntry,
-        { id: 'cmd:view-review', group: 'Commands', label: 'View: Review', detail: 'Checks, acceptance and handoff', keywords: 'workspace mode quality gates evidence verify', action: 'view-review' } satisfies PaletteEntry,
+        { id: 'cmd:view-agent', group: 'Commands', label: 'View: Agent', detail: 'The conversation and the composer', keywords: 'workspace mode chat session conversation', action: 'view-agent' } satisfies PaletteEntry,
+        { id: 'cmd:view-terminal', group: 'Commands', label: 'View: Terminal', detail: 'This task’s terminals', keywords: 'workspace mode shell console', action: 'view-terminal' } satisfies PaletteEntry,
+        { id: 'cmd:view-changes', group: 'Commands', label: 'View: Changes', detail: 'Changed files and diffs', keywords: 'workspace mode diff files code git', action: 'view-changes' } satisfies PaletteEntry,
+        { id: 'cmd:view-verify', group: 'Commands', label: 'View: Verify', detail: 'Acceptance checks, evidence and handoff', keywords: 'workspace mode quality gates evidence review acceptance', action: 'view-verify' } satisfies PaletteEntry,
       ]
       : []),
     { id: 'set:settings', group: 'Settings', label: 'Open Settings', detail: 'Over the current screen (Ctrl+,)', keywords: 'preferences configuration', action: 'open-settings', section: 'general' },

@@ -70,7 +70,7 @@ export function TerminalLink({ row, current, pinned, showTask, className }: { ro
       // Named in one string: hidden text beside the title would be read with a stray space.
       aria-label={`${row.title}, ${state.label}${pinned ? `, ${t('terminalWorkspace.pinned')}` : ''}${showTask && row.taskTitle ? `, ${row.taskTitle}` : ''}`}
       title={`${row.title} · ${row.taskTitle ?? row.taskId} · ${state.label}`}
-      className={cn(TERMINAL_ROW, current ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'text-sidebar-foreground/85', className)}
+      className={cn(TERMINAL_ROW, current ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'text-sidebar-foreground', className)}
     >
       <SessionStatusIndicator status={state} decorative />
       <span className="min-w-0 flex-1 truncate">{row.title}</span>

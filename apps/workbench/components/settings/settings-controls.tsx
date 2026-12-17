@@ -10,8 +10,9 @@ import { cn } from '@ax-harness/reference/lib/utils';
 export function SettingsGroup({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <div className="grid gap-1">
-      {title ? <h3 className="px-1 text-xs font-medium text-muted-foreground">{title}</h3> : null}
-      <div className="divide-y rounded-lg border">{children}</div>
+      {title ? <h3 className="text-meta font-medium text-muted-foreground">{title}</h3> : null}
+      {/* Rows separated by quiet dividers, not boxed: spacing does the grouping. */}
+      <div className="divide-y divide-border/60">{children}</div>
     </div>
   );
 }
@@ -32,12 +33,12 @@ export function SettingRow({
   const helpId = useId();
   const Label = htmlFor ? 'label' : 'span';
   return (
-    <div className="grid gap-2 px-3 py-2.5">
+    <div className="grid gap-2 py-3">
       <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <div className="grid min-w-0">
             <Label {...(htmlFor ? { htmlFor } : {})} className="text-sm font-medium">{label}</Label>
-            {description ? <span className="text-xs text-muted-foreground">{description}</span> : null}
+            {description ? <span className="text-body-sm text-muted-foreground">{description}</span> : null}
           </div>
           {help ? (
             <button
@@ -81,7 +82,7 @@ export function Switch({ checked, onChange, label, disabled, id }: { checked: bo
   );
 }
 
-export const COMPACT_SELECT = 'h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+export const COMPACT_SELECT = 'h-control rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 
 /** A row of mutually exclusive buttons, for a choice with two to four short options. */
 export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { value: T; label: string; Icon?: React.ComponentType<{ className?: string }> }[]; onChange: (next: T) => void }) {

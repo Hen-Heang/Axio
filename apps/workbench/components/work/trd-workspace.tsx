@@ -1,0 +1,395 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { AlertTriangle, ExternalLink, FolderGit2, GitBranch, Plus, RefreshCw } from 'lucide-react';
+import { Button } from '@ax-harness/reference/components/ui/button';
+import { cn } from '@ax-harness/reference/lib/utils';
+import { openAddProject } from '@/components/add-project-dialog';
+import { CopyButton } from '@/components/copy-button';
+import { FormError, Select, TextInput } from '@/components/fields';
+import { get, send } from '@/lib/client/api';
+import { PROJECT_ADDED } from '@/lib/add-project';
+import { formatWhen } from '@/lib/format';
+import type { Readiness } from '@/lib/work/verification';
+import { officialStatusLabel, sourceLabel } from '@/lib/work/view';
+import type { WorkRecord } from '@/lib/work/types';
+import { DOCUMENT_LABEL, relatedDocuments } from '@/lib/work/documents';
+import { REVIEW_STATE_LABEL, type ReviewStatus } from '@/lib/work/review-state';
+import { branchSituation } from '@/lib/work/branch';
+import type { ContextSection } from '@/lib/work/context';
+import { RequirementText } from './requirement-text';
+import { CopyText, TrdContextPanel } from './trd-context';
+import { TrdReview } from './trd-review';
+import { TrdSummary } from './trd-summary';
+import { CriterionText, TrdVerify } from './trd-verify';
+
+interface ProjectRef { id: string; name: string; root: string }
+interface Repository { available: boolean; branch: string | null; changed: number; more: boolean; reason?: string }
+
+export interface TrdWorkspaceProps {
+  record: WorkRecord;
+  readiness: Readiness;
+  unresolvedReview: number;
+  review: ReviewStatus;
+  /** Work repositories, offered for mapping. */
+  projects: ProjectRef[];
+  /** Personal repositories, offered only through the explicit "move to Work" action. */
+  personal: ProjectRef[];
+  project: ProjectRef | null;
+  suggested: { projectId: string; module: string | null } | null;
+  repository: Repository | null;
+  taskExists: boolean;
+  sourceActive: boolean;
+  sections: ContextSection[];
+}
+
+const REPOSITORY_REASON: Record<string, string> = {
+  'root-unavailable': 'Folder not found or not allowed',
+  'not-a-repository': 'Not a Git repository',
+  'repository-root-mismatch': 'The folder is inside another Git repository',
+  'status-unavailable': 'Git status could not be read',
+};
+
+const TABS = ['requirements', 'review', 'verify', 'summary', 'ai'] as const;
+type Tab = (typeof TABS)[number];
+const TAB_LABEL: Record<Tab, string> = { verify: 'Verify', requirements: 'Requirements', review: 'Review', summary: 'Summary', ai: 'AI context' };
+
+/**
+ * The tab a TRD opens on: the review when it currently failed, else the requirement, so
+ * the person reads what is asked before a large verification table.
+ */
+function defaultTab(review: ReviewStatus): Tab {
+  return review.state === 'failed' ? 'review' : 'requirements';
+}
+
+function Notice({ tone = 'warn', children }: { tone?: 'warn' | 'info'; children: ReactNode }) {
+  return (
+    <p className={cn('flex items-start gap-2 rounded-md border px-3 py-2 text-sm', tone === 'warn' ? 'border-amber-500/40 bg-amber-500/10' : 'bg-muted/40')}>
+      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/**
+ * Connecting the local repository. Only Work repositories are offered; a remembered
+ * choice for the same WE-ADP project is preselected but never applied by itself. Using a
+ * Personal repository is a separate, explained action that moves it to Work.
+ */
+function MapRepository({ record, projects, personal, suggested, current, onDone }: {
+  record: WorkRecord; projects: ProjectRef[]; personal: ProjectRef[]; suggested: TrdWorkspaceProps['suggested']; current: ProjectRef | null; onDone: () => void;
+}) {
+  const ids = { project: useId(), module: useId(), modules: useId(), remember: useId(), personal: useId(), consent: useId() };
+  const [projectId, setProjectId] = useState(current?.id ?? (suggested && projects.some(entry => entry.id === suggested.projectId) ? suggested.projectId : ''));
+  const [module, setModule] = useState(record.local.module ?? suggested?.module ?? '');
+  const [remember, setRemember] = useState(true);
+  const [reclassifying, setReclassifying] = useState(false);
+  const [personalId, setPersonalId] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [found, setFound] = useState<{ projectId: string; modules: string[] }>({ projectId: '', modules: [] });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const named = record.remote?.externalProjectName ?? record.remote?.repository ?? record.remote?.externalProjectId;
+  const chosen = reclassifying ? personalId : projectId;
+
+  // A repository added from here (in Work mode it is registered as Work) is chosen at once.
+  useEffect(() => {
+    const added = (event: Event) => {
+      const project = (event as CustomEvent<{ id?: string }>).detail;
+      if (project?.id) { setReclassifying(false); setProjectId(project.id); }
+    };
+    window.addEventListener(PROJECT_ADDED, added);
+    return () => window.removeEventListener(PROJECT_ADDED, added);
+  }, []);
+
+  // Module folders of the chosen Work repository, read from its own root only.
+  useEffect(() => {
+    if (!projectId || reclassifying) return;
+    let cancelled = false;
+    void get<{ modules: string[] }>(`/api/work/trds/${record.key}/map?projectId=${encodeURIComponent(projectId)}`).then(reply => {
+      if (!cancelled) setFound({ projectId, modules: reply.ok ? reply.data.modules : [] });
+    });
+    return () => { cancelled = true; };
+  }, [projectId, reclassifying, record.key]);
+  const modules = !reclassifying && found.projectId === projectId ? found.modules : [];
+
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    const reply = await send('POST', `/api/work/trds/${record.key}/map`, { projectId: chosen, module: module.trim() || null, remember, ...(reclassifying ? { reclassify: true } : {}) });
+    setBusy(false);
+    if (reply.ok) onDone();
+    else setError(reply.error);
+  }
+
+  async function remove(forget: boolean) {
+    setBusy(true);
+    setError(null);
+    const reply = await send('POST', `/api/work/trds/${record.key}/map`, { remove: true, forget });
+    setBusy(false);
+    if (reply.ok) onDone();
+    else setError(reply.error);
+  }
+
+  return (
+    <section aria-labelledby={`${ids.project}-heading`} className="grid gap-3 rounded-lg border p-4" data-testid="connect-repository">
+      <div>
+        <h2 id={`${ids.project}-heading`} className="text-sm font-semibold">Connect repository</h2>
+        {named ? <p className="text-sm text-muted-foreground">WE-ADP project: <span className="font-medium text-foreground">{named}</span></p> : null}
+        {suggested && !current && projectId === suggested.projectId ? <p className="text-sm text-muted-foreground">Your earlier choice for this WE-ADP project is selected. Confirm it.</p> : null}
+      </div>
+      {!reclassifying ? (
+        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+          <label className="grid gap-1 text-sm" htmlFor={ids.project}>
+            <span className="font-medium">Local repository</span>
+            <Select id={ids.project} value={projectId} onChange={event => setProjectId(event.target.value)} disabled={projects.length === 0}>
+              <option value="">{projects.length === 0 ? 'No Work repository yet' : 'Select a Work repository…'}</option>
+              {projects.map(project => <option key={project.id} value={project.id}>{project.name} — {project.root}</option>)}
+            </Select>
+          </label>
+          <label className="grid gap-1 text-sm" htmlFor={ids.module}>
+            <span className="font-medium">Module <span className="font-normal text-muted-foreground">(optional)</span></span>
+            <TextInput id={ids.module} value={module} list={ids.modules} placeholder={modules[0] ?? 'Folder in the repository'} onChange={event => setModule(event.target.value)} />
+            <datalist id={ids.modules}>{modules.map(name => <option key={name} value={name} />)}</datalist>
+          </label>
+        </div>
+      ) : (
+        <div className="grid gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+          <p className="font-medium">Use a Personal repository for company work</p>
+          <p className="text-muted-foreground">
+            The repository moves to Work: it, its tasks, conversations and terminals are then listed only in Work mode. Nothing is deleted or stopped, and you can move it back from its project page in Work mode.
+          </p>
+          <label className="grid gap-1" htmlFor={ids.personal}>
+            <span className="font-medium">Personal repository</span>
+            <Select id={ids.personal} value={personalId} onChange={event => setPersonalId(event.target.value)}>
+              <option value="">Choose…</option>
+              {personal.map(project => <option key={project.id} value={project.id}>{project.name} — {project.root}</option>)}
+            </Select>
+          </label>
+          <label className="flex items-start gap-2" htmlFor={ids.consent}>
+            <input id={ids.consent} type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} className="mt-1" />
+            <span>Move it to Work</span>
+          </label>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" onClick={confirm} disabled={!chosen || busy || (reclassifying && !consent)}>{busy ? 'Saving…' : 'Confirm mapping'}</Button>
+        {!reclassifying ? <Button type="button" variant="outline" onClick={openAddProject}><Plus className="size-4" aria-hidden />Add repository</Button> : null}
+        {named ? (
+          <label className="flex items-center gap-1.5 text-sm text-muted-foreground" htmlFor={ids.remember}>
+            <input id={ids.remember} type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} />
+            Use for every {named} TRD
+          </label>
+        ) : null}
+        <span className="flex-1" />
+        {personal.length > 0 ? (
+          <button type="button" onClick={() => { setReclassifying(value => !value); setError(null); }} className="text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+            {reclassifying ? 'Back to Work repositories' : 'Use a Personal repository…'}
+          </button>
+        ) : null}
+        {current ? (
+          <>
+            <Button type="button" size="sm" variant="ghost" onClick={() => remove(false)} disabled={busy}>Remove mapping</Button>
+            {named ? <Button type="button" size="sm" variant="ghost" onClick={() => remove(true)} disabled={busy} title={`Also forget the repository remembered for ${named}`}>Remove and forget</Button> : null}
+          </>
+        ) : null}
+      </div>
+      <FormError message={error} />
+    </section>
+  );
+}
+
+/**
+ * The TRD screen: a compact header, the repository line, then Verify (the default),
+ * Requirements, Review, Summary and AI context. The conversation, terminals and changes
+ * are in the task workspace that "Open workspace" opens.
+ */
+export function TrdWorkspace(props: TrdWorkspaceProps) {
+  const { record, readiness, project, repository, taskExists, sourceActive, sections } = props;
+  const router = useRouter();
+  const [tab, setTab] = useState<Tab>(() => defaultTab(props.review));
+  const [branchDetails, setBranchDetails] = useState(false);
+  const [remapping, setRemapping] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const tabsId = useId();
+  const remote = record.remote;
+  const criteria = remote?.acceptanceCriteria ?? [];
+  const branch = branchSituation({ current: repository?.available ? repository.branch : null, expected: remote?.branch, externalId: record.externalId });
+
+  async function refresh() {
+    setBusy('refresh');
+    setError(null);
+    const reply = await send('POST', `/api/work/trds/${record.key}`, {});
+    setBusy(null);
+    if (!reply.ok) setError(reply.error);
+    router.refresh();
+  }
+
+  async function openWorkspace() {
+    setBusy('open');
+    setError(null);
+    const reply = await send<{ taskId: string }>('POST', `/api/work/trds/${record.key}/open`, {});
+    setBusy(null);
+    if (reply.ok) {
+      // Refresh first, so Back shows "Continue in workspace" rather than a cached "Open workspace".
+      router.refresh();
+      router.push(`/tasks/${reply.data.taskId}`);
+    }
+    else setError(reply.error);
+  }
+
+  async function acknowledge() {
+    const reply = await send('PATCH', `/api/work/trds/${record.key}`, { acknowledgeChanges: true });
+    if (!reply.ok) setError(reply.error);
+    router.refresh();
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      <header className="grid gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span className="font-mono">{record.externalId}</span>
+              {relatedDocuments(remote).map(document => <span key={document.id} className="font-mono" title={`${DOCUMENT_LABEL[document.kind]}${document.title ? `: ${document.title}` : ''}`}>{document.id}</span>)}
+              {officialStatusLabel(record.provider, remote?.status) ? (
+                <span className="rounded border px-1.5 py-0.5" title={record.provider === 'demo' ? 'Synthetic status from demo data.' : 'Official status in WE-ADP. Axio never changes it.'}>{officialStatusLabel(record.provider, remote?.status)}</span>
+              ) : null}
+              {props.review.state !== 'none' ? <span className={cn('rounded px-1.5 py-0.5', props.review.state === 'failed' ? 'bg-destructive/10 text-destructive' : props.review.state === 'unknown' || props.review.state === 'pending' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'bg-muted')} title={props.review.reason}>{REVIEW_STATE_LABEL[props.review.state]}</span> : null}
+              {record.provider === 'demo' ? <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-800 dark:text-amber-200">Demo data</span> : null}
+              {record.provider === 'manual' ? <span className="rounded border px-1.5 py-0.5" title="Imported by hand. A manual task has no official WE-ADP status.">Manual task</span> : null}
+              {remote?.revisionRound ? <span className="text-amber-700 dark:text-amber-300">Revision {remote.revisionRound}</span> : null}
+              <span>{record.lastSyncedAt ? `Synced ${formatWhen(record.lastSyncedAt)}` : 'Not synced'}</span>
+            </p>
+            <h1 className="mt-1 text-lg font-semibold tracking-tight break-words">{remote?.title ?? record.externalId}</h1>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {remote?.originalUrl ? (
+              <a href={remote.originalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+                <ExternalLink className="size-4" aria-hidden />Open in WE-ADP
+              </a>
+            ) : null}
+            {record.provider !== 'manual' ? (
+              <Button type="button" size="sm" variant="outline" onClick={refresh} disabled={busy !== null || !sourceActive} aria-busy={busy === 'refresh'} title={sourceActive ? 'Read this TRD and its review from WE-ADP again. Your local work is kept.' : 'Its source is not the active one in Settings → Connections.'}>
+                <RefreshCw className={cn('size-4', busy === 'refresh' && 'motion-safe:animate-spin')} aria-hidden />{busy === 'refresh' ? 'Refreshing…' : 'Refresh'}
+              </Button>
+            ) : null}
+            {project ? (
+              <Button type="button" size="sm" onClick={openWorkspace} disabled={busy !== null}>
+                {taskExists ? 'Resume workspace' : 'Open workspace'}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        {project && !remapping ? (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1"><FolderGit2 className="size-3.5" aria-hidden />{project.name}{record.local.module ? ` / ${record.local.module}` : ''}</span>
+            {repository?.available ? (
+              <>
+                <span className={cn('inline-flex items-center gap-1', branch.message && 'text-amber-800 dark:text-amber-300')}><GitBranch className="size-3.5" aria-hidden />{repository.branch ?? 'detached'}</span>
+                {branch.expected && branch.kind !== 'match' ? <span>expected <span className="font-mono">{branch.expected}</span></span> : null}
+                <span>{repository.changed === 0 ? 'No uncommitted changes' : `${repository.changed}${repository.more ? '+' : ''} changed file${repository.changed === 1 ? '' : 's'}`}</span>
+              </>
+            ) : <span className="text-destructive">{REPOSITORY_REASON[repository?.reason ?? ''] ?? 'Repository not available'}</span>}
+            <button type="button" onClick={() => setRemapping(true)} className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">Change</button>
+          </p>
+        ) : null}
+      </header>
+
+      {error ? <p role="alert" className="rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive">{error}</p> : null}
+      {record.missingSince ? <Notice tone="info">WE-ADP no longer lists this TRD as assigned to you (since {formatWhen(record.missingSince)}). Axio keeps your local work.</Notice> : null}
+      {record.requirementsChangedAt ? (
+        <Notice>
+          The acceptance criteria changed in WE-ADP ({formatWhen(record.requirementsChangedAt)}). Results recorded against the old text show as Needs re-verification; their evidence is kept.{' '}
+          <button type="button" onClick={acknowledge} className="font-medium underline underline-offset-4">Got it</button>
+        </Notice>
+      ) : null}
+      {remote?.planStatus && !/^(READY|DONE)$/i.test(remote.planStatus) ? <Notice>WE-ADP plan status is {remote.planStatus}: WE-ADP says not to start development while the plan is being written.</Notice> : null}
+      {branch.message ? (
+        <div className="grid gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" data-testid="branch-notice">
+          <p className="flex items-start gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{branch.message} Axio does not switch branches.</span></p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" aria-expanded={branchDetails} onClick={() => setBranchDetails(value => !value)} className="inline-flex h-7 items-center rounded-md border bg-background px-2 text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">View branch details</button>
+            {branch.command ? <CopyText value={branch.command} className="h-7 bg-background text-xs">Copy suggested command</CopyText> : null}
+          </div>
+          {branchDetails ? (
+            <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+              <dt className="text-muted-foreground">Current</dt><dd className="font-mono break-all">{branch.current}</dd>
+              <dt className="text-muted-foreground">Expected</dt><dd className="font-mono break-all">{branch.expected ?? 'WE-ADP names none'}</dd>
+              {branch.otherTasks.length ? <><dt className="text-muted-foreground">Belongs to</dt><dd className="font-mono">{branch.otherTasks.join(', ')}</dd></> : null}
+              {branch.command ? <><dt className="text-muted-foreground">Suggested</dt><dd><code className="font-mono break-all">{branch.command}</code> <span className="text-muted-foreground">(commit or stash your changes first; use <code>git switch -c</code> if the branch does not exist locally yet)</span></dd></> : null}
+            </dl>
+          ) : null}
+        </div>
+      ) : null}
+      {!record.detailed && record.provider !== 'manual' ? <Notice tone="info">Only the list entry is loaded. Refresh to read the requirement, acceptance criteria and review.</Notice> : null}
+
+      {!project || remapping ? (
+        <MapRepository record={record} projects={props.projects} personal={props.personal} suggested={props.suggested} current={project} onDone={() => { setRemapping(false); router.refresh(); }} />
+      ) : null}
+
+      <div>
+        <div role="tablist" aria-label="TRD" className="flex gap-1 overflow-x-auto border-b">
+          {TABS.map(entry => (
+            <button
+              key={entry}
+              id={`${tabsId}-${entry}`}
+              role="tab"
+              type="button"
+              aria-selected={tab === entry}
+              aria-controls={`${tabsId}-${entry}-panel`}
+              tabIndex={tab === entry ? 0 : -1}
+              onClick={() => setTab(entry)}
+              onKeyDown={event => {
+                const index = TABS.indexOf(entry);
+                const next = event.key === 'ArrowRight' ? TABS[(index + 1) % TABS.length] : event.key === 'ArrowLeft' ? TABS[(index - 1 + TABS.length) % TABS.length] : null;
+                if (!next) return;
+                event.preventDefault();
+                setTab(next);
+                document.getElementById(`${tabsId}-${next}`)?.focus();
+              }}
+              className={cn('-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring', tab === entry ? 'border-foreground font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')}
+            >
+              {TAB_LABEL[entry]}
+              {entry === 'verify' && criteria.length ? <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{readiness.verified}/{readiness.total}</span> : null}
+              {entry === 'review' && props.unresolvedReview ? <span className="ml-1.5 text-xs text-destructive tabular-nums">{props.unresolvedReview}</span> : null}
+              {entry === 'review' && !props.unresolvedReview && (props.review.state === 'unknown' || props.review.state === 'pending') ? <span className="ml-1.5 text-xs text-amber-700 dark:text-amber-300" title={props.review.reason}>{props.review.state === 'unknown' ? '?' : '…'}</span> : null}
+            </button>
+          ))}
+        </div>
+        <div id={`${tabsId}-${tab}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`} className="pt-4">
+          {tab === 'verify' ? <TrdVerify record={record} readiness={readiness} /> : null}
+          {tab === 'requirements' ? (
+            <div className="grid gap-4">
+              {remote?.revisionReason ? <Notice>Revision reason (WE-ADP): {remote.revisionReason}</Notice> : null}
+              <section aria-label="Requirement" className="grid gap-1">
+                <h2 className="text-sm font-semibold">Requirement <span className="font-normal text-muted-foreground">· from {record.provider === 'manual' ? 'manual import' : sourceLabel(record.provider)}</span></h2>
+                {remote?.description ? <RequirementText text={remote.description} /> : <p className="text-sm text-muted-foreground">Not loaded. {record.provider !== 'manual' ? 'Refresh to read it.' : ''}</p>}
+              </section>
+              {criteria.length ? (
+                <section aria-label="Acceptance criteria" className="grid gap-1">
+                  <h2 className="text-sm font-semibold">Acceptance criteria</h2>
+                  <ul className="divide-y rounded-md border text-sm">
+                    {criteria.map(criterion => <li key={criterion.id} className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2 px-3 py-2"><span className="font-mono text-xs">{criterion.id}</span><span className="break-words"><CriterionText criterion={criterion} /></span></li>)}
+                  </ul>
+                </section>
+              ) : null}
+              <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+                {([...relatedDocuments(remote).map(document => [DOCUMENT_LABEL[document.kind], `${document.id}${document.title ? ` ${document.title}` : ''}`] as const), ['Plan status', remote?.planStatus], ['Repository', remote?.repository], ['Branch', remote?.branch], ['Project', remote?.externalProjectName ?? remote?.externalProjectId], ['Due', remote?.dueDate], ['Updated', remote?.updatedAt]] as const)
+                  .filter(([, value]) => value).map(([label, value]) => <div key={label} className="contents"><dt className="text-muted-foreground">{label}</dt><dd className="break-words">{value}</dd></div>)}
+              </dl>
+            </div>
+          ) : null}
+          {tab === 'review' ? <TrdReview record={record} status={props.review} /> : null}
+          {tab === 'summary' ? <TrdSummary record={record} /> : null}
+          {tab === 'ai' ? <TrdContextPanel sections={sections} /> : null}
+        </div>
+      </div>
+      {!project ? null : !taskExists ? <p className="text-xs text-muted-foreground">Open workspace creates a task in {project.name} with this TRD&apos;s context and criteria. It starts no session and no terminal.</p> : <p className="text-xs text-muted-foreground"><Link href={`/tasks/${record.local.taskId}`} className="underline underline-offset-4">The workspace</Link> holds this TRD&apos;s conversation, terminals and changes.</p>}
+    </div>
+  );
+}
+

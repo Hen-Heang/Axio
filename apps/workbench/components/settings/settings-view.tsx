@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import {
+  PlugZap,
   Bot, Info, Keyboard, Monitor, Moon, Palette, RotateCcw, SlidersHorizontal, SquareTerminal, Sun, X, type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
@@ -25,6 +26,7 @@ import {
 import { SETTINGS_SECTION_IDS, SETTINGS_SECTION_LABEL, type SettingsSection } from '@/lib/settings-sections';
 import { WORKSPACE_VIEWS } from '@/lib/workspace-view';
 import packageJson from '../../package.json';
+import { ConnectionsSection } from './connections-section';
 import { COMPACT_SELECT, Segmented, SettingRow, SettingsGroup, Switch } from './settings-controls';
 
 /*
@@ -37,7 +39,7 @@ import { COMPACT_SELECT, Segmented, SettingRow, SettingsGroup, Switch } from './
  */
 
 const ICONS: Record<SettingsSection, LucideIcon> = {
-  general: SlidersHorizontal, appearance: Palette, terminal: SquareTerminal, providers: Bot, shortcuts: Keyboard, about: Info,
+  general: SlidersHorizontal, appearance: Palette, connections: PlugZap, terminal: SquareTerminal, providers: Bot, shortcuts: Keyboard, about: Info,
 };
 const SETTINGS_SECTIONS = SETTINGS_SECTION_IDS.map(id => ({ id, label: SETTINGS_SECTION_LABEL[id], Icon: ICONS[id] }));
 
@@ -440,6 +442,7 @@ export function SettingsView({ mode, initialSection, onClose, closeRequestRef, i
         <div id={panelId} role="tabpanel" aria-labelledby={`${base}-tab-${section}`} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:px-5">
           {section === 'general' ? <GeneralSection home={home} /> : null}
           {section === 'appearance' ? <AppearanceSection /> : null}
+          {section === 'connections' ? <ConnectionsSection /> : null}
           {section === 'terminal' ? <TerminalSection draft={current} setDraft={next => { setDraft(next); setSaved(false); }} /> : null}
           {section === 'providers' ? <ProvidersSection status={status} setStatus={setStatus} /> : null}
           {section === 'shortcuts' ? <ShortcutsSection /> : null}

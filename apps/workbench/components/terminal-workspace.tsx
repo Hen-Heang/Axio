@@ -1,5 +1,7 @@
 'use client';
 
+import { DropdownMenuItem } from '@ax-harness/reference/components/ui/dropdown-menu';
+import { MoreMenu } from '@/components/icon-button';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -21,6 +23,7 @@ import { TerminalView } from '@/components/terminal-view';
 import { terminalStatus } from '@/lib/session-status';
 import { useTaskTerminals, type TerminalSummary } from '@/components/use-task-terminals';
 import { get } from '@/lib/client/api';
+import type { Mode } from '@/lib/mode';
 import { t } from '@/lib/i18n';
 import {
   clampRatio, layoutPanels, LAYOUT_LABEL, orderSessions, parseLayout, parseMemory, parsePins, parseRatio, RATIO,
@@ -46,6 +49,10 @@ import {
  */
 
 export const WS_TASK_KEY = 'ax-workbench-terminal-ws-task';
+/** The last task is remembered per mode, so Work never reopens a Personal task. Personal keeps the original key. */
+export function taskKey(mode: Mode): string {
+  return mode === 'work' ? `${WS_TASK_KEY}-work` : WS_TASK_KEY;
+}
 export const WS_LAYOUT_KEY = 'ax-workbench-terminal-ws-layout';
 export const WS_RATIO_KEY = 'ax-workbench-terminal-ws-ratio';
 export const WS_FOCUS_KEY = 'ax-workbench-terminal-ws-focus';
@@ -55,6 +62,8 @@ export interface WorkspaceProject { id: string; name: string; root: string }
 export interface WorkspaceTask { id: string; title: string; projectId: string }
 type AnyTerminal = TerminalSummary & { taskTitle: string | null };
 
+/** Shown in the toolbar; the others are in More layouts. */
+const PRIMARY_LAYOUTS: readonly WorkspaceLayout[] = ['single', 'columns'];
 const LAYOUT_ICON: Record<WorkspaceLayout, LucideIcon> = { single: Square, columns: Columns2, rows: Rows2, main: LayoutPanelLeft, grid: Grid2x2 };
 
 const ICON_BUTTON = 'inline-grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40';
@@ -193,7 +202,8 @@ function TaskPicker({ projects, tasks, project, task, recent, onChoose }: {
         className="flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       >
         <FolderGit2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="max-w-40 truncate text-muted-foreground">{project?.name ?? t('terminalWorkspace.noProject')}</span>
+        {/* With projects but no task chosen yet, the picker says Project, not that there are none. */}
+        <span className="max-w-40 truncate text-muted-foreground">{project?.name ?? (projects.length ? t('terminalWorkspace.project') : t('terminalWorkspace.noProject'))}</span>
         <span aria-hidden className="text-muted-foreground/60">/</span>
         <span className="min-w-0 truncate font-medium">{task?.title ?? t('terminalWorkspace.chooseTaskShort')}</span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -576,12 +586,12 @@ function StatusBar({ connection, counts, cwd, children }: { connection: Connecti
   );
 }
 
-export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProject[]; tasks: WorkspaceTask[] }) {
+export function TerminalWorkspace({ projects, tasks, mode = 'personal' }: { projects: WorkspaceProject[]; tasks: WorkspaceTask[]; mode?: Mode }) {
   const params = useSearchParams();
   const navigation = useRouter();
   // The address is the one source of the task: the picker, the sidebar and Back all change
   // it, and the page follows. Without one, the last task used in this browser opens.
-  const storedTask = usePreference(WS_TASK_KEY);
+  const storedTask = usePreference(taskKey(mode));
   const memoryText = usePreference(WS_MEMORY_KEY);
   const memory = useMemo(() => parseMemory(memoryText), [memoryText]);
   const resolved = resolveTask({ task: params.get('task'), project: params.get('project'), stored: storedTask, tasks, projects, memory });
@@ -633,14 +643,14 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
   useEffect(() => {
     rememberInUrl(taskId, active);
     if (!taskId) return;
-    setPreference(WS_TASK_KEY, taskId);
+    setPreference(taskKey(mode), taskId);
     // Remember the session for this task, and that it was used now; skipped when nothing
     // changed, so writing the preference does not run this again.
     const current = parseMemory(readStored(WS_MEMORY_KEY));
     const newest = recentTasks(current, new Set(Object.keys(current)), 1)[0];
     if (newest === taskId && (current[taskId]?.term ?? null) === active) return;
     saveTaskMemory(taskId, active ? { term: active } : {});
-  }, [taskId, active]);
+  }, [taskId, active, mode]);
 
   /** Opens another task as a new history entry, so Back returns to the previous one. */
   function chooseTask(id: string) {
@@ -732,7 +742,8 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
           <>
             {!narrow ? (
               <div role="group" aria-label={t('terminalWorkspace.layout')} className="flex items-center gap-0.5 rounded-md bg-muted/60 p-0.5">
-                {WORKSPACE_LAYOUTS.map(item => {
+                {/* Single and Side by side are always here; the rarer layouts join only while chosen. */}
+                {WORKSPACE_LAYOUTS.filter(item => PRIMARY_LAYOUTS.includes(item) || item === storedLayout).map(item => {
                   const Icon = LAYOUT_ICON[item];
                   const pressed = storedLayout === item;
                   return (
@@ -750,6 +761,17 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
                     </button>
                   );
                 })}
+                <MoreMenu label="More layouts" compact>
+                  {WORKSPACE_LAYOUTS.filter(item => !PRIMARY_LAYOUTS.includes(item)).map(item => {
+                    const Icon = LAYOUT_ICON[item];
+                    return (
+                      <DropdownMenuItem key={item} disabled={focus} onSelect={() => chooseLayout(item)}>
+                        <Icon aria-hidden />{LAYOUT_LABEL[item]}
+                        {storedLayout === item ? <Check className="ml-auto" aria-label="Current" /> : null}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </MoreMenu>
               </div>
             ) : null}
             <button
@@ -813,7 +835,8 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
               </li>
             ))}
           </ul>
-          <NewSessionButton onShell={() => void startShell()} disabled={full} running={running} />
+          {/* With no terminal yet, the stage holds the one New terminal action. */}
+          {list.length === 0 && starting === 0 ? null : <NewSessionButton onShell={() => void startShell()} disabled={full} running={running} />}
         </div>
       ) : null}
 
