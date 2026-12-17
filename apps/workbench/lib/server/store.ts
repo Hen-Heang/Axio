@@ -307,7 +307,7 @@ export class WorkbenchStore {
         return { ok: false, error: { code: 'storage', message: 'projects.json has entries that do not validate; fix or remove them before adding another.' } };
       }
       const duplicate = current.projects.find(project => sameRoot(project.root, root.root, this.platform));
-      if (duplicate) return { ok: false, error: { code: 'conflict', message: `That directory is already registered as “${duplicate.name}”.` } };
+      if (duplicate) return { ok: false, error: { code: 'conflict', message: `That folder is already added as “${duplicate.name}”.` } };
 
       const record = {
         schemaVersion: 1 as const,

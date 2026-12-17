@@ -72,6 +72,12 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   records, links, files whose real path leaves the root, binaries or files over 512 KB.
   A request names a path that is looked up in that list and never opens a file on its
   own. The workbench never writes, renames or deletes a project file.
+- **Folder names** can be browsed in the Add project dialog, by the person's decision of
+  2026-12-17, read-only: `GET /api/folders` (token-, Host- and Origin-checked) lists the
+  names of the folders inside one absolute local folder, starting from home and the
+  drives. Never files, never file contents (only whether a folder holds `.git`), never
+  hidden or system folders, links, junctions, network shares or device paths. It runs no
+  program: there is no native folder picker. Adding still records the path only.
 - The workbench runs a project's declared quality gates only on a click that carries
   the digest of the exact plan the person reviewed, through AX Core's executor as the
   `human-workbench` actor (`read_code`, `read_docs`, `run_tests` only), with API keys

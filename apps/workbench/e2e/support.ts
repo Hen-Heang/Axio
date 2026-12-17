@@ -76,11 +76,12 @@ export async function advance(page: Page, taskId: string, phases: string[]): Pro
   }
 }
 
-/** The register form sits behind a disclosure that is open only while there are no projects. */
-export async function openRegisterForm(page: Page): Promise<void> {
-  const toggle = page.getByRole('button', { name: 'Register project' });
-  if (await toggle.isVisible()) await toggle.click();
-  await expect(page.getByLabel('Repository path')).toBeVisible();
+/** Opens the Add project dialog from the Projects page's own button, and returns the dialog. */
+export async function openAddProject(page: Page) {
+  await page.getByRole('main').getByRole('button', { name: 'Add project' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add project' });
+  await expect(dialog.getByLabel('Project folder')).toBeFocused();
+  return dialog;
 }
 
 export function breadcrumb(page: Page) {

@@ -10,14 +10,16 @@ import { ENGINEERING_SECTIONS } from './engineering-sections';
 import { CONTEXT_KEY, setPreference, SIDEBAR_KEY } from './preferences';
 import { setTheme } from './theme-toggle';
 import { openSettings } from '@/components/settings/settings-dialog';
+import { openAddProject } from '@/components/add-project-dialog';
+import { newSession } from './global-shortcuts';
 import { goToView } from '@/lib/client/workspace-view';
 
 /*
  * The command palette: ⌘K / Ctrl+K anywhere, or the Search button. It finds projects,
  * tasks, recent sessions, templates, settings, the engineering reference and a few
  * commands, from an index read from this machine when it opens. Choosing an entry
- * opens a screen or changes this browser's display; nothing here starts a session or
- * changes a record. "Use template" opens Home with the template chosen, where the
+ * opens a screen or a dialog, or changes this browser's display; nothing here starts a
+ * session or changes a record (Add project opens the dialog where that is confirmed). "Use template" opens Home with the template chosen, where the
  * person still starts the session themselves.
  *
  * A modal dialog with the ARIA combobox pattern: focus stays in the search field, the
@@ -34,6 +36,8 @@ function run(entry: PaletteEntry, navigate: (href: string) => void) {
   switch (entry.action) {
     // After the palette has closed and handed focus back, so Settings returns it there too.
     case 'open-settings': { const section = entry.section; window.setTimeout(() => openSettings(section), 0); return; }
+    case 'add-project': window.setTimeout(openAddProject, 0); return;
+    case 'new-session': newSession(navigate); return;
     case 'theme-system': setTheme('system'); return;
     case 'theme-light': setTheme('light'); return;
     case 'theme-dark': setTheme('dark'); return;
@@ -67,6 +71,7 @@ export function CommandPalette() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const returnTo = useRef<HTMLElement | null>(null);
+  const isOpen = useRef(false);
   const input = useRef<HTMLInputElement | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
   const base = useId();
@@ -75,6 +80,7 @@ export function CommandPalette() {
     if (document.activeElement instanceof HTMLElement) returnTo.current = document.activeElement;
     setQuery('');
     setActive(0);
+    isOpen.current = true;
     setOpen(true);
     // A fresh index each time it opens, so a task created a moment ago is there.
     void get<PaletteIndex>('/api/palette').then(reply => {
@@ -88,10 +94,12 @@ export function CommandPalette() {
   }, []);
 
   const hide = useCallback(() => {
+    isOpen.current = false;
     setOpen(false);
     const target = returnTo.current;
     returnTo.current = null;
-    if (target?.isConnected) window.setTimeout(() => target.focus(), 0);
+    // Not if it was opened again in the meantime: focus belongs in its search field then.
+    if (target?.isConnected) window.setTimeout(() => { if (!isOpen.current) target.focus(); }, 0);
   }, []);
 
   // ⌘K / Ctrl+K toggles it from anywhere; the Search buttons ask for it by event.

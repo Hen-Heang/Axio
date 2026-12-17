@@ -1,9 +1,8 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { AddProjectForm } from '@/components/add-project-form';
+import { AddProjectButton } from '@/components/add-project-dialog';
 import { CopyButton } from '@/components/copy-button';
 import { Denied } from '@/components/denied';
-import { Disclosure } from '@/components/disclosure';
 import { EmptyState, PageBody, PageHeader, PageTitle } from '@/components/page';
 import { isActive } from '@/components/task-summary';
 import { Unreadable } from '@/components/unreadable';
@@ -27,17 +26,16 @@ export default async function ProjectsPage() {
     <>
       <PageHeader current="Projects" />
       <PageBody className="grid grid-cols-1 max-w-5xl gap-6">
-        <PageTitle description="Local repositories Axio records tasks for. Registering one stores its path and reads nothing inside it.">
-          Projects
-        </PageTitle>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <PageTitle description="Local folders your tasks belong to. Adding one saves its path only.">
+            Projects
+          </PageTitle>
+          <AddProjectButton />
+        </div>
         <Unreadable records={[...unreadable, ...unreadableTasks]} />
 
-        <Disclosure label="Register project" title="Register a project" defaultOpen={projects.length === 0}>
-          <AddProjectForm />
-        </Disclosure>
-
         {projects.length === 0 ? (
-          <EmptyState title="No projects yet">Register a local repository to start tracking tasks for it.</EmptyState>
+          <EmptyState title="No projects yet">Add a local folder to start tasks in it.</EmptyState>
         ) : (
           <ul aria-label="Registered projects" className="divide-y rounded-lg border">
             {projects.map(project => (

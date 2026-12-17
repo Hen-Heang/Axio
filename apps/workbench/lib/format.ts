@@ -27,3 +27,12 @@ export function shortPath(path: string, keep = 2): string {
 export function capitalise(value: string): string {
   return value ? value[0]!.toUpperCase() + value.slice(1) : value;
 }
+
+/** "8 s", "2 min 05 s", "1 h 03 min": how long a turn took or has been running. */
+export function formatElapsed(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ${String(seconds % 60).padStart(2, '0')} s`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+}

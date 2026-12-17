@@ -17,7 +17,7 @@ export const GROUPS = ['Commands', 'Projects', 'Tasks', 'Sessions', 'Templates',
 export type PaletteGroup = (typeof GROUPS)[number];
 
 /** Actions that change only this browser's display, never a record. */
-export type PaletteAction = 'open-settings' | 'theme-system' | 'theme-light' | 'theme-dark' | 'toggle-sidebar' | 'toggle-task-panel' | 'view-code' | 'view-agent' | 'view-review';
+export type PaletteAction = 'add-project' | 'new-session' | 'open-settings' | 'theme-system' | 'theme-light' | 'theme-dark' | 'toggle-sidebar' | 'toggle-task-panel' | 'view-code' | 'view-agent' | 'view-review';
 
 export interface PaletteEntry {
   id: string;
@@ -44,11 +44,12 @@ export interface EngineeringLink {
 
 export function paletteEntries(index: PaletteIndex | null, engineering: readonly EngineeringLink[], options: { onTaskPage: boolean }): PaletteEntry[] {
   const entries: PaletteEntry[] = [
-    { id: 'cmd:new-session', group: 'Commands', label: 'New session', detail: 'Describe a task on Home and start it', keywords: 'start create compose task', href: '/' },
+    { id: 'cmd:new-session', group: 'Commands', label: 'New session', detail: 'Describe a task on Home and start it (Alt+N)', keywords: 'start create compose task new task', action: 'new-session', href: '/?new=1' },
+    { id: 'cmd:add-project', group: 'Commands', label: 'Add project', detail: 'A local folder, by its path', keywords: 'register new repository folder directory open', action: 'add-project' },
     { id: 'cmd:home', group: 'Commands', label: 'Go to Home', href: '/' },
-    { id: 'cmd:tasks', group: 'Commands', label: 'Go to Tasks', keywords: 'list all', href: '/tasks' },
-    { id: 'cmd:terminals', group: 'Commands', label: 'Go to Workspace', detail: 'Full-size terminals for a task', keywords: 'terminal shell powershell console sessions', href: '/terminals' },
-    { id: 'cmd:projects', group: 'Commands', label: 'Go to Projects', keywords: 'register repositories', href: '/projects' },
+    { id: 'cmd:terminals', group: 'Commands', label: 'Open Terminal', detail: 'Full-size terminals for a task (Ctrl+`)', keywords: 'terminal shell powershell console sessions workspace', href: '/terminals' },
+    { id: 'cmd:tasks', group: 'Commands', label: 'Go to Tasks', detail: 'Every task, in all projects', keywords: 'list all', href: '/tasks' },
+    { id: 'cmd:projects', group: 'Commands', label: 'Go to Projects', detail: 'Manage projects', keywords: 'repositories switch', href: '/projects' },
     { id: 'cmd:sessions', group: 'Commands', label: 'Go to History', detail: 'Past AI conversations', keywords: 'conversations ai sessions', href: '/sessions' },
     { id: 'cmd:prompts', group: 'Commands', label: 'Go to Prompt Library', keywords: 'templates', href: '/prompts' },
     { id: 'cmd:sidebar', group: 'Commands', label: 'Toggle sidebar', detail: 'Collapse or expand the navigation', keywords: 'collapse expand rail', action: 'toggle-sidebar' },
@@ -75,7 +76,7 @@ export function paletteEntries(index: PaletteIndex | null, engineering: readonly
     })),
   ];
   if (!index) return entries;
-  for (const project of index.projects) entries.push({ id: `project:${project.id}`, group: 'Projects', label: project.name, href: `/projects/${project.id}` });
+  for (const project of index.projects) entries.push({ id: `project:${project.id}`, group: 'Projects', label: project.name, detail: 'Switch project', keywords: 'switch open', href: `/projects/${project.id}` });
   for (const task of index.tasks) {
     entries.push({
       id: `task:${task.id}`, group: 'Tasks', label: task.title,

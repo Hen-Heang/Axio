@@ -13,9 +13,12 @@ test.beforeEach(async ({ page }) => {
 test('the sidebar lists only screens that exist, with New session first', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: 'Main' });
   const sidebar = page.getByRole('complementary', { name: 'Axio' });
-  await expect(sidebar.getByRole('link', { name: 'New session' })).toHaveAttribute('href', '/');
-  for (const name of ['Home', 'Workspace', 'Tasks']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+  await expect(sidebar.getByRole('link', { name: 'New session' })).toHaveAttribute('href', '/?new=1');
+  for (const name of ['Home', 'Terminal']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+  // Every task is under its project, and all of them on /tasks (Home's View all, Search).
+  for (const name of ['Workspace', 'Tasks']) await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'Projects', exact: true })).toHaveAttribute('href', '/projects');
+  await expect(nav.getByRole('button', { name: 'Add project', exact: true })).toBeVisible();
   // History and Settings sit at the bottom, outside the main list.
   await expect(sidebar.getByRole('link', { name: 'History', exact: true })).toHaveAttribute('href', '/sessions');
   await expect(sidebar.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
@@ -24,9 +27,8 @@ test('the sidebar lists only screens that exist, with New session first', async 
   await expect(sidebar.getByRole('group', { name: 'Theme' })).toHaveCount(0);
   // Tools that have no screen yet are left out of the navigation entirely.
   for (const name of ['Workflows', 'Changes', 'Verification', 'Connections', 'Knowledge']) await expect(sidebar.getByText(name, { exact: true })).toHaveCount(0);
-  await nav.getByRole('link', { name: 'Tasks' }).click();
-  await expect(nav.getByRole('link', { name: 'Tasks' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('heading', { name: 'Tasks', level: 1 })).toBeVisible();
+  await nav.getByRole('link', { name: 'Projects', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible();
 });
 
 test('the sidebar collapses to an icon rail and stays collapsed after a reload', async ({ page }) => {
@@ -144,8 +146,18 @@ test('the project tree leads back to a task and its session, and remembers what 
   await filter.press('Escape');
   await expect(filter).toHaveValue('');
 
-  // A project's + starts a task there.
-  await tree.getByRole('link', { name: 'New task in Tree service' }).click();
+  // A project's menu starts a session there; Escape closes it and returns to its button.
+  const actions = tree.getByRole('button', { name: 'Actions for Tree service' });
+  await actions.click();
+  const menu = tree.getByRole('menu', { name: 'Actions for Tree service' });
+  await expect(menu.getByRole('menuitem', { name: 'New session' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('menuitem', { name: 'Copy path' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(actions).toBeFocused();
+  await actions.click();
+  await menu.getByRole('menuitem', { name: 'New session' }).click();
   await expect(page).toHaveURL(`${ORIGIN}/?project=${project.id}`);
   await expect(page.getByLabel('Project', { exact: true })).toHaveValue(project.id);
 });

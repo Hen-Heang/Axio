@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronRight, FolderGit2, Plus, RotateCw, SquareTerminal } from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { ChevronRight, Copy, FolderGit2, FolderOpen, MoreHorizontal, Plus, RotateCw, SquareTerminal } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { get } from '@/lib/client/api';
+import { openAddProject } from '@/components/add-project-dialog';
+import { LAST_PROJECT_KEY } from '@/lib/add-project';
 import {
   filterTree, isExecuting, RECORDS_CHANGED, sessionStatusLabel, TASK_STATUS_LABEL,
   type TreeProject, type TreeSession, type TreeTask,
@@ -141,6 +143,100 @@ function TaskRow({
   );
 }
 
+/**
+ * A project's secondary actions. Only what Axio already does: start a session in it,
+ * copy its folder path, open its page. Nothing here changes or removes a record.
+ */
+function ProjectMenu({ project }: { project: TreeProject }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const menuId = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
+    const away = (event: PointerEvent) => {
+      if (!menu.current?.contains(event.target as Node) && !button.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+
+  function dismiss(returnFocus: boolean) {
+    setOpen(false);
+    if (returnFocus) button.current?.focus();
+  }
+
+  function onKey(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss(true); }
+    else if (event.key === 'ArrowDown') { event.preventDefault(); items[(at + 1) % items.length]?.focus(); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); items[(at - 1 + items.length) % items.length]?.focus(); }
+    else if (event.key === 'Home') { event.preventDefault(); items[0]?.focus(); }
+    else if (event.key === 'End') { event.preventDefault(); items.at(-1)?.focus(); }
+    else if (event.key === 'Tab') setOpen(false);
+  }
+
+  async function copyPath() {
+    if (!project.root) return;
+    try {
+      await navigator.clipboard.writeText(project.root);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard refused: the path is still on the project's page.
+    }
+    dismiss(true);
+  }
+
+  const ITEM = 'flex h-8 w-full items-center gap-2 rounded px-2 text-left text-[0.8125rem] outline-none hover:bg-muted focus-visible:bg-muted';
+  return (
+    <div className="relative shrink-0">
+      <button
+        ref={button}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={copied ? `Path of ${project.name} copied` : `Actions for ${project.name}`}
+        title={copied ? 'Path copied' : `Actions for ${project.name}`}
+        onClick={() => setOpen(value => !value)}
+        className={cn(
+          'grid size-6 place-items-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100',
+          open || copied ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+        )}
+      >
+        <MoreHorizontal className="size-3.5" aria-hidden />
+      </button>
+      {open ? (
+        <div
+          ref={menu}
+          id={menuId}
+          role="menu"
+          aria-label={`Actions for ${project.name}`}
+          onKeyDown={onKey}
+          className="absolute top-full right-0 z-40 mt-1 grid w-44 gap-px rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg"
+        >
+          <Link role="menuitem" href={`/?project=${encodeURIComponent(project.id)}`} onClick={() => dismiss(false)} className={ITEM}>
+            <Plus className="size-3.5" aria-hidden />New session
+          </Link>
+          {project.root ? (
+            <button role="menuitem" type="button" onClick={() => void copyPath()} className={ITEM}>
+              <Copy className="size-3.5" aria-hidden />Copy path
+            </button>
+          ) : null}
+          <Link role="menuitem" href={`/projects/${encodeURIComponent(project.id)}`} onClick={() => dismiss(false)} className={ITEM}>
+            <FolderOpen className="size-3.5" aria-hidden />Open project
+          </Link>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function ProjectRow({
   project, isOpen, toggle, currentProject, currentTask, currentSession, running, currentTerminal, pins,
 }: {
@@ -171,14 +267,7 @@ function ProjectRow({
             </span>
           ) : null}
         </Link>
-        <Link
-          href={`/?project=${project.id}`}
-          aria-label={`New task in ${project.name}`}
-          title={`New task in ${project.name}`}
-          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 outline-none group-hover:opacity-100 hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100"
-        >
-          <Plus className="size-3.5" aria-hidden />
-        </Link>
+        <ProjectMenu project={project} />
       </div>
       <ul id={listId} hidden={!open} aria-label={`Tasks in ${project.name}`} className="ml-3 grid grid-cols-1 gap-px border-l border-sidebar-border pl-1">
         {!open ? null : project.tasks.length === 0 ? (
@@ -257,6 +346,12 @@ export function ProjectTree() {
     return () => window.clearInterval(timer);
   }, [running, load]);
 
+  // The project of the page being shown becomes Home's default project.
+  const activeProject = currentProject ?? (currentTask ? tree?.find(project => project.tasks.some(task => task.id === currentTask))?.id ?? null : null);
+  useEffect(() => {
+    if (activeProject && tree?.some(project => project.id === activeProject)) setPreference(LAST_PROJECT_KEY, activeProject);
+  }, [activeProject, tree]);
+
   const filtering = query.trim() !== '';
   const isOpen = (id: string, fallback: boolean) => filtering || (overrides[id] ?? fallback);
   const toggle = (id: string, fallback: boolean) => {
@@ -280,15 +375,27 @@ export function ProjectTree() {
   return (
     <>
     <section aria-labelledby={headingId} className="mb-4 collapsed:hidden">
-      <h2 id={headingId} className="mb-1 flex h-6 items-center px-2">
-        <Link
-          href="/projects"
-          className="flex-1 rounded-sm text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          title="Manage projects"
+      <div className="mb-1 flex h-7 items-center gap-1 pl-2">
+        <h2 id={headingId} className="flex-1">
+          <Link
+            href="/projects"
+            className="rounded-sm text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase underline-offset-2 outline-none hover:text-sidebar-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            title="Manage projects"
+          >
+            Projects
+          </Link>
+        </h2>
+        <button
+          type="button"
+          data-add-project-trigger
+          onClick={openAddProject}
+          aria-label="Add project"
+          title="Add project"
+          className="grid size-6 place-items-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
-          Projects
-        </Link>
-      </h2>
+          <Plus className="size-4" aria-hidden />
+        </button>
+      </div>
 
       {failed && !tree ? (
         <div className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
@@ -300,9 +407,9 @@ export function ProjectTree() {
       ) : tree === null ? (
         <p className="px-2 text-xs text-muted-foreground" aria-live="polite">Loading projects…</p>
       ) : tree.length === 0 ? (
-        <Link href="/projects" className={cn(ROW, IDLE, 'px-2 text-muted-foreground')}>
-          <FolderGit2 className="size-3.5" aria-hidden />Register a project
-        </Link>
+        <button type="button" onClick={openAddProject} className={cn(ROW, IDLE, 'w-full px-2 text-muted-foreground')}>
+          <FolderGit2 className="size-3.5" aria-hidden />Add your first project
+        </button>
       ) : (
         <>
           <label htmlFor={filterId} className="sr-only">Filter projects, tasks and sessions</label>

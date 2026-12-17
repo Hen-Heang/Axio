@@ -9,6 +9,7 @@ import { setPreference, usePreference } from '@/components/shell/preferences';
 import { TerminalView } from '@/components/terminal-view';
 import { useTaskTerminals } from '@/components/use-task-terminals';
 import { t } from '@/lib/i18n';
+import { KeyboardHelp } from '@/components/keyboard-help';
 import { SessionStatusIndicator } from '@/components/session-status-indicator';
 import { terminalStatus } from '@/lib/session-status';
 import { sessionState, stateLabel } from '@/lib/terminal-session';
@@ -177,7 +178,15 @@ export function TerminalPanel({ taskId, root }: { taskId: string; root: string }
             ))}
           </div>
         )}
-        <p className="text-xs text-muted-foreground">{t('terminal.note')}</p>
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <span className="min-w-0 flex-1">{t('terminal.note')}</span>
+          <KeyboardHelp shortcuts={[
+            { keys: 'Ctrl+`', action: t('terminal.keyToggle') },
+            { keys: 'Alt+1–3', action: t('terminal.keyViews') },
+            { keys: '×', action: t('terminal.keyClose') },
+            { keys: '…', action: t('terminal.keyOther') },
+          ]} />
+        </div>
       </div>
     </section>
   );

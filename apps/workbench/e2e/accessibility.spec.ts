@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { ENGINEERING_ROUTES } from './engineering-routes';
-import { openRegisterForm, seed, unlock } from './support';
+import { openAddProject, seed, unlock } from './support';
 
 /**
  * Automated accessibility checks on every screen, in both colour schemes, at every
@@ -41,11 +41,13 @@ for (const scheme of ['light', 'dark'] as const) {
 
     // So is the error state of a form.
     await page.goto('/projects');
-    await openRegisterForm(page);
-    await page.getByLabel('Repository path').fill('relative');
-    await page.getByRole('button', { name: 'Add project' }).click();
-    await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+    const dialog = await openAddProject(page);
+    await dialog.getByLabel('Project folder').fill('relative');
+    await dialog.getByRole('button', { name: 'Add project' }).click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
     expect(await violations(page), `error state (${scheme})`).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
 
     // Below the desktop width, the navigation is a sheet.
     const open = page.getByRole('button', { name: 'Open navigation' });
