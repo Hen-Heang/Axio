@@ -2,6 +2,8 @@
 
 > **Until Rust and the C++ Build Tools are installed**, use the temporary Edge app-window
 > launcher instead: see [axio-desktop-edge.md](axio-desktop-edge.md) (`npm run desktop:shortcut`).
+> On macOS, use the Chrome app-window launcher: see [axio-desktop-mac.md](axio-desktop-mac.md)
+> (`npm run desktop:mac:app`).
 
 Status: **Implemented, not yet built or run.** The source is in `apps/desktop`.
 This computer has no Rust toolchain and no Microsoft C++ Build Tools, so nothing in
