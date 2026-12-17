@@ -436,6 +436,32 @@ export class WorkService {
     return new Set((await this.work.getMappings()).workProjects);
   }
 
+  /**
+   * After a project was removed from Axio: every TRD connected to it goes back to "Needs
+   * repository" (its notes, results and review notes stay), and remembered project
+   * mappings to it are dropped, so it is never suggested from memory again. Its id stays
+   * in `workProjects` on purpose: its leftover tasks are company work and must not start
+   * showing in Personal mode. Returns how many TRDs were disconnected.
+   */
+  async forgetProject(projectId: string): Promise<number> {
+    if (!isIdentifier(projectId)) return 0;
+    const connection = await this.work.getConnection();
+    return this.work.exclusive(async () => {
+      const mappings = await this.work.getMappings();
+      const kept = Object.fromEntries(Object.entries(mappings.mappings).filter(([, mapping]) => mapping.projectId !== projectId));
+      if (Object.keys(kept).length !== Object.keys(mappings.mappings).length) await this.work.saveMappings({ ...mappings, mappings: kept });
+      let disconnected = 0;
+      for (const record of (await this.work.list()).records) {
+        if (record.local.projectId !== projectId) continue;
+        // The TRD's task belonged to the removed project; a new connection starts a new one.
+        const local = { ...record.local, projectId: null, module: null, taskId: null, repositoryIdentity: null };
+        await this.work.save({ ...record, local }, connection.cacheRemote);
+        disconnected += 1;
+      }
+      return disconnected;
+    });
+  }
+
   /** Marks or unmarks a registered project as company work. Only the person does this. */
   async setProjectScope(projectId: unknown, work: unknown): Promise<WorkResult<string[]>> {
     if (typeof projectId !== 'string' || !isIdentifier(projectId) || !await this.records.getProject(projectId)) return fail(404, 'That project is not registered.');

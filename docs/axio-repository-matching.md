@@ -34,6 +34,24 @@ repository** on the TRD.
   attention** and asks you to choose or confirm again. Axio never re-points a mapping on
   its own.
 
+## Remove a project from Axio
+
+On **Projects**, the bin icon on a connected project opens **Remove from Axio**. After you
+confirm:
+
+- Only Axio's record of the project is deleted. The folder and its files stay on this
+  computer, untouched.
+- The project's tasks and sessions are kept; they show without a project.
+- TRDs connected to it go back to **Needs repository**. Their notes, results and review
+  notes stay. Their link to the old task is cleared, so connecting another repository
+  starts a new task.
+- Remembered project mappings to it are forgotten, and so are its approved commands.
+- A Work project stays Work for its leftover tasks, which never show in Personal mode.
+- Removal is refused while one of its terminals or services is still running.
+
+If the folder is under a scan folder, it shows again under **Available**, and you can add
+it again later.
+
 ## Matching rules
 
 Deterministic (`apps/workbench/lib/work/matching.ts`), no AI and no tokens. Strongest first:
