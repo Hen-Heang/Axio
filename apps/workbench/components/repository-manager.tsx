@@ -67,8 +67,9 @@ export function RepositoryManager({ mode, rows, scan, initialDiscover = false }:
   const sorted = useMemo(() => {
     const groups: Record<View, ManagedRepository[]> = { connected: [], available: [], attention: [] };
     for (const row of rows) {
+      // A problem flags a repository in Needs attention as well; it never hides it from its own list.
       if (problem(row, duplicates)) groups.attention.push(row);
-      else if (row.connected) groups.connected.push(row);
+      if (row.connected) groups.connected.push(row);
       else groups.available.push(row);
     }
     return groups;
@@ -88,7 +89,8 @@ export function RepositoryManager({ mode, rows, scan, initialDiscover = false }:
             className="h-input w-full rounded-md border border-input bg-background pr-2 pl-8 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50" />
         </label>
         <Button type="button" variant="outline" aria-expanded={discovering} onClick={() => setDiscovering(value => !value)}><FolderSearch className="size-4" aria-hidden />Discover</Button>
-        <AddProjectButton label="Add repository" />
+        {/* Personal mode keeps the word people already know; Work mode manages repositories. */}
+        <AddProjectButton label={mode === 'work' ? 'Add repository' : 'Add project'} />
       </div>
 
       {discovering ? <DiscoverPanel mode={mode} scan={scan} onChanged={() => router.refresh()} onClose={() => setDiscovering(false)} /> : null}
@@ -131,7 +133,14 @@ function RepositoryItem({ row, issue, onChanged }: { row: ManagedRepository; iss
   }
 
   const name = row.projectId ? (
-    <Link href={`/projects/${row.projectId}`} className="min-w-0 truncate rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{row.name}</Link>
+    // A registered project's whole summary (name, open tasks, path) is one link, as before.
+    <Link href={`/projects/${row.projectId}`} className="grid min-w-0 flex-1 basis-60 rounded-sm outline-none hover:[&>span:first-child]:underline focus-visible:ring-2 focus-visible:ring-ring">
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="truncate font-medium">{row.name}</span>
+        <span className="shrink-0 text-meta text-muted-foreground">{row.openTasks} open</span>
+      </span>
+      <span className="truncate font-mono text-meta text-muted-foreground" title={row.root}>{shortPath(row.root, 3)}</span>
+    </Link>
   ) : <span className="min-w-0 truncate font-medium">{row.name}</span>;
 
   return (
@@ -142,13 +151,12 @@ function RepositoryItem({ row, issue, onChanged }: { row: ManagedRepository; iss
         {row.branch ? <span className="font-mono text-meta text-muted-foreground" title="Current branch">{row.branch}</span> : null}
         {row.technologies.length ? <span className="text-meta text-muted-foreground">{row.technologies.map(entry => TECH_LABEL[entry] ?? entry).join(' · ')}</span> : null}
         {row.projectId ? null : <StatusIndicator tone="neutral" title="Found by discovery. Not added to Axio yet.">Discovered</StatusIndicator>}
-        {row.projectId && row.openTasks ? <span className="text-meta text-muted-foreground">{row.openTasks} open</span> : null}
         <span className="ml-auto flex items-center gap-1">
           {!row.projectId && row.repositoryId && !row.missing ? <Button type="button" size="sm" variant="outline" onClick={connect} disabled={busy} aria-label={`Add ${row.name} to Axio`}>{busy ? 'Adding…' : 'Add'}</Button> : null}
           <CopyButton value={row.root} label={`Copy path of ${row.name}`} />
         </span>
       </div>
-      <p className="truncate pl-6 font-mono text-meta text-muted-foreground" title={row.root}>{shortPath(row.root, 3)}</p>
+      {row.projectId ? null : <p className="truncate pl-6 font-mono text-meta text-muted-foreground" title={row.root}>{shortPath(row.root, 3)}</p>}
       {row.modules.length ? <p className="truncate pl-6 text-meta text-muted-foreground" title={row.modules.join(', ')}>Modules: {row.modules.slice(0, 8).join(', ')}{row.modules.length > 8 ? ` +${row.modules.length - 8}` : ''}</p> : null}
       {issue ? <p className="pl-6 text-meta text-warning">{issue}</p> : null}
       {!row.projectId && row.checkedAt ? <p className="pl-6 text-meta text-muted-foreground">Checked {formatWhen(row.checkedAt)}</p> : null}
