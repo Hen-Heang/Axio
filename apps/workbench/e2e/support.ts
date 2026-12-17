@@ -110,6 +110,13 @@ export async function openTaskDetails(page: Page): Promise<void> {
   }).toPass();
 }
 
+/** Opens the task editor, which lives in the Details tab of the task details drawer. */
+export async function editTask(page: Page): Promise<void> {
+  await taskTab(page, 'Details');
+  await page.locator('#task-panel').getByRole('button', { name: 'Edit task', exact: true }).click();
+  await expect(page.getByLabel('Title')).toBeVisible();
+}
+
 /** Opens a tab of the task details drawer: Details, Context, Changes, Evidence or Handoff. */
 export async function taskTab(page: Page, name: 'Details' | 'Context' | 'Changes' | 'Evidence' | 'Handoff'): Promise<void> {
   await openTaskDetails(page);

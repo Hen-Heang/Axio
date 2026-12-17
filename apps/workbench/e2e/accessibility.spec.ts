@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { ENGINEERING_ROUTES } from './engineering-routes';
-import { openRegisterForm, seed, unlock } from './support';
+import { openRegisterForm, seed, unlock, editTask } from './support';
 
 /**
  * Automated accessibility checks on every screen, in both colour schemes, at every
@@ -35,8 +35,7 @@ for (const scheme of ['light', 'dark'] as const) {
     }
 
     // The editor is part of the task screen.
-    await page.getByRole('button', { name: 'Edit task' }).click();
-    await expect(page.getByLabel('Title')).toBeVisible();
+    await editTask(page);
     expect(await violations(page), `task editor (${scheme})`).toEqual([]);
 
     // So is the error state of a form.

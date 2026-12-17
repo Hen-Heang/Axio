@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ENGINEERING_ROUTES } from './engineering-routes';
-import { ORIGIN, seed, unlock } from './support';
+import { ORIGIN, seed, unlock, editTask } from './support';
 
 /**
  * Every screen at every width: the page never scrolls sideways, and nothing pokes out
@@ -42,7 +42,7 @@ test('every screen fits the viewport', async ({ page }, info) => {
     await page.waitForLoadState('networkidle');
     await noSidewaysScroll(page, label);
   }
-  await page.getByRole('button', { name: 'Edit task' }).click();
+  await editTask(page);
   await noSidewaysScroll(page, 'task editor');
 
   // The primary action on each screen is reachable without horizontal scrolling and is a usable target.
@@ -51,14 +51,14 @@ test('every screen fits the viewport', async ({ page }, info) => {
     ['/', 'button', 'Advanced options'],
     ['/projects', 'button', 'Register project'],
     [`/projects/${project.id}`, 'button', 'New task'],
-    [`/tasks/${task!.id}`, 'button', 'Move to Load context'],
-    [`/tasks/${task!.id}`, 'button', 'Edit task'],
+    [`/tasks/${task!.id}`, 'button', /^Lifecycle/],
+    [`/tasks/${task!.id}`, 'button', 'More actions'],
   ] as const) {
     await page.goto(path);
     // Exact names: the sidebar's "New task in …" and Home's "All open tasks" are other controls.
-    const box = (await page.getByRole(role, { name: label, exact: true }).first().boundingBox())!;
-    expect(box.x + box.width, `${label} fits`).toBeLessThanOrEqual(viewport.width);
-    expect(box.height, `${label} is at least 24 px tall`).toBeGreaterThanOrEqual(24);
+    const box = (await page.getByRole(role, typeof label === 'string' ? { name: label, exact: true } : { name: label }).first().boundingBox())!;
+    expect(box.x + box.width, `${String(label)} fits`).toBeLessThanOrEqual(viewport.width);
+    expect(box.height, `${String(label)} is at least 24 px tall`).toBeGreaterThanOrEqual(24);
   }
 });
 
