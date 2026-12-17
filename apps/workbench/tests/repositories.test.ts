@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { WorkbenchStore } from '../lib/server/store';
+import { discoverRepositories, isInside, normalizeFolder, sameFolder, scanFolderRefusal } from '../lib/server/repos/discover';
+import { gradleModules, mavenModules, readRepositoryMetadata, remoteFromConfig, sanitizeRemote } from '../lib/server/repos/metadata';
+import { RepositoryService } from '../lib/server/repos/repositories';
+import { WorkService } from '../lib/server/work/service';
+import { WorkStore } from '../lib/server/work/work-store';
+
+/*
+ * Local repository discovery and metadata. Every repository here is a synthetic folder
+ * with a hand-written `.git` directory: no git command runs, and nothing outside the
+ * temporary folder is read.
+ */
+
+const base = await realpath(await mkdtemp(join(tmpdir(), 'ax-repos-')));
+test.after(() => rm(base, { recursive: true, force: true }));
+let counter = 0;
+
+async function fakeRepo(root: string, options: { branch?: string; remote?: string; branches?: string[]; settings?: string; pom?: string; packageJson?: boolean } = {}): Promise<string> {
+  await mkdir(join(root, '.git', 'refs', 'heads'), { recursive: true });
+  await writeFile(join(root, '.git', 'HEAD'), `ref: refs/heads/${options.branch ?? 'main'}\n`);
+  if (options.remote) await writeFile(join(root, '.git', 'config'), `[core]\n\tbare = false\n[remote "origin"]\n\turl = ${options.remote}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`);
+  for (const branch of options.branches ?? [options.branch ?? 'main']) {
+    await mkdir(join(root, '.git', 'refs', 'heads', ...branch.split('/').slice(0, -1)), { recursive: true });
+    await writeFile(join(root, '.git', 'refs', 'heads', ...branch.split('/')), '0'.repeat(40) + '\n');
+  }
+  if (options.settings !== undefined) await writeFile(join(root, 'settings.gradle'), options.settings);
+  if (options.pom !== undefined) await writeFile(join(root, 'pom.xml'), options.pom);
+  if (options.packageJson) await writeFile(join(root, 'package.json'), '{}');
+  return root;
+}
+
+function folder(): string {
+  return join(base, `scan-${counter += 1}`);
+}
+
+test('an empty folder has no repositories; a drive root, the home folder and relative paths are refused', async () => {
+  const empty = folder();
+  await mkdir(empty, { recursive: true });
+  const report = await discoverRepositories([empty]);
+  assert.deepEqual(report.repositories, []);
+  assert.equal(report.complete, true);
+  assert.match((await scanFolderRefusal('C:\\', 'win32') as { reason: string }).reason ?? '', /drive|exists/);
+  assert.match((await scanFolderRefusal(base, process.platform, base) as { reason: string }).reason, /home folder is too broad/);
+  assert.match((await scanFolderRefusal('relative/path') as { reason: string }).reason, /full path/);
+  assert.match((await scanFolderRefusal('\\\\server\\share', 'win32') as { reason: string }).reason, /Network shares/);
+  assert.match((await scanFolderRefusal(join(base, 'missing')) as { reason: string }).reason, /No folder exists/);
+});
+
+test('one, many, duplicate names, clones, nested repositories and worktrees are found; skipped folders are not walked', async () => {
+  const scan = folder();
+  await fakeRepo(join(scan, 'olv-root'), { remote: 'https://git.example.com/team/olv-root.git' });
+  await fakeRepo(join(scan, 'clients', 'a', 'olv-root'), { remote: 'git@git.example.com:team/olv-root.git' });
+  await fakeRepo(join(scan, 'clients', 'b', 'olv-root'), { remote: 'https://git.example.com/other/olv-root.git' });
+  await fakeRepo(join(scan, 'olv-root', 'nested-lib'));
+  await fakeRepo(join(scan, 'web', 'node_modules', 'some-package'));
+  await fakeRepo(join(scan, 'web', 'build', 'generated'));
+  // A linked worktree: `.git` is a file pointing at the main repository's worktree folder.
+  const main = join(scan, 'olv-root', '.git');
+  await mkdir(join(main, 'worktrees', 'feature'), { recursive: true });
+  await writeFile(join(main, 'worktrees', 'feature', 'HEAD'), 'ref: refs/heads/feature/TRD-000000-001-login\n');
+  await writeFile(join(main, 'worktrees', 'feature', 'commondir'), '../..\n');
+  await mkdir(join(scan, 'olv-root-feature'), { recursive: true });
+  await writeFile(join(scan, 'olv-root-feature', '.git'), `gitdir: ${join(main, 'worktrees', 'feature')}\n`);
+
+  const report = await discoverRepositories([scan]);
+  const roots = report.repositories.map(entry => entry.root.slice(scan.length + 1).replace(/\\/g, '/'));
+  assert.deepEqual(roots.sort(), ['clients/a/olv-root', 'clients/b/olv-root', 'olv-root', 'olv-root-feature', 'olv-root/nested-lib']);
+  const worktree = await readRepositoryMetadata(join(scan, 'olv-root-feature'));
+  assert.equal(worktree?.worktree, true);
+  assert.equal(worktree?.branch, 'feature/TRD-000000-001-login');
+  assert.equal(worktree?.remote, 'git.example.com/team/olv-root', 'a worktree reads the remote from the common directory');
+});
+
+test('Gradle and Maven multi-module repositories list their modules from literal includes only', async () => {
+  const scan = folder();
+  const gradle = await fakeRepo(join(scan, 'olv-root'), { settings: "rootProject.name = 'olv-root'\ninclude 'olv-core', 'olv-oper'\ninclude(':olv-api')\ninclude ':services:olv-pfom'\n// include 'commented-out'\n" });
+  const meta = await readRepositoryMetadata(gradle);
+  assert.deepEqual(meta?.modules, ['olv-api', 'olv-core', 'olv-oper', 'services/olv-pfom']);
+  assert.deepEqual(meta?.technologies, ['gradle']);
+  assert.equal(meta?.modulesIncomplete, false);
+  const maven = await fakeRepo(join(scan, 'saas-ucm'), { pom: '<project><modules><module>ucm-api</module><module>ucm-batch</module><!-- <module>old</module> --></modules></project>', packageJson: true });
+  const mavenMeta = await readRepositoryMetadata(maven);
+  assert.deepEqual(mavenMeta?.modules, ['ucm-api', 'ucm-batch']);
+  assert.deepEqual(mavenMeta?.technologies, ['maven', 'node']);
+  // Computed module names are reported as unknown, never guessed.
+  const dynamic = gradleModules("file('modules').eachDir { include it.name }\ninclude 'fixed'\n");
+  assert.deepEqual(dynamic.modules, ['fixed']);
+  assert.equal(dynamic.incomplete, true);
+  assert.deepEqual(gradleModules("include '../escape', 'ok'").modules, ['ok']);
+  assert.deepEqual(mavenModules('<module>../outside</module><module>inside</module>'), ['inside']);
+});
+
+test('remote metadata never keeps credentials, ports, query strings or local file remotes', () => {
+  assert.equal(sanitizeRemote('https://user:s3cret-token@git.example.com:8443/team/olv-root.git?x=1#y'), 'git.example.com/team/olv-root');
+  assert.equal(sanitizeRemote('git@git.example.com:team/olv-root.git'), 'git.example.com/team/olv-root');
+  assert.equal(sanitizeRemote('ssh://git@git.example.com/team/olv-root'), 'git.example.com/team/olv-root');
+  assert.equal(sanitizeRemote('file:///C:/repos/olv-root'), null);
+  assert.equal(sanitizeRemote('C:\\repos\\olv-root'), null);
+  assert.equal(remoteFromConfig('[remote "upstream"]\n url = https://a.example.com/x/y\n[remote "origin"]\n url = https://tok@b.example.com/team/z.git\n'), 'b.example.com/team/z');
+});
+
+test('Windows paths: case-insensitive comparison, trailing separators, and containment by separator', () => {
+  assert.equal(normalizeFolder('E:\\Projects\\Olv-Root\\', 'win32'), 'e:\\projects\\olv-root');
+  assert.equal(sameFolder('E:/Projects/olv-root', 'e:\\projects\\OLV-ROOT', 'win32'), true);
+  assert.equal(isInside('E:\\Projects\\olv-root', 'E:\\Projects', 'win32'), true);
+  assert.equal(isInside('E:\\Projects2\\olv-root', 'E:\\Projects', 'win32'), false, 'a sibling with the same prefix is outside');
+  assert.equal(sameFolder('/srv/Repo', '/srv/repo', 'linux'), false);
+});
+
+test('Korean and space-containing paths are found and read', async () => {
+  const scan = join(folder(), '회사 프로젝트');
+  await fakeRepo(join(scan, '결제 서비스'), { branch: 'feature/TRD-000000-002' });
+  const report = await discoverRepositories([scan]);
+  assert.equal(report.repositories.length, 1);
+  assert.match(report.repositories[0]!.root, /결제 서비스$/);
+  assert.equal((await readRepositoryMetadata(report.repositories[0]!.root))?.branch, 'feature/TRD-000000-002');
+});
+
+test('links and junctions are never followed out of the scan folder', async () => {
+  const outside = folder();
+  await fakeRepo(join(outside, 'secret-repo'));
+  const scan = folder();
+  await mkdir(scan, { recursive: true });
+  let linked = true;
+  try {
+    await symlink(outside, join(scan, 'escape'), process.platform === 'win32' ? 'junction' : 'dir');
+  } catch {
+    linked = false;
+  }
+  const report = await discoverRepositories([scan]);
+  assert.deepEqual(report.repositories, [], 'a repository reached through a link was listed');
+  // Windows creates a junction without elevation; elsewhere a directory symlink.
+  assert.ok(linked, 'the link could not be created, so this test proved nothing');
+});
+
+test('cancelled discovery and the folder limit report an incomplete scan honestly', async () => {
+  const scan = folder();
+  for (let index = 0; index < 6; index += 1) await fakeRepo(join(scan, `repo-${index}`));
+  const controller = new AbortController();
+  controller.abort();
+  const cancelled = await discoverRepositories([scan], { signal: controller.signal });
+  assert.equal(cancelled.cancelled, true);
+  assert.equal(cancelled.complete, false);
+  const limited = await discoverRepositories([scan], { limits: { folders: 3 } });
+  assert.equal(limited.complete, false);
+  assert.equal(limited.limit, 'folders');
+  const deep = await discoverRepositories([scan], { limits: { depth: 0 } });
+  assert.deepEqual(deep.repositories, [], 'depth 0 lists only the chosen folder itself');
+});
+
+test('a missing scan folder is refused without stopping the others', async () => {
+  const scan = folder();
+  await fakeRepo(join(scan, 'ok'));
+  const report = await discoverRepositories([join(base, 'gone'), scan]);
+  assert.equal(report.repositories.length, 1);
+  assert.equal(report.refused.length, 1);
+});
+
+async function services() {
+  const home = join(base, `home-${counter += 1}`);
+  const records = new WorkbenchStore(home);
+  const repos = new RepositoryService(home, records);
+  const work = new WorkService(new WorkStore(home), records);
+  work.repositories = repos;
+  return { home, records, repos, work };
+}
+
+test('the index keeps Work and Personal apart and stores no credentials', async () => {
+  const { home, repos } = await services();
+  const workScan = folder();
+  const personalScan = folder();
+  await fakeRepo(join(workScan, 'olv-root'), { remote: 'https://user:s3cret@git.example.com/team/olv-root.git' });
+  await fakeRepo(join(personalScan, 'my-blog'));
+  assert.ok((await repos.addScanFolder(workScan, 'work')).ok);
+  assert.ok((await repos.addScanFolder(personalScan, 'personal')).ok);
+  assert.equal((await repos.addScanFolder(workScan, 'personal')).ok, false, 'one folder cannot be both');
+  assert.equal((await repos.addScanFolder(workScan.toUpperCase(), 'work')).ok, process.platform === 'win32' ? true : false);
+  assert.ok((await repos.discover('work')).ok);
+  assert.ok((await repos.discover('personal')).ok);
+  const work = await repos.rows('work', () => false);
+  const personal = await repos.rows('personal', () => true);
+  assert.deepEqual(work.rows.map(row => row.name), ['olv-root']);
+  assert.deepEqual(personal.rows.map(row => row.name), ['my-blog']);
+  const stored = await readFile(join(home, 'repositories.json'), 'utf8');
+  assert.doesNotMatch(stored, /s3cret|user:/, 'a credential reached the index');
+  assert.equal((await repos.read()).scanFolders.length, 2);
+});
+
+test('connecting a discovered repository registers it once; a repeated scan does not duplicate it', async () => {
+  const { repos, records } = await services();
+  const scan = folder();
+  await fakeRepo(join(scan, 'olv-root'));
+  await repos.addScanFolder(scan, 'work');
+  await repos.discover('work');
+  await repos.discover('work');
+  const index = await repos.read();
+  assert.equal(index.repositories.length, 1);
+  const first = await repos.connect(index.repositories[0]!.id, 'work');
+  const second = await repos.connect(index.repositories[0]!.id, 'work');
+  assert.ok(first.ok && second.ok);
+  assert.equal(first.value.id, second.value.id);
+  assert.equal((await records.listProjects()).projects.length, 1);
+  assert.equal((await repos.connect(index.repositories[0]!.id, 'personal')).ok, false, 'a Work repository cannot be connected from Personal mode');
+});

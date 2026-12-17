@@ -46,6 +46,8 @@ export interface Mapping {
   projectId: string;
   module: string | null;
   confirmedAt: string;
+  /** The repository identity when confirmed (lib/server/repos/repositories.ts identityOf). */
+  identity?: string;
 }
 
 export interface MappingsFile {

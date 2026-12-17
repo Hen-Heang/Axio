@@ -23,6 +23,6 @@ export async function POST(request: Request, { params }: Context) {
   if (!body.ok) return body.response;
   if (body.value['remove'] === true) return respond(await work().unmap((await params).key, body.value['forget'] === true), recordView);
   return respond(await work().map((await params).key, {
-    projectId: body.value['projectId'], module: body.value['module'], remember: body.value['remember'], reclassify: body.value['reclassify'],
+    projectId: body.value['projectId'], repositoryId: body.value['repositoryId'], module: body.value['module'], remember: body.value['remember'], reclassify: body.value['reclassify'],
   }), recordView);
 }

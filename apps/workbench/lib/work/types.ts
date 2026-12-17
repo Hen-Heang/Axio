@@ -79,6 +79,10 @@ export interface WorkLocal {
   projectId: string | null;
   module: string | null;
   taskId: string | null;
+  /** The repository identity (remote, else folder) when the mapping was confirmed; a later mismatch asks again. */
+  repositoryIdentity?: string | null;
+  /** Repository candidates the person turned down for this TRD (lib/work/matching.ts keys). */
+  rejectedRepositories?: string[];
   notes: string;
   results: ResultMap;
   reviewNotes: Record<string, ReviewNote>;
