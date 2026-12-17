@@ -1,0 +1,17 @@
+{
+  "name": "@ax-harness/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Axio desktop window (Tauri 2) around the existing local Axio server. Experimental.",
+  "type": "module",
+  "scripts": {
+    "check": "node scripts/check-prereqs.mjs",
+    "dev": "node scripts/run.mjs dev",
+    "build": "node scripts/run.mjs build",
+    "icon": "node scripts/make-icon.mjs && tauri icon src-tauri/app-icon.png",
+    "test": "node --test scripts/*.test.mjs edge/*.test.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

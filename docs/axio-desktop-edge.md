@@ -2,8 +2,9 @@
 
 Status: **Implemented, Experimental.** Tested end to end with a stand-in server; the
 run against real Axio is listed under Testing. This is the temporary desktop
-experience while a native Tauri shell (`apps/desktop/src-tauri`, written but not yet
-compiled or committed) waits for Rust and the C++ Build Tools.
+experience while the native Tauri shell (`apps/desktop/src-tauri`, written but not yet
+compiled; see [architecture](axio-desktop-architecture.md)) waits for Rust and the C++
+Build Tools.
 
 ## Use
 
@@ -179,8 +180,8 @@ message-box click.
 
 ## Towards a self-contained Windows installer (Tauri)
 
-The Tauri shell in `apps/desktop/src-tauri` is written but never compiled, and it is not
-yet committed; its own docs (architecture, setup, testing) will come with it. Remaining:
+The Tauri shell in `apps/desktop/src-tauri` is written but never compiled (see
+[setup](axio-desktop-setup.md) and [testing](axio-desktop-testing.md)). Remaining:
 
 1. Install the toolchain: Rust 1.94 or later (rustup, MSVC target), Visual Studio
    Build Tools with "Desktop development with C++" and a Windows 10/11 SDK. WebView2
