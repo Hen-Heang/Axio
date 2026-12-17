@@ -10,7 +10,8 @@ import { NextAction, TaskDetails } from '@/components/task-editor';
 import { TaskChanges } from '@/components/task-changes';
 import { CodeSurface } from '@/components/code-surface';
 import { ProjectFiles } from '@/components/project-files';
-import { TaskVerification } from '@/components/task-verification';
+import { AttachCliRun, TaskVerification } from '@/components/task-verification';
+import { PersonalVerifySummary } from '@/components/personal-verify';
 import { TaskAcceptance } from '@/components/task-acceptance';
 import { TaskHandoff } from '@/components/task-handoff';
 import { EvidenceCards } from '@/components/evidence-cards';
@@ -184,6 +185,9 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
 
   // Opened from a TRD: its number, source, official status, requirement and review.
   const trd = await work().recordForTask(task.id);
+  // Personal: a task with no TRD in a project not marked as Work. Its Verify view leads
+  // with the checks and keeps the formal review, acceptance and handoff under Advanced.
+  const personal = !trd && Boolean(project) && !(await work().workProjects()).has(project!.id);
   const trdReview = trd ? recordReview(trd) : null;
   const trdReadiness = trd ? recordReadiness(trd) : null;
   const situation = trd ? branchSituation({ current: branch, expected: trd.remote?.branch ?? null, externalId: trd.externalId }) : null;
@@ -267,19 +271,44 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
     <p className="text-sm text-muted-foreground">The task’s project is no longer registered, so there are no changes to inspect.</p>
   );
 
+  const reviewFacts = {
+    changed: state?.worktree ? changedFiles.length : null,
+    baselineAt: state?.review.baseline?.capturedAt ?? null,
+    run: state?.run ?? null,
+    blockers: state ? state.acceptance.blockers.length : null,
+    findings: state?.review.findings.filter(finding => finding.status === 'open').length ?? 0,
+    handoffReady: task.phase === 'handoff' || state?.review.decision?.outcome === 'accepted',
+  };
+
+  // Verify, Personal: the checks with their latest results, what changed and the next step
+  // first; review, acceptance and handoff stay available under Advanced, unchanged.
+  const personalVerify = project && plan ? (
+    <div className="mx-auto grid w-full max-w-4xl min-w-0 gap-6">
+      <TaskVerification project={project} taskId={task.id} plan={plan} personal />
+      <PersonalVerifySummary
+        changed={reviewFacts.changed}
+        files={changedFiles.slice(0, 8).map(file => file.path)}
+        run={state?.run.state === 'attached' ? { finalStatus: state.run.run.record.finalStatus ?? null, current: state.run.run.current } : { state: state?.run.state === 'unavailable' ? 'unavailable' : 'none' }}
+        blockers={reviewFacts.blockers}
+      />
+      <details className="group rounded-lg border px-4 py-3" data-testid="verify-advanced">
+        <summary className="cursor-pointer text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">Advanced: review, acceptance and handoff</summary>
+        <div className="mt-4 grid gap-8">
+          <ReviewSummary facts={reviewFacts} />
+          <TaskAcceptance taskId={task.id} gates={gates} />
+          <AttachCliRun taskId={task.id} />
+          <TaskHandoff taskId={task.id} />
+        </div>
+      </details>
+    </div>
+  ) : null;
+
   // Verify: the acceptance checklist and its evidence, the declared checks, the handoff.
-  const verify = (
+  const verify = personalVerify ?? (
     <div className="mx-auto grid w-full max-w-4xl min-w-0 gap-8">
       {trd && trdReadiness ? <TrdVerify record={trd} readiness={trdReadiness} /> : (
         <>
-          <ReviewSummary facts={{
-            changed: state?.worktree ? changedFiles.length : null,
-            baselineAt: state?.review.baseline?.capturedAt ?? null,
-            run: state?.run ?? null,
-            blockers: state ? state.acceptance.blockers.length : null,
-            findings: state?.review.findings.filter(finding => finding.status === 'open').length ?? 0,
-            handoffReady: task.phase === 'handoff' || state?.review.decision?.outcome === 'accepted',
-          }} />
+          <ReviewSummary facts={reviewFacts} />
           {project ? <TaskAcceptance taskId={task.id} gates={gates} /> : null}
         </>
       )}

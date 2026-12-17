@@ -21,7 +21,7 @@ test.afterEach(async ({ page }) => {
 test('tool activity shows running, done and failed steps, folds when the turn ends, and keeps the raw output', async ({ page }) => {
   const { task } = await seed(page, 'Activity demo service', { task: { title: 'Demo activity task' } });
   await page.goto(`/tasks/${task!.id}`);
-  await page.getByLabel('Message Claude').fill('FAKE:ACTIVITY look at the demo invoice module');
+  await page.getByLabel('Ask anything about this project').fill('FAKE:ACTIVITY look at the demo invoice module');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
 
   const conversation = page.getByRole('list', { name: 'Conversation', exact: true });

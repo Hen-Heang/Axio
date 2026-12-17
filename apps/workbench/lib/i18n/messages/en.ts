@@ -19,7 +19,7 @@ export const en = {
     send: 'Send from a composer, or record a pasted reply',
     views: 'Switch the task page to Agent, Terminal, Changes or Verify (task page only)',
     findInConversation: 'Find in the open conversation, when the conversation has focus',
-    tabs: 'Move between Agent, Terminal, Changes and Verify, or between details tabs, when one has focus',
+    tabs: 'Move between Agent, Changes, Verify and Terminal, or between details tabs, when one has focus',
     resize: 'Resize the task panel when its edge has focus',
     escape: 'Close the command palette or the conversation search and return focus',
     terminal: 'Show or hide the task terminal; elsewhere, open Terminal',

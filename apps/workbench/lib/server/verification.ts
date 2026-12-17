@@ -66,7 +66,7 @@ export async function verificationPlan(root: string, dataHome: string) {
         };
       }
     }
-    return { ok: false as const, message: 'Check the project declaration with AX CLI before running quality gates.' };
+    return { ok: false as const, message: 'Check the project declaration with AX CLI before running project checks.' };
   } catch (error) {
     return {
       ok: false as const,

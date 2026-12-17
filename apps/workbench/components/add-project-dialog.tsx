@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type SubmitEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, Plus, X } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
@@ -9,7 +9,7 @@ import { FolderBrowser } from '@/components/folder-browser';
 import { setPreference } from '@/components/shell/preferences';
 import { send } from '@/lib/client/api';
 import { trapTab } from '@/lib/client/focus-trap';
-import { LAST_PROJECT_KEY, PROJECT_ADDED, suggestProjectName, typedPath } from '@/lib/add-project';
+import { browserPlatform, exampleFolder, LAST_PROJECT_KEY, PROJECT_ADDED, suggestProjectName, typedPath } from '@/lib/add-project';
 import { RECORDS_CHANGED } from '@/lib/workspace-tree';
 
 /*
@@ -33,6 +33,8 @@ import { RECORDS_CHANGED } from '@/lib/workspace-tree';
  */
 
 export const OPEN_ADD_PROJECT = 'axio:open-add-project';
+
+const noSubscribe = () => () => undefined;
 
 export function openAddProject() {
   window.dispatchEvent(new Event(OPEN_ADD_PROJECT));
@@ -62,6 +64,8 @@ export function AddProjectDialog() {
   const [toast, setToast] = useState<Added | null>(null);
   const [browsing, setBrowsing] = useState(false);
   const pathId = useId();
+  // The example follows this computer: no Windows drive letter on a Mac. The server render uses the Mac form.
+  const placeholder = exampleFolder(useSyncExternalStore(noSubscribe, () => browserPlatform(navigator.userAgent), () => 'mac' as const));
   const nameId = useId();
   const errorId = useId();
 
@@ -172,7 +176,7 @@ export function AddProjectDialog() {
                 id={pathId}
                 value={root}
                 onChange={event => changeRoot(event.target.value)}
-                placeholder="E:\Projects\my-service"
+                placeholder={placeholder}
                 autoComplete="off"
                 spellCheck={false}
                 required

@@ -65,6 +65,9 @@ export async function gitDirectories(root: string): Promise<{ gitDir: string; co
   const text = await readSmall(dotGit);
   const match = text ? /^gitdir:\s*(.+?)\s*$/m.exec(text) : null;
   if (!match) return null;
+  // Refuse a share or device path as written, before resolving: on macOS or Linux a
+  // Windows-style `\\host\share` is not absolute and would otherwise be joined to the root.
+  if (!localPath(match[1]!)) return null;
   const gitDir = isAbsolute(match[1]!) ? match[1]! : resolve(root, match[1]!);
   if (!localPath(gitDir)) return null;
   const common = await readSmall(join(gitDir, 'commondir'));

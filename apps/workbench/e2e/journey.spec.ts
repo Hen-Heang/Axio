@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { HOME, ORIGIN, REPOS, advance, breadcrumb, expectLifecycle, freshRepo, openAddProject, seed, taskDetails, taskView, unlock } from './support';
+import { HOME, ORIGIN, REPOS, advance, breadcrumb, expectLifecycle, freshRepo, openAddProject, openAdvanced, seed, taskDetails, taskView, unlock } from './support';
 
 /** The task workspace header: project link, title and the task's status. */
 function taskHeader(page: Page) {
@@ -235,14 +235,14 @@ test('an attached CLI result becomes stale when the checkout changes', async ({ 
   const { task } = await seed(page, 'Verification demo', { root, task: { title: 'Verify the demo' } });
   await page.goto(`/tasks/${task!.id}`);
   await taskView(page, 'Verify');
-  const panel = page.getByRole('region', { name: 'Verification' });
-  await panel.getByText('Attach a run from AX CLI instead').click();
-  await panel.getByLabel('CLI run ID').fill(runId!);
-  await panel.getByRole('button', { name: 'Attach CLI run' }).click();
-  await expect(panel.getByText('Matches the current clean commit')).toBeVisible();
-  const results = panel.getByRole('list', { name: 'Gate results' });
-  await expect(results).toContainText('Unit tests');
-  await expect(results).toContainText('Passed · exit 0');
+  // A Personal task: attaching a CLI run is under Advanced; its result shows in each check's row.
+  const panel = page.getByRole('region', { name: 'Project checks' });
+  await openAdvanced(page);
+  await page.getByLabel('CLI run ID').fill(runId!);
+  await page.getByRole('button', { name: 'Attach CLI run' }).click();
+  await expect(panel.getByText(/Matches the current clean commit/)).toBeVisible();
+  await expect(page.getByTestId('check-state-unit_tests')).toHaveText('Passed');
+  await expect(panel.locator('[data-check="unit_tests"]')).toContainText('exit 0');
   await expect(panel.getByText(/attached from AX CLI/)).toBeVisible();
   await writeFile(join(root, 'check.mjs'), 'process.exit(1);\n');
   await page.reload();
@@ -291,13 +291,14 @@ test('an approved implementation is compared with its baseline, verified, accept
 
   // Run the reviewed plan.
   await taskView(page, 'Verify');
-  const verification = page.getByRole('region', { name: 'Verification' });
-  await verification.getByRole('button', { name: 'Run quality gates…' }).click();
+  const verification = page.getByRole('region', { name: 'Project checks' });
+  await verification.getByRole('button', { name: 'Run all project checks…' }).click();
   await verification.getByRole('button', { name: 'Run now' }).click();
   await expect(verification.getByRole('status')).toContainText(/Recorded run-[0-9a-f-]{36}/);
   await expect(verification.getByText('Matches the current working tree')).toBeVisible();
 
   // Link the check to the gate; it is now verified by the run and the task can be accepted.
+  await openAdvanced(page);
   const reviewPanel = page.getByRole('region', { name: 'Review and acceptance' });
   await reviewPanel.getByLabel('Evidence for The check passes').selectOption({ label: 'Gate: Unit tests' });
   await expect(reviewPanel.getByRole('list', { name: 'Acceptance checks' })).toContainText('Passed · by gate Unit tests');
@@ -314,7 +315,7 @@ test('an approved implementation is compared with its baseline, verified, accept
   await expect(changed).toContainText('Source: Git status of V04 flow, branch main');
   await expect(changed).toContainText('compared with the baseline recorded at approval');
   // The manual gates did not run, so the run is incomplete, not a pass.
-  const gates = evidence.getByRole('region', { name: 'Quality gates: incomplete' });
+  const gates = evidence.getByRole('region', { name: 'Project checks: incomplete' });
   const gateList = gates.getByRole('list', { name: 'Gate results' });
   await expect(gateList).toContainText(/Unit tests\s*Passed/);
   await expect(gateList).toContainText(/Human approval\s*Not run/);
@@ -460,13 +461,13 @@ test('decision cards ask for each decision in the conversation, through the cont
   // Verify: the card reports the run state and leads to the Verify view, where runs are authorised.
   await advance(page, task!.id, ['verify']);
   await page.reload();
-  const verification = page.getByRole('region', { name: 'Run the quality gates' });
+  const verification = page.getByRole('region', { name: 'Run the project checks' });
   await expect(verification).toContainText('No quality run yet');
   await expect(verification.getByRole('button', { name: /Run|Accept/ })).toHaveCount(0);
   await verification.getByRole('button', { name: 'Open Verify' }).click();
   await expect(page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Verify' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('heading', { name: 'Verification', exact: true })).toBeFocused();
-  await expect(page.getByRole('region', { name: 'Verification', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Project checks', exact: true })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Project checks', exact: true })).toBeVisible();
 
   // Approval: the blockers come from the review record, and the decision stays in Verify.
   await advance(page, task!.id, ['review', 'evaluate', 'human-approval']);

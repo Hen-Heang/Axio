@@ -10,7 +10,7 @@ export const ROOT_REASONS: Record<Exclude<RootCheck, { ok: true }>['reason'], st
   empty: 'Enter the absolute path of a local repository.',
   'too-long': 'The path is longer than 1024 characters.',
   'control-characters': 'The path contains control characters.',
-  relative: 'Use an absolute path, such as C:\\work\\my-service or /home/me/my-service.',
+  relative: process.platform === 'win32' ? 'Use an absolute path, such as D:\\Projects\\my-project.' : process.platform === 'darwin' ? 'Use an absolute path, such as /Users/me/Documents/Projects/my-project.' : 'Use an absolute path, such as /home/me/projects/my-project.',
   'network-or-device': 'Network shares and device paths are not accepted; use a local directory.',
   missing: 'No directory exists at that path.',
   'not-a-directory': 'That path is a file, not a directory.',

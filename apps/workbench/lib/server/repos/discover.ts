@@ -1,6 +1,6 @@
 import { lstat, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { isAbsolute, join, parse, resolve } from 'node:path';
+import { join, parse, posix, resolve, win32 } from 'node:path';
 
 /*
  * Repository discovery inside folders the person chose. It lists folder names only,
@@ -51,7 +51,8 @@ export async function scanFolderRefusal(input: unknown, platform: NodeJS.Platfor
   const typed = input.trim().replace(/^"(.*)"$/, '$1');
   if (typed.length > 1024 || /[\u0000-\u001f]/.test(typed)) return { reason: 'That is not a usable path.' };
   if (platform === 'win32' && (typed.startsWith('\\\\') || typed.startsWith('//'))) return { reason: 'Network shares and device paths cannot be scanned.' };
-  if (!isAbsolute(typed)) return { reason: 'Use a full path.' };
+  // Judged by the platform named, so a Windows path is read as one on any computer.
+  if (!(platform === 'win32' ? win32.isAbsolute(typed) : posix.isAbsolute(typed))) return { reason: 'Use a full path.' };
   let folder: string;
   try {
     folder = await realpath(resolve(typed));

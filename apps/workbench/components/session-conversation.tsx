@@ -175,7 +175,8 @@ type TurnStatus = SessionRecord['turns'][number]['status'];
 // A turn's own recorded state: the client's process ended or is running. It says nothing about whether the work was right.
 const TURN_STATUS: Record<TurnStatus, { text: string; mark: Status; shown: boolean }> = {
   running: { text: 'Working', mark: statusOf('running', 'Working'), shown: true },
-  completed: { text: 'Completed', mark: statusOf('finished', 'Completed'), shown: false },
+  // A turn that ended is a response, never a finished task: no "Completed", no success colour.
+  completed: { text: 'Response ready', mark: statusOf('finished', 'Response ready'), shown: false },
   failed: { text: 'Failed', mark: statusOf('failed', 'Failed'), shown: true },
   cancelled: { text: 'Stopped', mark: statusOf('stopped', 'Stopped'), shown: true },
 };

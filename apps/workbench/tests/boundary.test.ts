@@ -172,8 +172,8 @@ test('engineering reference pages use the local access guard and no direct files
   }
 });
 
-test('only the AI client launcher, the task terminals and the WE-ADP relay start a process, never through a shell', async () => {
-  const allowed = new Set(['lib/server/providers/process.ts', 'lib/server/providers/claude-code.ts', 'lib/server/terminals.ts', 'lib/server/work/mcp-relay.ts']);
+test('only the AI client launcher, the task terminals, the WE-ADP relay, approved project services and open-in-app start a process, never through a shell', async () => {
+  const allowed = new Set(['lib/server/providers/process.ts', 'lib/server/providers/claude-code.ts', 'lib/server/terminals.ts', 'lib/server/work/mcp-relay.ts', 'lib/server/services.ts', 'lib/server/open-app.ts']);
   const files = [...await sources(join(appRoot, 'lib')), ...await sources(join(appRoot, 'app')), ...await sources(join(appRoot, 'components'))];
   for (const file of files) {
     const code = await readFile(file, 'utf8');
@@ -192,6 +192,19 @@ test('only the AI client launcher, the task terminals and the WE-ADP relay start
     assert.doesNotMatch(code, /\b(shell|args|argv|cwd|env|command|program|file)\b['"]?\]/, `${relative(appRoot, route)} reads a launch setting from the request`);
     assert.match(code, /refused\(request\)/, `${relative(appRoot, route)} skips the access check`);
   }
+  // Project services and open-in-app: a request names a project, an approved action or an
+  // application id, never the program, its arguments, the folder or the environment.
+  const serviceRoutes = ['app/api/services/route.ts', 'app/api/services/[id]/route.ts', 'app/api/projects/[id]/actions/route.ts', 'app/api/projects/[id]/open/route.ts'];
+  for (const route of serviceRoutes) {
+    const code = await readFile(join(appRoot, route), 'utf8');
+    assert.doesNotMatch(code, /body\.value\[['"](shell|args|argv|cwd|env|command|program|file|root|path|executable)['"]\]/, `${route} reads a launch setting from the request`);
+    assert.doesNotMatch(code, /\{\s*[^}]*\b(args|cwd|env|command|program|executable)\b[^}]*\}\s*=\s*body\.value/, `${route} destructures a launch setting from the request`);
+    assert.match(code, /refused\(request\)/, `${route} skips the access check`);
+  }
+  // The only cmd.exe line is built from validated tokens (lib/server/actions/command.ts).
+  const services = await readFile(join(appRoot, 'lib/server/services.ts'), 'utf8');
+  assert.match(services, /shell: false/);
+  assert.match(services, /clientEnvironment\(/, 'services withhold the token and API keys');
 });
 
 test('the file explorer only reads: no writes, no process but Git, and the access check on its route', async () => {

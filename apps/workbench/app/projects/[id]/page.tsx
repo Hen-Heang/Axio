@@ -14,6 +14,10 @@ import { pageAccess, store, work } from '@/lib/server/context';
 import { OtherMode } from '@/components/other-mode';
 import { pageOtherMode } from '@/lib/server/work/scope';
 import { ProjectScope } from '@/components/work/project-scope';
+import { ProjectActions } from '@/components/project-actions';
+import { ResumeCard } from '@/components/resume-card';
+import { resumeView } from '@/lib/resume';
+import { reviewState, visiblePath } from '@/lib/server/task-review';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Project' };
@@ -28,6 +32,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   if (owner) return <OtherMode owner={owner} what="This project" />;
   const [{ tasks, unreadable }, evidence, workProjects] = await Promise.all([store().listTasks(project.id), stackEvidence(project.root), work().workProjects()]);
   const sorted = [...tasks].sort((a, b) => Number(isActive(b)) - Number(isActive(a)) || b.updatedAt.localeCompare(a.updatedAt));
+  const resume = await resumeFor(project.id, sorted.filter(task => task.status === 'open' || task.status === 'blocked'));
 
   return (
     <>
@@ -41,6 +46,10 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
               <CopyButton value={project.root} label="Copy repository path" />
             </p>
           </div>
+
+          <ProjectActions projectId={project.id} />
+
+          {resume ? <ResumeCard view={resume} projectId={project.id} /> : null}
 
           <Section title="Tasks" id="tasks-heading">
             <Unreadable records={unreadable} />
@@ -68,4 +77,30 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       </PageBody>
     </>
   );
+}
+
+/**
+ * The most recent conversation among the project's open tasks, with what Git says now and
+ * the task's recorded check run. One Git read, the same the task page makes; nothing runs.
+ */
+async function resumeFor(projectId: string, open: { id: string }[]) {
+  if (open.length === 0) return null;
+  const { sessions } = await store().listSessions();
+  const openIds = new Set(open.map(task => task.id));
+  const latest = sessions
+    .filter(session => session.projectId === projectId && openIds.has(session.taskId))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  if (!latest) return null;
+  const state = await reviewState(store(), latest.taskId);
+  if (!state.ok) return null;
+  const { task, worktree, run, review } = state.value;
+  return resumeView({
+    task: { id: task.id, title: task.title, status: task.status },
+    session: { id: latest.id, provider: latest.provider, status: latest.status, turns: latest.turns.length, updatedAt: latest.updatedAt },
+    worktree: worktree ? { branch: worktree.branch, changed: worktree.files.filter(file => visiblePath(file.path)).length } : null,
+    baselineBranch: review.baseline?.snapshot.branch ?? null,
+    run: run.state === 'attached'
+      ? { state: 'attached', finalStatus: run.run.record.finalStatus ?? null, current: run.run.current }
+      : { state: run.state === 'unavailable' ? 'unavailable' : 'none' },
+  });
 }

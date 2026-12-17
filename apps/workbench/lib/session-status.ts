@@ -97,3 +97,32 @@ export function terminalStatus(state: SessionState, facts?: { exitCode: number |
       return status('stopped', typeof facts?.exitCode === 'number' ? `Exited · code ${facts.exitCode}` : 'Exited');
   }
 }
+
+export type ConversationTone = 'running' | 'success' | 'danger' | 'neutral' | 'warning';
+
+/**
+ * The AI conversation's own state, for the session bar: Ready, Running, Waiting for your
+ * reply, Reconnecting, Response ready, Failed or Stopped. It is about the conversation only.
+ * A turn that ended, whatever its words, is "Response ready" in a neutral tone: it never
+ * says that a check passed or that the task is complete. Verification and the task keep
+ * their own states (see verification-status and taskStatus).
+ */
+export function conversationState(
+  session: Pick<SessionRecord, 'provider' | 'status'> & { turns: number | readonly unknown[] },
+  connection: 'open' | 'lost' = 'open',
+): { label: string; tone: ConversationTone } {
+  const turns = typeof session.turns === 'number' ? session.turns : session.turns.length;
+  switch (session.status) {
+    case 'running':
+      if (session.provider === 'manual') return { label: 'Waiting for your reply', tone: 'warning' };
+      return connection === 'lost' ? { label: 'Reconnecting…', tone: 'warning' } : { label: 'Running', tone: 'running' };
+    case 'idle':
+      return turns > 0 ? { label: 'Response ready', tone: 'neutral' } : { label: 'Ready', tone: 'neutral' };
+    case 'failed':
+      return { label: 'Last turn failed', tone: 'danger' };
+    case 'cancelled':
+      return { label: 'Stopped', tone: 'neutral' };
+    default:
+      return { label: 'Unknown', tone: 'neutral' };
+  }
+}

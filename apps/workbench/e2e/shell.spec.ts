@@ -222,7 +222,7 @@ test('Settings resets the layout without touching drafts or the theme, and lists
 
   // Change the layout, the theme and a draft.
   await page.goto(`/tasks/${task!.id}?session=${session.id}`);
-  await page.getByLabel('Next prompt').fill('Draft kept across a reset');
+  await page.getByLabel('Ask anything about this project').fill('Draft kept across a reset');
   await page.getByRole('complementary', { name: 'Task details' }).getByRole('tab', { name: 'Review' }).click();
   await page.getByRole('button', { name: 'Hide task details' }).click();
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
@@ -244,11 +244,14 @@ test('Settings resets the layout without touching drafts or the theme, and lists
   await expect(page.locator('html')).not.toHaveAttribute('data-sidebar', 'collapsed');
   await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible();
 
-  // The details drawer is back, on its first tab; the draft and the dark theme are untouched.
+  // The details drawer is back to the mode's default (put away in Personal), on its first
+  // tab once opened; the draft and the dark theme are untouched.
   await page.goto(`/tasks/${task!.id}?session=${session.id}`);
+  await expect(page.locator('#task-details')).toBeHidden();
+  await page.getByRole('button', { name: 'Show task details' }).click();
   await expect(page.locator('#task-details')).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Task details' }).getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByLabel('Next prompt')).toHaveValue('Draft kept across a reset');
+  await expect(page.getByLabel('Ask anything about this project')).toHaveValue('Draft kept across a reset');
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   await chooseTheme(page, 'System');
 });

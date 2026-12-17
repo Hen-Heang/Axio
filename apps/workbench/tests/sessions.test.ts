@@ -316,3 +316,23 @@ test('bad input is refused before anything runs', async () => {
   for (const input of cases) assert.equal((await manager.start(input)).ok, false, JSON.stringify(input).slice(0, 80));
   assert.equal(manager.running(), null);
 });
+
+test('a manual reply of only "hi" records a response, never verification or a finished task', async () => {
+  const { store, manager, task } = await setup({ enabled: false });
+  const { conversationState, sessionStatus, taskStatus } = await import('../lib/session-status');
+  const started = await manager.start({ taskId: task.id, provider: 'manual', prompt: 'Check the unit tests and run npm test.' });
+  assert.ok(started.ok);
+  const replied = await manager.manualReply(started.value.id, 'hi');
+  assert.ok(replied.ok);
+  // The conversation has a response, in a neutral tone: not success, not "Completed".
+  assert.deepEqual(conversationState(replied.value), { label: 'Response ready', tone: 'neutral' });
+  assert.notEqual(sessionStatus(replied.value).label, 'Completed');
+  // The task and its checks are untouched: still open, nothing verified, no result recorded.
+  const after = await store.getTask(task.id);
+  assert.ok(after.ok);
+  assert.equal(after.value.status, 'open');
+  assert.equal(after.value.phase, task.phase);
+  assert.deepEqual(after.value.acceptanceChecks, task.acceptanceChecks);
+  assert.notEqual(taskStatus(after.value).label, 'Done');
+  assert.equal(replied.value.result, null, 'a pasted reply is not a structured result, let alone evidence');
+});

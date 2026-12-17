@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { chooseTheme, freshRepo, ORIGIN, seed, setClaude, unlock } from './support';
+import { chooseTheme, freshRepo, openAdvanced, ORIGIN, seed, setClaude, unlock } from './support';
 
 /*
  * The task workspace's Agent, Terminal, Changes and Verify views. A view is a layout over one task:
@@ -109,7 +109,8 @@ test('old and invalid links open the right view; views keep the URL, history and
   await expect(page.getByRole('region', { name: 'AI sessions' })).toBeHidden();
   await verify.click();
   await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${session}&view=verify`);
-  await expect(page.getByRole('heading', { name: 'Where this task stands' })).toBeVisible();
+  // A Personal task's Verify leads with its project checks.
+  await expect(page.getByRole('heading', { name: 'Project checks', exact: true })).toBeVisible();
   // The Terminal view shows the task's terminals and starts none.
   await terminal.click();
   await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${session}&view=terminal`);
@@ -155,8 +156,8 @@ test('Atlas and Birch keep separate drafts and targets across every view', async
   await expect(mainPane.getByText('To Atlas checkout fails · Atlas')).toBeVisible();
   await expect(besidePane.getByText('To Birch invoice export · Birch')).toBeVisible();
 
-  await mainPane.getByLabel('Next prompt').fill('Atlas draft: check the payment client');
-  await besidePane.getByLabel('Next prompt').fill('Birch draft: confirm the CSV columns');
+  await mainPane.getByLabel('Ask anything about this project').fill('Atlas draft: check the payment client');
+  await besidePane.getByLabel('Ask anything about this project').fill('Birch draft: confirm the CSV columns');
 
   const done = watchForWork(page);
   const { agent, terminal, changes, verify } = views(page);
@@ -166,13 +167,13 @@ test('Atlas and Birch keep separate drafts and targets across every view', async
   await agent.click();
   expect(done()).toEqual([]);
   await expect(page).toHaveURL(`${ORIGIN}/tasks/${atlas!.id}?session=${main}&beside=${other}`);
-  await expect(mainPane.getByLabel('Next prompt')).toHaveValue('Atlas draft: check the payment client');
-  await expect(besidePane.getByLabel('Next prompt')).toHaveValue('Birch draft: confirm the CSV columns');
+  await expect(mainPane.getByLabel('Ask anything about this project')).toHaveValue('Atlas draft: check the payment client');
+  await expect(besidePane.getByLabel('Ask anything about this project')).toHaveValue('Birch draft: confirm the CSV columns');
 
   // Sending in one pane leaves the other's draft and conversation alone.
-  await besidePane.getByRole('button', { name: 'Add prompt' }).click();
+  await besidePane.getByRole('button', { name: 'Add to the conversation' }).click();
   await expect(besidePane.getByRole('list', { name: 'Conversation beside' })).toContainText('Birch draft: confirm the CSV columns');
-  await expect(mainPane.getByLabel('Next prompt')).toHaveValue('Atlas draft: check the payment client');
+  await expect(mainPane.getByLabel('Ask anything about this project')).toHaveValue('Atlas draft: check the payment client');
   await expect(mainPane.getByRole('list', { name: 'Conversation', exact: true })).not.toContainText('Birch draft');
 
   // A link to a session in Verify keeps that view.
@@ -196,7 +197,7 @@ test('a running stream keeps one connection while views change, and can still be
   await setClaude(page, true);
   const { task } = await seed(page, 'Stream service', { task: { title: 'Stream task' } });
   await page.goto(`/tasks/${task!.id}`);
-  await page.getByLabel('Message Claude').fill('FAKE:SLOW investigate');
+  await page.getByLabel('Ask anything about this project').fill('FAKE:SLOW investigate');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   const conversation = page.getByRole('list', { name: 'Conversation', exact: true });
   await expect(conversation).toContainText('Reading the order service first.');
@@ -270,30 +271,35 @@ test('Review shows stale evidence and keeps the exact-plan approval before any r
 
   const { task } = await seed(page, 'Atlas review', { root, task: { title: 'Review the checkout fix' } });
   await page.goto(`/tasks/${task!.id}?view=verify`);
+  // Personal: the formal summary is under Advanced, and the checks lead.
+  await openAdvanced(page);
   const summary = page.getByRole('region', { name: 'Where this task stands' });
   await expect(summary).toContainText('No recorded run.');
 
-  const verification = page.getByRole('region', { name: 'Verification' });
-  await verification.getByText('Attach a run from AX CLI instead').click();
-  await verification.getByLabel('CLI run ID').fill(runId);
-  await verification.getByRole('button', { name: 'Attach CLI run' }).click();
-  await expect(verification.getByText('Matches the current clean commit')).toBeVisible();
+  const verification = page.getByRole('region', { name: 'Project checks' });
+  await page.getByLabel('CLI run ID').fill(runId);
+  await page.getByRole('button', { name: 'Attach CLI run' }).click();
+  await expect(verification.getByText(/Matches the current clean commit/)).toBeVisible();
   await page.reload();
-  // The summary reports the run's recorded status as the Verification panel does.
-  const latest = (await verification.getByRole('heading', { name: /Latest result/ }).textContent())!.replace('Latest result: ', '');
-  await expect(summary).toContainText(`${latest} · current: matches the clean commit`);
+  await openAdvanced(page);
+  // The summary and the check rows report the same recorded run.
+  await expect(page.getByTestId('check-state-unit_tests')).toHaveText('Passed');
+  // Unit tests passed, but the manual checks did not run, so the run as a whole is incomplete.
+  await expect(summary).toContainText('Incomplete · current: matches the clean commit');
 
-  // The checkout changes: the same run is now stale, in the summary and in Changes' Output.
+  // The checkout changes: the same run is now stale, in the summary, the rows and Changes' Output.
   await writeFile(join(root, 'check.mjs'), 'process.exit(1);\n');
   await page.reload();
+  await openAdvanced(page);
   await expect(summary).toContainText('stale: the tree changed after this run');
+  await expect(page.getByTestId('check-state-unit_tests')).toHaveText('Passed earlier · needs recheck');
   await views(page).changes.click();
   await expect(page.getByRole('list', { name: 'Recorded gate output' })).toContainText('$ node check.mjs');
   await views(page).verify.click();
 
   // Running still needs the exact plan to be approved, and a view change never runs it.
   await expect(verification.getByRole('button', { name: 'Run now' })).toHaveCount(0);
-  await verification.getByRole('button', { name: 'Run quality gates…' }).click();
+  await verification.getByRole('button', { name: 'Run all project checks…' }).click();
   await expect(verification.getByText(/Run 1 command in this project as you\?/)).toBeVisible();
   await verification.getByRole('button', { name: 'Cancel' }).click();
 });
@@ -303,16 +309,17 @@ test('keyboard and the command palette switch views; a phone shows one surface',
   await page.goto(`/tasks/${task!.id}`);
   const { agent, terminal, changes, verify } = views(page);
 
+  // The order is Agent, Changes, Verify, Terminal.
   await agent.focus();
   await page.keyboard.press('ArrowRight');
-  await expect(terminal).toBeFocused();
-  await expect(terminal).toHaveAttribute('aria-selected', 'true');
+  await expect(changes).toBeFocused();
+  await expect(changes).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('End');
+  await expect(terminal).toBeFocused();
+  await expect(page).toHaveURL(/view=terminal/);
+  await page.keyboard.press('ArrowLeft');
   await expect(verify).toBeFocused();
   await expect(page).toHaveURL(/view=verify/);
-  await page.keyboard.press('ArrowLeft');
-  await expect(changes).toBeFocused();
-  await expect(page).toHaveURL(/view=changes/);
 
   await page.keyboard.press('ControlOrMeta+k');
   const search = page.getByRole('combobox');
@@ -323,7 +330,8 @@ test('keyboard and the command palette switch views; a phone shows one surface',
 
   await page.setViewportSize({ width: 390, height: 844 });
   await verify.click();
-  await expect(page.getByRole('heading', { name: 'Where this task stands' })).toBeVisible();
+  // A Personal task's Verify leads with its project checks.
+  await expect(page.getByRole('heading', { name: 'Project checks', exact: true })).toBeVisible();
   // Icon-only on a phone, but every tab keeps its name and nothing overflows sideways.
   await expect(changes).toHaveAccessibleName('Changes');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -381,7 +389,7 @@ test('Alt+1 to Alt+4 switch views without any request, and leave typing alone', 
 
   // From inside the composer the chord still switches (Alt+digit types nothing on
   // Windows or Linux), and the draft is kept.
-  const composer = page.getByLabel('Next prompt');
+  const composer = page.getByLabel('Ask anything about this project');
   await composer.fill('Half-written follow-up');
   await composer.press('Alt+3');
   await expect(tabs.changes).toHaveAttribute('aria-selected', 'true');
@@ -450,14 +458,18 @@ test('find in conversation: counts, steps, highlights, and stays on the page', a
   expect(await axe(page)).toEqual([]);
 });
 
-test('the session picker lists sessions only; New session is one button', async ({ page }) => {
+test('conversation history lists the conversations; New conversation is one button', async ({ page }) => {
   const { task } = await seed(page, 'Picker Atlas', { task: { title: 'Picker task' } });
   const id = await manualSession(page, task!.id, 'Investigate the picker.', 'A reply.');
   await page.goto(`/tasks/${task!.id}?session=${id}`);
-  const picker = page.getByLabel('Open session');
-  await expect(picker.locator('option')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'New session', exact: true })).toHaveCount(1);
-  await page.getByRole('button', { name: 'New session', exact: true }).click();
-  await expect(picker).toHaveValue('');
-  await expect(picker.locator('option[value=""]')).toBeDisabled();
+  const history = page.getByRole('button', { name: 'Conversation history (1)' });
+  await history.click();
+  const items = page.getByRole('menuitem');
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toHaveAttribute('aria-current', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'New conversation', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'New conversation', exact: true }).click();
+  await history.click();
+  await expect(page.getByRole('menuitem').first()).not.toHaveAttribute('aria-current', 'true');
 });

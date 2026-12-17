@@ -24,8 +24,9 @@ export async function GET(request: Request, { params }: Context) {
 }
 
 /**
- * Runs the plan the person approved. The body carries only the digest of the plan
- * they reviewed; the commands themselves are resolved again on the server.
+ * Runs the plan the person approved, or one check of it. The body carries only the digest
+ * of the plan they reviewed and, for one check, its stage name; the commands themselves
+ * are resolved again on the server.
  */
 export async function POST(request: Request, { params }: Context) {
   const denied = refused(request);
@@ -36,6 +37,7 @@ export async function POST(request: Request, { params }: Context) {
   if (!body.ok) return body.response;
   const id = (await params).id;
   if (!isIdentifier(id)) return NextResponse.json({ error: 'No such task.' }, { status: 404 });
-  const result = await runTaskQuality(store(), id, body.value['approvedDigest']);
+  const stage = body.value['stage'];
+  const result = await runTaskQuality(store(), id, body.value['approvedDigest'], stage === undefined ? {} : { stage });
   return result.ok ? NextResponse.json(result.value) : storeError(result.error);
 }

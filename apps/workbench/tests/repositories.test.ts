@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -179,7 +180,11 @@ test('the index keeps Work and Personal apart and stores no credentials', async 
   assert.ok((await repos.addScanFolder(workScan, 'work')).ok);
   assert.ok((await repos.addScanFolder(personalScan, 'personal')).ok);
   assert.equal((await repos.addScanFolder(workScan, 'personal')).ok, false, 'one folder cannot be both');
-  assert.equal((await repos.addScanFolder(workScan.toUpperCase(), 'work')).ok, process.platform === 'win32' ? true : false);
+  // The same folder typed in other letter case: on a case-insensitive file system (Windows,
+  // macOS by default) it resolves to the folder already listed; on a case-sensitive one it
+  // does not exist. Either way it is never listed twice.
+  const caseInsensitive = existsSync(workScan.toUpperCase());
+  assert.equal((await repos.addScanFolder(workScan.toUpperCase(), 'work')).ok, caseInsensitive);
   assert.ok((await repos.discover('work')).ok);
   assert.ok((await repos.discover('personal')).ok);
   const work = await repos.rows('work', () => false);
