@@ -21,7 +21,8 @@ export function sanitizeRemote(url: string): string | null {
     if (parsed.protocol === 'file:') return null;
     host = parsed.hostname;
     path = parsed.pathname;
-  } else if (scp && !/^[A-Za-z]$/.test(scp[1]!)) {
+  } else if (scp && !/^[A-Za-z]$/.test(scp[1]!) && !scp[2]!.includes('@')) {
+    // `user:secret@host/path` (no scheme) would read as host "user"; an @ in the path is refused, never stored.
     host = scp[1]!;
     path = scp[2]!;
   } else {

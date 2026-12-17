@@ -70,8 +70,8 @@ flowchart TD
 
 ## Multi-module repositories
 
-A Gradle or Maven repository with several modules (for example `olv-root` with `olv-core`,
-`olv-oper`, `olv-api`) is **one** repository. A module is a folder inside it. A TRD maps to
+A Gradle or Maven repository with several modules (for example `acme-root` with `acme-core`,
+`acme-orders`, `acme-api`) is **one** repository. A module is a folder inside it. A TRD maps to
 a repository plus an optional module; many TRDs can share one repository; one WE-ADP
 project can use different repositories per TRD (choose *this TRD only*). Module names
 computed by build logic (loops, variables) are reported as unknown, never guessed.
@@ -85,13 +85,19 @@ computed by build logic (loops, variables) are reported as unknown, never guesse
 - **Stored** (in `<data home>/repositories.json`): name, path, branch names, the remote as
   `host/path` (credentials, ports, query strings removed), module names, technologies.
 - **Never:** source files, git or build commands, repository scripts, symlinks or
-  junctions out of the scan folder, network shares, anything sent over the network.
+  junctions out of the scan folder, network shares (including a `.git` file whose
+  `gitdir:` points to one), anything sent over the network. A folder that contains your
+  home folder (such as `C:\Users`) is refused like the home folder itself. A remote written
+  without a scheme but with a password (`user:secret@host/path`) is not stored at all.
 
 ## Work and Personal
 
 Each scan folder belongs to one mode. Repositories found under a Personal folder are
 never offered for a TRD; Work ones are not listed in Personal mode. A folder cannot be a
-scan folder in both modes.
+scan folder in both modes. A folder already registered as a project in the other mode is
+neither shown nor offered, and connecting it is refused: a scan never moves a project
+between Work and Personal. A request that is refused (for example a module folder that
+does not exist) registers nothing.
 
 ## Troubleshooting
 

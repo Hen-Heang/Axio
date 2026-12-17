@@ -216,14 +216,24 @@ export class RepositoryService {
     });
   }
 
-  /** Registers a discovered repository as an Axio project. Work: also marked as Work by the caller. */
-  async connect(id: unknown, mode: Mode): Promise<RepoResult<WorkbenchProject>> {
+  /** A discovered repository of this mode, or null. */
+  async indexed(id: unknown, mode: Mode): Promise<IndexedRepository | null> {
+    if (typeof id !== 'string') return null;
+    return (await this.read()).repositories.find(entry => entry.id === id && entry.mode === mode) ?? null;
+  }
+
+  /**
+   * Registers a discovered repository as an Axio project. Work: also marked as Work by the caller.
+   * `keep` says which registered projects belong to this mode: a folder already registered in
+   * the other mode is refused, never silently moved between Work and Personal.
+   */
+  async connect(id: unknown, mode: Mode, keep: (projectId: string) => boolean): Promise<RepoResult<WorkbenchProject>> {
     if (typeof id !== 'string') return fail(400, 'Choose a repository.');
-    const index = await this.read();
-    const repository = index.repositories.find(entry => entry.id === id && entry.mode === mode);
+    const repository = await this.indexed(id, mode);
     if (!repository) return fail(404, 'That repository is not in this mode’s index. Discover again.');
     const { projects } = await this.records.listProjects();
     const registered = projects.find(project => normalizeFolder(project.root) === normalizeFolder(repository.root));
+    if (registered && !keep(registered.id)) return fail(409, `${registered.name} is already a ${mode === 'work' ? 'Personal' : 'Work'} project. Move it from there if you want to use it here.`);
     if (registered) return { ok: true, value: registered };
     const added = await this.records.addProject({ name: repository.name, root: repository.root });
     if (!added.ok) return fail(added.error.code === 'invalid' ? 400 : 500, added.error.message);
@@ -240,7 +250,8 @@ export class RepositoryService {
     const mine = projects.filter(project => keep(project.id));
     const rows: RepositoryRow[] = [];
     const candidates: RepoCandidate[] = [];
-    const registeredRoots = new Set<string>();
+    // Folders registered in the other mode are never shown or offered here, even if a scan found them.
+    const registeredRoots = new Set(projects.filter(project => !keep(project.id)).map(project => normalizeFolder(project.root)));
     const live = await Promise.all(mine.map(async project => {
       const exists = await stat(project.root).then(info => info.isDirectory(), () => false);
       return { project, exists, metadata: exists ? await readRepositoryMetadata(project.root) : null };

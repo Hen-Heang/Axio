@@ -63,7 +63,7 @@ export async function scanFolderRefusal(input: unknown, platform: NodeJS.Platfor
   if (parse(folder).root === folder) return { reason: 'A whole drive is too broad. Choose the folder that holds your projects.' };
   let realHome = home;
   try { realHome = await realpath(home); } catch { /* keep as given */ }
-  if (sameFolder(folder, realHome, platform)) return { reason: 'Your whole home folder is too broad. Choose the folder that holds your projects.' };
+  if (isInside(realHome, folder, platform)) return { reason: 'Your whole home folder is too broad. Choose the folder that holds your projects.' };
   return { folder };
 }
 

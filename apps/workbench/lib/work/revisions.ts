@@ -38,10 +38,11 @@ export interface PreviousCriterion {
  * a change; a changed criterion's revision becomes current `now`, and its earlier text is
  * kept as the previous requirement.
  */
-export function compareCriteria(record: Pick<WorkRecord, 'criteriaHashes' | 'criteriaRevisions' | 'criteriaSince' | 'previousCriteria' | 'detailed' | 'remote'>, criteria: readonly AcceptanceCriterion[], now: string): CriteriaChange {
+export function compareCriteria(record: Pick<WorkRecord, 'criteriaHashes' | 'criteriaRevisions' | 'criteriaSince' | 'requirementsChangedAt' | 'previousCriteria' | 'detailed' | 'remote'>, criteria: readonly AcceptanceCriterion[], now: string): CriteriaChange {
   const hashes: Record<string, string> = { ...record.criteriaHashes };
   const revisions: Record<string, string> = { ...record.criteriaRevisions };
-  const since: Record<string, string> = { ...record.criteriaSince };
+  // A legacy record's conservative reading (see revisionSince) is carried into the new field, never dropped.
+  const since: Record<string, string> = { ...revisionSince(record) };
   const previous: Record<string, PreviousCriterion> = { ...record.previousCriteria };
   const known = new Map((record.remote?.acceptanceCriteria ?? []).map(criterion => [criterion.id, criterion]));
   const changed: string[] = [];

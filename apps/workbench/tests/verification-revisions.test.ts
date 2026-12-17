@@ -231,3 +231,13 @@ function task(criteria: AcceptanceCriterion[]) {
 function baseRecord(criteria: AcceptanceCriterion[]): WorkRecord {
   return new WorkStore('unused').fresh('manual', 'manual', task(criteria), true);
 }
+
+test('a legacy record keeps its conservative change time through the first refresh and an acknowledgement', () => {
+  const at = '2026-12-01T00:00:00.000Z';
+  const criteria: AcceptanceCriterion[] = [{ id: 'AC-01', text: 'A' }];
+  const legacy = { criteriaHashes: { 'AC-01': textHash('A') }, requirementsChangedAt: at, detailed: true, remote: { acceptanceCriteria: criteria } } as unknown as WorkRecord;
+  assert.equal(revisionSince(legacy)['AC-01'], at);
+  const refreshed = compareCriteria(legacy, criteria, '2026-12-17T00:00:00.000Z');
+  assert.deepEqual(refreshed.changed, []);
+  assert.equal(refreshed.since['AC-01'], at, 'the first refresh dropped the legacy change time, reviving old evidence');
+});

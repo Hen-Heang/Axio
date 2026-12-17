@@ -19,20 +19,20 @@ const headers = { origin: ORIGIN };
 async function fakeRepository(root: string, settings: string, branches: string[] = ['main']) {
   await mkdir(join(root, '.git', 'refs', 'heads'), { recursive: true });
   await writeFile(join(root, '.git', 'HEAD'), `ref: refs/heads/${branches[0]}\n`);
-  await writeFile(join(root, '.git', 'config'), '[remote "origin"]\n\turl = https://bot:not-a-real-token@git.example.com/team/olv-root.git\n');
+  await writeFile(join(root, '.git', 'config'), '[remote "origin"]\n\turl = https://bot:not-a-real-token@git.example.com/team/acme-root.git\n');
   for (const branch of branches) {
     await mkdir(join(root, '.git', 'refs', 'heads', ...branch.split('/').slice(0, -1)), { recursive: true });
     await writeFile(join(root, '.git', 'refs', 'heads', ...branch.split('/')), `${'0'.repeat(40)}\n`);
   }
   await writeFile(join(root, 'settings.gradle'), settings);
-  for (const folder of ['olv-core', 'olv-oper']) {
+  for (const folder of ['acme-core', 'acme-orders']) {
     await mkdir(join(root, folder), { recursive: true });
     await writeFile(join(root, folder, 'build.gradle'), '');
   }
 }
 
 async function trd(page: Page, criterion: string) {
-  const response = await page.request.post('/api/work/import', { headers, data: { json: JSON.stringify({ trdNumber: 'TRD-000000-950', title: '저장소 매칭 예시', projectName: 'OLV', repository: 'olv-oper', acceptanceCriteria: [{ acNumber: 'AC-01', content: criterion }] }) } });
+  const response = await page.request.post('/api/work/import', { headers, data: { json: JSON.stringify({ trdNumber: 'TRD-000000-950', title: '저장소 매칭 예시', projectName: 'ACME', repository: 'acme-orders', acceptanceCriteria: [{ acNumber: 'AC-01', content: criterion }] }) } });
   expect(response.status(), await response.text()).toBeLessThan(300);
 }
 
@@ -46,7 +46,7 @@ test('discover, suggest with reasons, confirm, verify, and re-verify after a req
   await unlock(page);
   await page.request.put('/api/work/connection', { headers, data: { source: 'none' } });
   const scan = join(SCRATCH, 'work-scan', '회사 프로젝트');
-  await fakeRepository(join(scan, 'olv-platform'), "include 'olv-core', 'olv-oper'\n", ['main', 'feature/TRD-000000-950-matching']);
+  await fakeRepository(join(scan, 'acme-platform'), "include 'acme-core', 'acme-orders'\n", ['main', 'feature/TRD-000000-950-matching']);
 
   await page.goto('/');
   await page.getByRole('group', { name: 'Context' }).getByRole('button', { name: 'Work' }).click();
@@ -67,26 +67,26 @@ test('discover, suggest with reasons, confirm, verify, and re-verify after a req
   await expect(views.getByRole('button', { name: /^Available/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(views.getByRole('button', { name: /^Needs attention/ })).toHaveAttribute('aria-pressed', 'false');
   const available = page.getByRole('list', { name: 'Available repositories' });
-  await expect(available.locator('[data-repository="olv-platform"]')).toContainText('Modules: olv-core, olv-oper');
+  await expect(available.locator('[data-repository="acme-platform"]')).toContainText('Modules: acme-core, acme-orders');
   // The stored remote never shows a credential.
   await expect(page.getByText('not-a-real-token')).toHaveCount(0);
   await page.screenshot({ path: join(SHOTS, 'v26-projects-discover.png') });
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id)).toEqual([]);
 
-  // A TRD naming module olv-oper: the suggestion explains itself and waits for Confirm.
+  // A TRD naming module acme-orders: the suggestion explains itself and waits for Confirm.
   await trd(page, 'Login is required');
   await page.goto('/work/manual--trd-000000-950');
   const suggestion = page.getByTestId('repository-panel');
   await expect(suggestion).toHaveAttribute('data-state', 'suggested');
-  await expect(suggestion).toContainText('olv-platform / olv-oper');
-  await expect(suggestion).toContainText('Contains the requested module olv-oper.');
+  await expect(suggestion).toContainText('acme-platform / acme-orders');
+  await expect(suggestion).toContainText('Contains the requested module acme-orders.');
   await expect(suggestion).toContainText('A local branch references this TRD');
   await expect(suggestion.getByRole('radio', { name: 'Use for this TRD only' })).toBeChecked();
   await expect(page.getByTestId('next-action')).toHaveText('Confirm repository');
   await page.screenshot({ path: join(SHOTS, 'v26-suggested.png') });
   await suggestion.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByTestId('repository-panel')).toHaveCount(0);
-  await expect(page.getByText(/olv-platform \/ olv-oper/)).toBeVisible();
+  await expect(page.getByText(/acme-platform \/ acme-orders/)).toBeVisible();
   await expect(page.getByTestId('next-action')).toHaveText('Open workspace');
 
   // Verify AC-01 with human evidence.

@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   if (denied) return denied;
   const body = await jsonBody(request);
   if (!body.ok) return body.response;
-  const { mode } = await requestFilter(request);
+  const { mode, keep } = await requestFilter(request);
   const service = repositories();
   const action = body.value['action'];
   const reply = <T,>(result: { ok: true; value: T } | { ok: false; status: number; error: string }) =>
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     case 'discover': return reply(await service.discover(mode));
     case 'cancel': return NextResponse.json({ value: service.cancel(mode) });
     case 'connect': {
-      const connected = await service.connect(body.value['id'], mode);
+      const connected = await service.connect(body.value['id'], mode, keep);
       // Found under a Work scan folder: registered as Work, so it is listed in Work mode only.
       if (connected.ok && mode === 'work') await work().setProjectScope(connected.value.id, true);
       return reply(connected.ok ? { ok: true as const, value: { id: connected.value.id, name: connected.value.name } } : connected);

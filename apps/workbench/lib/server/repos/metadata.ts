@@ -25,7 +25,7 @@ export interface RepositoryMetadata {
   /** The repository root as given (normalized). */
   root: string;
   name: string;
-  /** Sanitized remote identity, e.g. git.example.com/team/olv-root. Null when none is configured. */
+  /** Sanitized remote identity, e.g. git.example.com/team/acme-root. Null when none is configured. */
   remote: string | null;
   /** The checked-out branch, or null when detached or unknown. */
   branch: string | null;
@@ -66,9 +66,20 @@ export async function gitDirectories(root: string): Promise<{ gitDir: string; co
   const match = text ? /^gitdir:\s*(.+?)\s*$/m.exec(text) : null;
   if (!match) return null;
   const gitDir = isAbsolute(match[1]!) ? match[1]! : resolve(root, match[1]!);
+  if (!localPath(gitDir)) return null;
   const common = await readSmall(join(gitDir, 'commondir'));
   const commonDir = common?.trim() ? resolve(gitDir, common.trim()) : gitDir;
+  if (!localPath(commonDir)) return null;
   return { gitDir, commonDir, worktree: true };
+}
+
+/**
+ * A `.git` file (worktree, submodule) points elsewhere. Never follow it to a network
+ * share or device path (`\\host\share`, `//host`, `\\?\`, `\\.\`): opening one would start a
+ * network connection the person never asked for.
+ */
+export function localPath(path: string): boolean {
+  return !/^[\\/]{2}/.test(path);
 }
 
 /** The first remote's URL in a Git config, preferring origin. */

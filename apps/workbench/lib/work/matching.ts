@@ -98,7 +98,7 @@ function tokens(value: string): Set<string> {
   return new Set(normalizeName(value).split('-').filter(token => token.length >= 2));
 }
 
-/** Folder names that share most of their parts (olv-oper ~ olv-oper-2), but never one short common word alone. */
+/** Folder names that share most of their parts (acme-orders ~ acme-orders-2), but never one short common word alone. */
 export function similarNames(a: string, b: string): boolean {
   const left = tokens(a);
   const right = tokens(b);
@@ -127,7 +127,9 @@ function rankCandidate(input: MatchInput, candidate: RepoCandidate): RankedCandi
   const repository = input.project.repository?.trim();
   if (repository && candidate.remote) {
     const wanted = sanitizeRemote(repository);
-    if ((wanted && wanted === candidate.remote) || lastSegment(candidate.remote) === lastSegment(repository)) {
+    // A TRD naming a full URL or path must match it entirely; a bare name matches the remote's last part.
+    const bare = !/[/:]/.test(repository);
+    if ((wanted && wanted === candidate.remote) || (bare && lastSegment(candidate.remote) === normalizeName(repository))) {
       reasons.push({ rank: 4, text: `Its Git remote matches the repository ${repository} named in the TRD.` });
     }
   }

@@ -44,8 +44,8 @@ test('completed TRDs never sort above unfinished ones; Needs repository lists op
   const rows = [row('A', 'DONE', '2026-12-17'), row('B', 'RUNNING', '2026-12-01'), row('C', 'WAIT', '2026-12-10')];
   assert.deepEqual(sortRows(rows, 'updated').map(entry => entry.key), ['C', 'B', 'A']);
   assert.deepEqual(sortRows(rows, 'id').map(entry => entry.key), ['C', 'B', 'A']);
-  const connected = row('D', 'RUNNING', '2026-12-01', { state: 'connected', name: 'olv-root', module: null, root: null });
-  const suggested = row('E', 'RUNNING', '2026-12-01', { state: 'suggested', name: 'olv-root', module: null, root: null });
+  const connected = row('D', 'RUNNING', '2026-12-01', { state: 'connected', name: 'acme-root', module: null, root: null });
+  const suggested = row('E', 'RUNNING', '2026-12-01', { state: 'suggested', name: 'acme-root', module: null, root: null });
   const finished = row('F', 'DONE', '2026-12-01', { state: 'needs-selection', name: null, module: null, root: null });
   assert.equal(matchesFilter(connected, 'repository'), false);
   assert.equal(matchesFilter(suggested, 'repository'), true);

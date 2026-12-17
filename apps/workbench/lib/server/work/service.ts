@@ -292,21 +292,29 @@ export class WorkService {
    * an override for this TRD only. A module must be an existing folder inside the root.
    */
   async map(key: string, input: { projectId?: unknown; repositoryId?: unknown; module?: unknown; remember?: unknown; reclassify?: unknown }): Promise<WorkResult<WorkRecord>> {
+    const moduleName = cleanText(input.module, 120) ?? null;
+    // A module is a label for a folder inside the root; segments may not start with a dot, so `..` is impossible.
+    if (moduleName !== null && !/^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/.test(moduleName)) return fail(400, 'A module is a folder name such as olv-api.');
     // A repository discovered in a Work scan folder is registered first; it is Work by where it was found.
+    // Everything that can be refused is checked before it is registered, and it is marked Work at once,
+    // so a refused request never leaves it behind as a Personal project.
     let discovered = false;
     if (input.projectId === undefined && input.repositoryId !== undefined) {
       if (!this.repositories) return fail(409, 'Repository discovery is not available.');
-      const connected = await this.repositories.connect(input.repositoryId, 'work');
+      const indexed = await this.repositories.indexed(input.repositoryId, 'work');
+      if (!indexed) return fail(404, 'That repository is not in this mode’s index. Discover again.');
+      if (moduleName !== null && !(await moduleFolder(indexed.root, moduleName))) return fail(400, `No folder named ${moduleName} in ${indexed.name}.`);
+      const work = await this.workProjects();
+      const connected = await this.repositories.connect(input.repositoryId, 'work', id => work.has(id));
       if (!connected.ok) return connected;
+      const marked = await this.setProjectScope(connected.value.id, true);
+      if (!marked.ok) return marked;
       input = { ...input, projectId: connected.value.id };
       discovered = true;
     }
     if (typeof input.projectId !== 'string' || !isIdentifier(input.projectId)) return fail(400, 'Choose a registered project.');
     const project = await this.records.getProject(input.projectId);
     if (!project) return fail(404, 'That project is not registered.');
-    const moduleName = cleanText(input.module, 120) ?? null;
-    // A module is a label for a folder inside the root; segments may not start with a dot, so `..` is impossible.
-    if (moduleName !== null && !/^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/.test(moduleName)) return fail(400, 'A module is a folder name such as olv-api.');
     if (!discovered && !(await this.workProjects()).has(project.id) && input.reclassify !== true) {
       return fail(409, `${project.name} is a Personal repository. Choose a Work repository, or move this one to Work explicitly.`);
     }
@@ -511,7 +519,8 @@ export class WorkService {
         if (!summary || (summary.language !== 'ko' && summary.language !== 'en') || typeof summary.text !== 'string' || summary.text.length > 8000) return fail(400, 'A summary is text up to 8000 characters in ko or en.');
         local.summary = { language: summary.language, text: summary.text, savedAt: this.work.timestamp() };
       }
-      next = { ...record, local, ...(input.acknowledgeChanges === true ? { requirementsChangedAt: null } : {}) };
+      // Acknowledging keeps when each criterion changed, so earlier evidence still does not count afterwards.
+      next = { ...record, local, ...(input.acknowledgeChanges === true ? { requirementsChangedAt: null, criteriaSince: revisionSince(record) } : {}) };
       await this.work.save(next, connection.cacheRemote);
       return { ok: true as const, value: next };
     });
