@@ -35,6 +35,7 @@ export type QualityGateReason =
   | 'manual'
   | 'no-command'
   | 'not-executed'
+  | 'not-selected'
   | 'prior-gate-failed'
   | 'unsupported-command'
   | 'executable-not-found'
@@ -85,6 +86,11 @@ export interface ExecuteQualityPlanOptions {
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
   runner?: QualityCommandRunner;
+  /**
+   * Run only these stages. Every other stage is recorded as unrun ("not-selected"), so a
+   * run of one check can never report the others, or the whole plan, as passed.
+   */
+  only?: readonly string[];
 }
 
 function finalStatus(gates: readonly QualityGateResult[]): QualityFinalStatus {
@@ -152,6 +158,10 @@ export async function executeQualityPlan(
     }
     if (!options.execute) {
       gates.push(unexecuted(entry, 'not-executed', 'unrun'));
+      continue;
+    }
+    if (options.only && !options.only.includes(entry.stage.id)) {
+      gates.push(unexecuted(entry, 'not-selected', 'unrun'));
       continue;
     }
     if (stopped) {

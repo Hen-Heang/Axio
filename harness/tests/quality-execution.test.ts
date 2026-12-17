@@ -243,3 +243,25 @@ test('an authorised actor executes, and the decision says why it was permitted',
     assert.equal(result.gates[0]?.outcome, 'passed');
   }
 });
+
+test('running only one check records the others as unrun, so a single pass never makes the run pass', async () => {
+  const ran: string[] = [];
+  const runner: QualityCommandRunner = async command => {
+    ran.push(command);
+    return execution(command, 'passed');
+  };
+  const plan = [ready('build'), ready('lint'), ready('typecheck'), ready('unit_tests')];
+  const result = await executeQualityPlan(plan, { root: '.', timeoutSeconds: 60, execute: true, actor: HUMAN, project: PROJECT, runner, only: ['unit_tests'] });
+  assert.deepEqual(ran, ['fixture unit_tests']);
+  assert.deepEqual(result.gates.map(gate => [gate.stage, gate.outcome, gate.reason]), [
+    ['build', 'unrun', 'not-selected'],
+    ['lint', 'unrun', 'not-selected'],
+    ['typecheck', 'unrun', 'not-selected'],
+    ['unit_tests', 'passed', null],
+  ]);
+  assert.equal(result.finalStatus, 'incomplete');
+
+  const failing: QualityCommandRunner = async command => execution(command, 'failed');
+  const failed = await executeQualityPlan(plan, { root: '.', timeoutSeconds: 60, execute: true, actor: HUMAN, project: PROJECT, runner: failing, only: ['unit_tests'] });
+  assert.equal(failed.finalStatus, 'fail');
+});
