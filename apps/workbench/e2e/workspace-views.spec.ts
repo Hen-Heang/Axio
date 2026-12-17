@@ -7,7 +7,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import { chooseTheme, freshRepo, ORIGIN, seed, setClaude, unlock } from './support';
 
 /*
- * The task workspace's Code, Agent and Review views. A view is a layout over one task:
+ * The task workspace's Agent, Terminal, Changes and Verify views. A view is a layout over one task:
  * switching it must keep the URL's other parameters, every draft, the target project
  * and any running stream, and must never start a job, send an AI request or reload the
  * page from the server. All data is synthetic: fresh repositories under the e2e scratch
@@ -56,9 +56,10 @@ function views(page: Page) {
   const list = page.getByRole('tablist', { name: 'Workspace view' });
   return {
     list,
-    code: list.getByRole('tab', { name: 'Code' }),
     agent: list.getByRole('tab', { name: 'Agent' }),
-    review: list.getByRole('tab', { name: 'Review' }),
+    terminal: list.getByRole('tab', { name: 'Terminal' }),
+    changes: list.getByRole('tab', { name: 'Changes' }),
+    verify: list.getByRole('tab', { name: 'Verify' }),
   };
 }
 
@@ -82,42 +83,55 @@ function watchForWork(page: Page): () => string[] {
   };
 }
 
-test('old and invalid links open Agent; views keep the URL, history and reload', async ({ page }) => {
+test('old and invalid links open the right view; views keep the URL, history and reload', async ({ page }) => {
   const { task } = await seed(page, 'Views service', { task: { title: 'Views task' } });
   const session = await manualSession(page, task!.id, 'Investigate the views.', 'Recorded reply.');
-  const { code, agent, review } = views(page);
+  const { agent, terminal, changes, verify } = views(page);
 
   // A link from before views existed, and an invalid view, both land on Agent.
-  for (const path of [`/tasks/${task!.id}?session=${session}`, `/tasks/${task!.id}?session=${session}&view=terminal`]) {
+  for (const path of [`/tasks/${task!.id}?session=${session}`, `/tasks/${task!.id}?session=${session}&view=nonsense`]) {
     await page.goto(path);
     await expect(agent).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('region', { name: 'AI sessions' })).toBeVisible();
   }
+  // Links to the views' earlier names (Code, Review) open their successors.
+  await page.goto(`/tasks/${task!.id}?session=${session}&view=code`);
+  await expect(changes).toHaveAttribute('aria-selected', 'true');
+  await page.goto(`/tasks/${task!.id}?session=${session}&view=review`);
+  await expect(verify).toHaveAttribute('aria-selected', 'true');
 
   await page.goto(`/tasks/${task!.id}?session=${session}`);
   const done = watchForWork(page);
-  await code.click();
-  await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${session}&view=code`);
-  await expect(code).toHaveAttribute('aria-selected', 'true');
+  await changes.click();
+  await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${session}&view=changes`);
+  await expect(changes).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Changes', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'AI sessions' })).toBeHidden();
-  await review.click();
-  await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${session}&view=review`);
+  await verify.click();
+  await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${session}&view=verify`);
   await expect(page.getByRole('heading', { name: 'Where this task stands' })).toBeVisible();
+  // The Terminal view shows the task's terminals and starts none.
+  await terminal.click();
+  await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${session}&view=terminal`);
+  await expect(page.getByRole('tabpanel', { name: 'Terminal' }).getByText(/No terminal open/)).toBeVisible();
+  const open = await page.request.get(`/api/terminals?taskId=${task!.id}`);
+  expect(((await open.json()) as { terminals: unknown[] }).terminals).toHaveLength(0);
 
   // Back and Forward move between views without asking the server for the page.
   await page.goBack();
-  await expect(code).toHaveAttribute('aria-selected', 'true');
+  await expect(verify).toHaveAttribute('aria-selected', 'true');
+  await page.goBack();
+  await expect(changes).toHaveAttribute('aria-selected', 'true');
   await page.goBack();
   await expect(agent).toHaveAttribute('aria-selected', 'true');
   await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${session}`);
   await page.goForward();
-  await expect(code).toHaveAttribute('aria-selected', 'true');
+  await expect(changes).toHaveAttribute('aria-selected', 'true');
   expect(done(), 'switching views wrote nothing, touched no session and re-rendered nothing on the server').toEqual([]);
 
   // Reload keeps the view, and the identity stays visible in every view.
   await page.reload();
-  await expect(code).toHaveAttribute('aria-selected', 'true');
+  await expect(changes).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Views task', level: 1 })).toBeVisible();
   await expect(page.getByRole('main').getByText('Views service').first()).toBeVisible();
   await agent.click();
@@ -132,11 +146,11 @@ test('Atlas and Birch keep separate drafts and targets across every view', async
 
   await page.goto(`/tasks/${atlas!.id}?session=${main}&beside=${other}`);
   // Make room for both panes.
-  await page.getByRole('button', { name: 'Hide task panel' }).click();
+  await page.getByRole('button', { name: 'Hide task details' }).click();
   const mainPane = page.getByRole('region', { name: 'AI sessions' });
   const besidePane = page.getByRole('region', { name: 'Session beside' });
   await expect(besidePane.getByText('Different project')).toBeVisible();
-  await expect(besidePane.getByText('Birch', { exact: true })).toBeVisible();
+  await expect(besidePane.getByRole('heading', { name: 'Beside: Birch invoice export' })).toBeVisible();
   // Each composer names the session it acts on.
   await expect(mainPane.getByText('To Atlas checkout fails · Atlas')).toBeVisible();
   await expect(besidePane.getByText('To Birch invoice export · Birch')).toBeVisible();
@@ -145,9 +159,10 @@ test('Atlas and Birch keep separate drafts and targets across every view', async
   await besidePane.getByLabel('Next prompt').fill('Birch draft: confirm the CSV columns');
 
   const done = watchForWork(page);
-  const { code, agent, review } = views(page);
-  await code.click();
-  await review.click();
+  const { agent, terminal, changes, verify } = views(page);
+  await changes.click();
+  await verify.click();
+  await terminal.click();
   await agent.click();
   expect(done()).toEqual([]);
   await expect(page).toHaveURL(`${ORIGIN}/tasks/${atlas!.id}?session=${main}&beside=${other}`);
@@ -160,11 +175,11 @@ test('Atlas and Birch keep separate drafts and targets across every view', async
   await expect(mainPane.getByLabel('Next prompt')).toHaveValue('Atlas draft: check the payment client');
   await expect(mainPane.getByRole('list', { name: 'Conversation', exact: true })).not.toContainText('Birch draft');
 
-  // Choosing a session in Code or Review keeps that view.
-  await page.goto(`/tasks/${atlas!.id}?session=${main}&view=review`);
-  await expect(review).toHaveAttribute('aria-selected', 'true');
-  expect(await axe(page), 'review view').toEqual([]);
-  await page.getByRole('button', { name: 'Show task panel' }).click();
+  // A link to a session in Verify keeps that view.
+  await page.goto(`/tasks/${atlas!.id}?session=${main}&view=verify`);
+  await expect(verify).toHaveAttribute('aria-selected', 'true');
+  expect(await axe(page), 'verify view').toEqual([]);
+  await page.getByRole('button', { name: 'Show task details' }).click();
 });
 
 test('a running stream keeps one connection while views change, and can still be stopped', async ({ page }) => {
@@ -181,8 +196,8 @@ test('a running stream keeps one connection while views change, and can still be
   await setClaude(page, true);
   const { task } = await seed(page, 'Stream service', { task: { title: 'Stream task' } });
   await page.goto(`/tasks/${task!.id}`);
-  await page.getByLabel('Prompt to send').fill('FAKE:SLOW investigate');
-  await page.getByRole('button', { name: 'Start with Claude Code' }).click();
+  await page.getByLabel('Message Claude').fill('FAKE:SLOW investigate');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   const conversation = page.getByRole('list', { name: 'Conversation', exact: true });
   await expect(conversation).toContainText('Reading the order service first.');
   // Starting a session navigates to it and refreshes once; let that settle first.
@@ -192,8 +207,8 @@ test('a running stream keeps one connection while views change, and can still be
   const before = await page.evaluate(() => (window as unknown as { __streams: number }).__streams);
 
   const done = watchForWork(page);
-  const { code, agent, review } = views(page);
-  for (const tab of [code, review, agent, review, code, agent]) await tab.click();
+  const { agent, terminal, changes, verify } = views(page);
+  for (const tab of [changes, verify, terminal, agent, verify, changes, terminal, agent]) await tab.click();
   expect(done(), 'no AI request, job or reload').toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { __streams: number }).__streams), 'no second stream').toBe(before);
 
@@ -203,10 +218,10 @@ test('a running stream keeps one connection while views change, and can still be
   await setClaude(page, false);
 });
 
-test('Code shows changed paths and a recorded diff, read-only, with no baseline and no run', async ({ page }) => {
+test('Changes shows changed paths and a recorded diff, read-only, with no baseline and no run', async ({ page }) => {
   const root = await changedRepo('atlas-code');
   const { task } = await seed(page, 'Atlas code', { root, task: { title: 'Inspect the prepared change' } });
-  await page.goto(`/tasks/${task!.id}?view=code`);
+  await page.goto(`/tasks/${task!.id}?view=changes`);
 
   await expect(page.getByText(/main/).and(page.locator('.font-mono')).first()).toBeVisible();
   await expect(page.getByText(/No baseline yet, so these changes may predate this task/)).toBeVisible();
@@ -225,9 +240,10 @@ test('Code shows changed paths and a recorded diff, read-only, with no baseline 
   await expect(page.getByText(/No run is attached to this task, so there is no recorded output/)).toBeVisible();
 
   // There is nothing here that writes a project file or runs a command.
-  const main = page.getByRole('tabpanel', { name: 'Code' });
+  const main = page.getByRole('tabpanel', { name: 'Changes' });
+  await expect(main).toBeVisible();
   await expect(main.getByRole('button', { name: /Run|Stage|Commit|Save|Discard/ })).toHaveCount(0);
-  expect(await axe(page), 'code view').toEqual([]);
+  expect(await axe(page), 'changes view').toEqual([]);
   git(root, 'status', '--porcelain=v1');
   expect(spawnSync('git', ['diff', '--cached', '--name-only'], { cwd: root, encoding: 'utf8' }).stdout.trim()).toBe('');
 });
@@ -253,7 +269,7 @@ test('Review shows stale evidence and keeps the exact-plan approval before any r
   const runId = run.stdout.match(/run-[a-f0-9-]{36}/)![0];
 
   const { task } = await seed(page, 'Atlas review', { root, task: { title: 'Review the checkout fix' } });
-  await page.goto(`/tasks/${task!.id}?view=review`);
+  await page.goto(`/tasks/${task!.id}?view=verify`);
   const summary = page.getByRole('region', { name: 'Where this task stands' });
   await expect(summary).toContainText('No recorded run.');
 
@@ -267,13 +283,13 @@ test('Review shows stale evidence and keeps the exact-plan approval before any r
   const latest = (await verification.getByRole('heading', { name: /Latest result/ }).textContent())!.replace('Latest result: ', '');
   await expect(summary).toContainText(`${latest} · current: matches the clean commit`);
 
-  // The checkout changes: the same run is now stale, in the summary and in Code's Output.
+  // The checkout changes: the same run is now stale, in the summary and in Changes' Output.
   await writeFile(join(root, 'check.mjs'), 'process.exit(1);\n');
   await page.reload();
   await expect(summary).toContainText('stale: the tree changed after this run');
-  await views(page).code.click();
+  await views(page).changes.click();
   await expect(page.getByRole('list', { name: 'Recorded gate output' })).toContainText('$ node check.mjs');
-  await views(page).review.click();
+  await views(page).verify.click();
 
   // Running still needs the exact plan to be approved, and a view change never runs it.
   await expect(verification.getByRole('button', { name: 'Run now' })).toHaveCount(0);
@@ -285,15 +301,18 @@ test('Review shows stale evidence and keeps the exact-plan approval before any r
 test('keyboard and the command palette switch views; a phone shows one surface', async ({ page }) => {
   const { task } = await seed(page, 'Keys service', { task: { title: 'Keyboard task' } });
   await page.goto(`/tasks/${task!.id}`);
-  const { agent, code, review } = views(page);
+  const { agent, terminal, changes, verify } = views(page);
 
   await agent.focus();
   await page.keyboard.press('ArrowRight');
-  await expect(review).toBeFocused();
-  await expect(review).toHaveAttribute('aria-selected', 'true');
-  await page.keyboard.press('Home');
-  await expect(code).toBeFocused();
-  await expect(page).toHaveURL(/view=code/);
+  await expect(terminal).toBeFocused();
+  await expect(terminal).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('End');
+  await expect(verify).toBeFocused();
+  await expect(page).toHaveURL(/view=verify/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(changes).toBeFocused();
+  await expect(page).toHaveURL(/view=changes/);
 
   await page.keyboard.press('ControlOrMeta+k');
   const search = page.getByRole('combobox');
@@ -303,19 +322,19 @@ test('keyboard and the command palette switch views; a phone shows one surface',
   await expect(page).not.toHaveURL(/view=/);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await review.click();
+  await verify.click();
   await expect(page.getByRole('heading', { name: 'Where this task stands' })).toBeVisible();
   // Icon-only on a phone, but every tab keeps its name and nothing overflows sideways.
-  await expect(code).toHaveAccessibleName('Code');
+  await expect(changes).toHaveAccessibleName('Changes');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  expect(await axe(page), 'review view on a phone').toEqual([]);
+  expect(await axe(page), 'verify view on a phone').toEqual([]);
 });
 
 test('a view never bypasses the access check', async ({ browser }) => {
   const context = await browser.newContext();
   const page = await context.newPage();
-  for (const view of ['code', 'agent', 'review']) {
+  for (const view of ['agent', 'terminal', 'changes', 'verify']) {
     const response = await page.goto(`${ORIGIN}/tasks/anything?view=${view}`);
     expect(response?.status()).toBe(403);
     await expect(page.getByText('Open Axio with the link its launcher printed.')).toBeVisible();
@@ -330,8 +349,8 @@ test('a stored dark theme survives a reload and every view switch', async ({ pag
   await chooseTheme(page, 'Dark');
   await page.reload();
   // Once the page is interactive (a view switch needs hydration), the class is still there.
-  const { code, review, agent } = views(page);
-  for (const tab of [code, review, agent]) {
+  const { agent, terminal, changes, verify } = views(page);
+  for (const tab of [changes, verify, terminal, agent]) {
     await tab.click();
     await expect(tab).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('html')).toHaveClass(/\bdark\b/);
@@ -340,20 +359,23 @@ test('a stored dark theme survives a reload and every view switch', async ({ pag
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
 });
 
-test('Alt+1, Alt+2 and Alt+3 switch views without any request, and leave typing alone', async ({ page }) => {
+test('Alt+1 to Alt+4 switch views without any request, and leave typing alone', async ({ page }) => {
   const { task } = await seed(page, 'Shortcut Atlas', { task: { title: 'Shortcut task' } });
   const id = await manualSession(page, task!.id, 'Investigate shortcuts.', 'A reply.');
   await page.goto(`/tasks/${task!.id}?session=${id}`);
   const tabs = views(page);
-  await expect(tabs.code).toHaveAttribute('aria-keyshortcuts', 'Alt+1');
+  await expect(tabs.agent).toHaveAttribute('aria-keyshortcuts', 'Alt+1');
+  await expect(tabs.verify).toHaveAttribute('aria-keyshortcuts', 'Alt+4');
   const work = watchForWork(page);
 
-  await page.locator('body').press('Alt+1');
-  await expect(tabs.code).toHaveAttribute('aria-selected', 'true');
-  await expect(page).toHaveURL(/view=code/);
-  await page.keyboard.press('Alt+3');
-  await expect(tabs.review).toHaveAttribute('aria-selected', 'true');
+  await page.locator('body').press('Alt+3');
+  await expect(tabs.changes).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/view=changes/);
+  await page.keyboard.press('Alt+4');
+  await expect(tabs.verify).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Alt+2');
+  await expect(tabs.terminal).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Alt+1');
   await expect(tabs.agent).toHaveAttribute('aria-selected', 'true');
   await expect(page).not.toHaveURL(/view=/);
 
@@ -361,14 +383,14 @@ test('Alt+1, Alt+2 and Alt+3 switch views without any request, and leave typing 
   // Windows or Linux), and the draft is kept.
   const composer = page.getByLabel('Next prompt');
   await composer.fill('Half-written follow-up');
-  await composer.press('Alt+1');
-  await expect(tabs.code).toHaveAttribute('aria-selected', 'true');
-  await page.keyboard.press('Alt+2');
+  await composer.press('Alt+3');
+  await expect(tabs.changes).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Alt+1');
   await expect(composer).toHaveValue('Half-written follow-up');
 
   // A chord with Ctrl (AltGr on Windows) or Shift is not the shortcut.
-  await page.keyboard.press('Control+Alt+1');
-  await page.keyboard.press('Alt+Shift+3');
+  await page.keyboard.press('Control+Alt+3');
+  await page.keyboard.press('Alt+Shift+4');
   await expect(tabs.agent).toHaveAttribute('aria-selected', 'true');
   expect(work()).toEqual([]);
 });
@@ -380,7 +402,7 @@ test('find in conversation: counts, steps, highlights, and stays on the page', a
   const other = await manualSession(page, birch!.id, 'Check the birch module.', 'Birch has no order code at all.');
   await page.goto(`/tasks/${atlas!.id}?session=${main}&beside=${other}`);
   // Both panes fit once the task panel is hidden.
-  await page.getByRole('button', { name: 'Hide task panel' }).click();
+  await page.getByRole('button', { name: 'Hide task details' }).click();
   const panes = page.getByRole('button', { name: 'Find in conversation' });
   await expect(panes).toHaveCount(2);
 

@@ -11,6 +11,7 @@ import { LAST_PROJECT_KEY } from '@/lib/add-project';
 import {
   filterTree, isExecuting, RECORDS_CHANGED, sessionStatusLabel, TASK_STATUS_LABEL,
   type TreeProject, type TreeSession, type TreeTask,
+  splitTaskTitle,
 } from '@/lib/workspace-tree';
 import { SessionStatusIndicator } from '@/components/session-status-indicator';
 import { sessionStatus, status } from '@/lib/session-status';
@@ -29,10 +30,12 @@ import { RecentlyStopped, TerminalLink, useCurrentTerminal, useTerminalList } fr
  * with Tab, and each group says whether it is open.
  */
 
-const ROW = 'flex h-7 min-w-0 items-center gap-1.5 rounded-md pr-1 text-[0.8125rem] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring';
+/** Below this many projects the tree is short enough to scan, so no filter is shown. */
+const FILTER_FROM = 4;
+const ROW = 'flex h-8 min-w-0 items-center gap-1.5 rounded-md pr-1 text-[0.8125rem] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring';
 const LINK = 'flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const CURRENT = 'bg-sidebar-accent font-medium text-sidebar-accent-foreground';
-const IDLE = 'text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground';
+const IDLE = 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground';
 const MAX_REMEMBERED = 200;
 const POLL_MS = 4000;
 
@@ -77,7 +80,7 @@ function SessionRow({ taskId, session, current }: { taskId: string; session: Tre
       >
         <SessionStatusIndicator status={sessionStatus(session)} decorative />
         <span className="min-w-0 flex-1 truncate">{session.label}</span>
-        <span className={cn('shrink-0 text-[0.6875rem]', session.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>
+        <span className={cn('shrink-0 text-xs', session.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>
           {sessionStatusLabel(session)}
         </span>
       </Link>
@@ -96,24 +99,37 @@ function TaskRow({
   const isCurrent = currentTask === task.id && !task.sessions.some(session => session.id === currentSession);
   const running = task.sessions.some(isExecuting);
   const finished = task.status === 'done' || task.status === 'abandoned';
+  const { id: documentId, name } = splitTaskTitle(task.title);
+  const awaiting = task.sessions.some(session => session.status === 'running' && session.provider === 'manual');
+  const activityLabel = running ? null : awaiting ? 'Awaiting reply' : task.status !== 'open' ? TASK_STATUS_LABEL[task.status] : null;
   return (
     <li>
-      <div className={cn(ROW, 'pr-0', isCurrent ? CURRENT : IDLE)}>
+      <div className={cn(ROW, 'pr-0', documentId && 'h-auto min-h-8 items-start py-1', isCurrent ? CURRENT : IDLE)}>
         {nested ? (
           <Disclosure open={open} controls={listId} label={`Sessions for ${task.title}`} onToggle={onToggle} />
         ) : (
           <span className="size-6 shrink-0" aria-hidden />
         )}
         <Link href={`/tasks/${task.id}`} aria-current={isCurrent ? 'page' : undefined} title={task.title} className={cn(LINK, finished && 'text-muted-foreground')}>
-          <span className="min-w-0 flex-1 truncate">{task.title}</span>
+          {documentId ? (
+            // Two lines: the task's own title, then its TRD number and what it is doing.
+            <span className="grid min-w-0 flex-1 leading-tight">
+              <span className="truncate text-ko">{name}</span>
+              <span className={cn('truncate text-xs font-normal', isCurrent ? 'text-sidebar-accent-foreground/80' : 'text-muted-foreground')}>
+                <span className="font-mono">{documentId}</span>{activityLabel ? ` · ${activityLabel}` : ''}
+              </span>
+            </span>
+          ) : (
+            <span className="min-w-0 flex-1 truncate">{task.title}</span>
+          )}
           {running ? (
-            <SessionStatusIndicator status={status('running')} showLabel className="shrink-0 text-[0.6875rem] text-status-running" />
+            <SessionStatusIndicator status={status('running')} showLabel className="shrink-0 text-xs text-status-running" />
           ) : terminals.length > 0 ? (
-            <span className="flex shrink-0 items-center gap-0.5 text-[0.6875rem] text-muted-foreground tabular-nums" title={`${terminals.length} ${terminals.length === 1 ? 'terminal' : 'terminals'} open`}>
+            <span className="flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground tabular-nums" title={`${terminals.length} ${terminals.length === 1 ? 'terminal' : 'terminals'} open`}>
               <SquareTerminal className="size-3" aria-hidden />{terminals.length}<span className="sr-only"> {terminals.length === 1 ? 'terminal' : 'terminals'} open</span>
             </span>
-          ) : task.status !== 'open' ? (
-            <span className={cn('shrink-0 text-[0.6875rem]', task.status === 'blocked' ? 'text-destructive' : 'text-muted-foreground')}>
+          ) : task.status !== 'open' && !documentId ? (
+            <span className={cn('shrink-0 text-xs', task.status === 'blocked' ? 'text-destructive' : 'text-muted-foreground')}>
               {TASK_STATUS_LABEL[task.status]}
             </span>
           ) : null}
@@ -262,7 +278,7 @@ function ProjectRow({
         <Link href={`/projects/${project.id}`} aria-current={isCurrent ? 'page' : undefined} title={project.name} className={LINK}>
           <span className="min-w-0 flex-1 truncate">{project.name}</span>
           {project.openCount > 0 ? (
-            <span className="shrink-0 text-[0.6875rem] text-muted-foreground tabular-nums" title={`${project.openCount} open`}>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums" title={`${project.openCount} open`}>
               {project.openCount}<span className="sr-only"> open</span>
             </span>
           ) : null}
@@ -379,7 +395,7 @@ export function ProjectTree() {
         <h2 id={headingId} className="flex-1">
           <Link
             href="/projects"
-            className="rounded-sm text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase underline-offset-2 outline-none hover:text-sidebar-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-sm text-xs font-medium tracking-wide text-muted-foreground uppercase underline-offset-2 outline-none hover:text-sidebar-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             title="Manage projects"
           >
             Projects
@@ -412,7 +428,8 @@ export function ProjectTree() {
         </button>
       ) : (
         <>
-          <label htmlFor={filterId} className="sr-only">Filter projects, tasks and sessions</label>
+          {/* The filter earns its place only once the tree is long enough to need it. */}
+          {(tree?.length ?? 0) >= FILTER_FROM || filtering ? <><label htmlFor={filterId} className="sr-only">Filter projects, tasks and sessions</label>
           <input
             id={filterId}
             type="search"
@@ -421,8 +438,8 @@ export function ProjectTree() {
             onKeyDown={event => { if (event.key === 'Escape' && query) { event.preventDefault(); setQuery(''); } }}
             placeholder="Filter"
             autoComplete="off"
-            className="mb-1 h-7 w-full rounded-md border border-sidebar-border bg-background/60 px-2 text-[0.8125rem] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          />
+            className="mb-1 h-8 w-full rounded-md bg-background/50 px-2 text-[0.8125rem] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          /></> : null}
           {shown.length === 0 ? (
             <p className="px-2 py-1 text-xs text-muted-foreground" role="status">No matches for “{query.trim()}”.</p>
           ) : (

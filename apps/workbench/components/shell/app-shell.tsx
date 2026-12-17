@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { Menu, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { BrandMark } from '@ax-harness/reference/components/brand-mark';
+import { TooltipProvider } from '@ax-harness/reference/components/ui/tooltip';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@ax-harness/reference/components/ui/sheet';
 import { setPreference, SIDEBAR_KEY, usePreference } from './preferences';
 import { CommandPalette, openPalette } from './command-palette';
@@ -38,6 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
+    <TooltipProvider>
     <div className="flex min-h-dvh">
       <a href="#main" className="sr-only z-50 rounded-md bg-background px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:ring-2 focus:ring-ring">
         Skip to content
@@ -46,9 +48,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         data-collapsible
         aria-label="Axio"
-        className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex collapsed:w-14"
+        className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex collapsed:w-14"
       >
-        <div className="flex h-13 shrink-0 items-center justify-between gap-2 px-3 collapsed:justify-center collapsed:px-0">
+        <div className="flex h-header shrink-0 items-center justify-between gap-2 px-3 collapsed:justify-center collapsed:px-0">
           <div className="min-w-0 collapsed:hidden"><Brand /></div>
           <button
             type="button"
@@ -107,5 +109,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <TerminalChrome />
       </div>
     </div>
+    </TooltipProvider>
   );
 }

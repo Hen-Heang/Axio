@@ -10,6 +10,9 @@
 //   FAKE:SLOW      starts, streams a little, then waits a minute (for stop tests)
 //   FAKE:DENY      reports a denied tool call
 //   FAKE:BADRESULT structured output with the wrong shape
+//   FAKE:ACTIVITY  synthetic tool activity: a read and a search that succeed, a read
+//                  that fails, a search left running for a few seconds, then a denied
+//                  edit. Every path and value is made up for tests.
 //
 // It refuses to run, loudly, if it is given a flag the workbench must never pass.
 // When AX_FAKE_CLAUDE_LOG is set, each invocation's arguments and prompt are appended
@@ -75,6 +78,28 @@ if (structured) {
         proposedChecks: ['PENDING and PAID orders can be cancelled', 'SHIPPED orders cannot be cancelled', 'Cancelling twice fails with a clear error'],
       };
   line({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: sessionId, duration_ms: 1200, total_cost_usd: 0, num_turns: 1, structured_output: output });
+  process.exit(0);
+}
+
+if (prompt.includes('FAKE:ACTIVITY')) {
+  const toolUse = (id, name, input) => line({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] }, session_id: sessionId });
+  const result = (id, content, isError) => line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error: isError }] }, session_id: sessionId });
+  line({ type: 'assistant', message: { content: [{ type: 'text', text: 'Looking at the demo invoice module.' }] }, session_id: sessionId });
+  toolUse('toolu_a1', 'Read', { file_path: 'demo/invoice/InvoiceService.java' });
+  result('toolu_a1', 'class InvoiceService { /* demo */ }', false);
+  toolUse('toolu_a2', 'Grep', { pattern: 'cancelInvoice' });
+  result('toolu_a2', 'demo/invoice/InvoiceService.java:12', false);
+  toolUse('toolu_a3', 'Read', { file_path: 'demo/invoice/Missing.java' });
+  result('toolu_a3', 'File does not exist: demo/invoice/Missing.java', true);
+  toolUse('toolu_a4', 'Glob', { pattern: 'demo/**/*Test.java' });
+  await sleep(Number(process.env.AX_FAKE_CLAUDE_ACTIVITY_MS ?? 5000));
+  result('toolu_a4', 'demo/invoice/InvoiceServiceTest.java', false);
+  const reply = 'Demo finding: cancelInvoice has no test for an already-paid invoice.';
+  line({ type: 'assistant', message: { content: [{ type: 'text', text: reply }] }, session_id: sessionId });
+  line({
+    type: 'result', subtype: 'success', is_error: false, result: reply, session_id: sessionId, duration_ms: 5400, total_cost_usd: 0, num_turns: 3,
+    permission_denials: [{ tool_name: 'Edit', tool_use_id: 'toolu_a5', tool_input: { file_path: 'demo/invoice/InvoiceService.java' } }],
+  });
   process.exit(0);
 }
 

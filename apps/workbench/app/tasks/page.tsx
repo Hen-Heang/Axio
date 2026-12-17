@@ -8,6 +8,7 @@ import { isActive, RowList, TaskRow } from '@/components/task-summary';
 import { Unreadable } from '@/components/unreadable';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { pageAccess, store } from '@/lib/server/context';
+import { pageFilter } from '@/lib/server/work/scope';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Tasks' };
@@ -49,10 +50,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const status = STATUS_FILTERS.find(filter => filter.id === single(query['status'])) ?? STATUS_FILTERS[0];
   const projectId = single(query['project']);
 
-  const [{ projects, unreadable }, { tasks, unreadable: unreadableTasks }] = await Promise.all([
+  const { keep } = await pageFilter();
+  const [{ projects: allProjects, unreadable }, { tasks: allTasks, unreadable: unreadableTasks }] = await Promise.all([
     store().listProjects(),
     store().listTasks(),
   ]);
+  const projects = allProjects.filter(entry => keep(entry.id));
+  const tasks = allTasks.filter(task => keep(task.projectId));
   const projectName = new Map(projects.map(project => [project.id, project.name]));
   const project = projectId && projectName.has(projectId) ? projectId : undefined;
   const shown = tasks

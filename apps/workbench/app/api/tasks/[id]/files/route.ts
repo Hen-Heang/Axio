@@ -1,3 +1,4 @@
+import { guardTask } from '@/lib/server/work/scope';
 import { NextResponse } from 'next/server';
 import { isIdentifier } from '@ax-harness/core';
 import { refused, store } from '@/lib/server/context';
@@ -16,6 +17,8 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 export async function GET(request: Request, { params }: Context) {
   const denied = refused(request);
   if (denied) return denied;
+  const other = await guardTask(request, (await params).id);
+  if (other) return other;
 
   const id = (await params).id;
   if (!isIdentifier(id)) return NextResponse.json({ error: 'No such task.' }, { status: 404 });

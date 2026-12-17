@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isIdentifier } from '@ax-harness/core';
 import { jsonBody, refused, store, terminals } from '@/lib/server/context';
+import { guardTask, requestFilter } from '@/lib/server/work/scope';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,8 +21,10 @@ export async function GET(request: Request) {
       : [{ tasks: [] }, { projects: [] }];
     const taskById = new Map(tasks.map(task => [task.id, task]));
     const projectById = new Map(projects.map(project => [project.id, project]));
+    // Only this mode's terminals: the others keep running, listed in their own mode.
+    const { keep } = await requestFilter(request);
     return NextResponse.json({
-      terminals: all.map(info => {
+      terminals: all.filter(info => { const task = taskById.get(info.taskId); return !!task && keep(task.projectId); }).map(info => {
         const task = taskById.get(info.taskId);
         const project = task ? projectById.get(task.projectId) : undefined;
         return { ...info, taskTitle: task?.title ?? null, projectId: task?.projectId ?? null, projectName: project?.name ?? null };
@@ -30,6 +33,8 @@ export async function GET(request: Request) {
   }
   const taskId = params.get('taskId');
   if (!isIdentifier(taskId)) return NextResponse.json({ error: 'No such task.' }, { status: 404 });
+  const other = await guardTask(request, taskId);
+  if (other) return other;
   return NextResponse.json({ terminals: terminals().list(taskId) });
 }
 
@@ -43,6 +48,8 @@ export async function POST(request: Request) {
   if (denied) return denied;
   const body = await jsonBody(request);
   if (!body.ok) return body.response;
+  const other = await guardTask(request, body.value['taskId']);
+  if (other) return other;
   const result = await terminals().create(body.value['taskId'], { cols: body.value['cols'], rows: body.value['rows'] });
   return result.ok
     ? NextResponse.json({ terminal: result.value }, { status: 201 })

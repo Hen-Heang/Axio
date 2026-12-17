@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Suspense, type MouseEvent } from 'react';
-import { FolderGit2, History, House, Plus, Search, Settings, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { ClipboardList, FolderGit2, History, House, Plus, Search, Settings, SquareTerminal, type LucideIcon } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { openSettings } from '@/components/settings/settings-dialog';
 import { terminalHref } from '@/lib/terminal-session';
 import { openPalette } from './command-palette';
+import { ModeSwitch, useMode } from './mode-switch';
 import { NEW_SESSION } from './global-shortcuts';
 import { ProjectTree } from './project-tree';
 
@@ -44,7 +45,7 @@ const PROJECTS_RAIL: Item = { label: 'Projects', Icon: FolderGit2, href: '/proje
 const HISTORY: Item = { label: 'History', Icon: History, href: '/sessions', match: path => path === '/sessions', title: 'History: past AI conversations' };
 const SETTINGS: Item = { label: 'Settings', Icon: Settings, href: '/settings', match: path => path === '/settings', title: 'Settings (⌘, or Ctrl+,)' };
 
-const ITEM = 'relative flex h-8 items-center gap-2.5 rounded-md px-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring collapsed:justify-center collapsed:px-0';
+const ITEM = 'relative flex h-nav items-center gap-2.5 rounded-md px-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring collapsed:justify-center collapsed:px-0';
 
 function NavItem({ item, pathname, onClick }: { item: Item; pathname: string; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void }) {
   const { label, Icon, href, match, title } = item;
@@ -83,10 +84,16 @@ function openSettingsDialog(event: MouseEvent<HTMLAnchorElement>) {
  */
 export function SidebarNav() {
   const pathname = usePathname();
+  const mode = useMode();
+  // Work mode's Home is My TRDs; a new session there starts from a TRD, not a blank composer.
+  const main = mode === 'work'
+    ? [{ ...MAIN[0]!, label: 'My TRDs', Icon: ClipboardList, title: 'My TRDs: your assigned WE-ADP tasks', match: (path: string) => path === '/' || path.startsWith('/work/') }, ...MAIN.slice(1)]
+    : MAIN;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="grid gap-1 px-3 pb-2 collapsed:justify-items-center collapsed:px-0">
-        <Link
+        <ModeSwitch />
+        {mode === 'work' ? null : <Link
           href="/?new=1"
           title="New session (Alt+N)"
           aria-keyshortcuts="Alt+N"
@@ -96,17 +103,17 @@ export function SidebarNav() {
             event.preventDefault();
             window.dispatchEvent(new Event(NEW_SESSION));
           }}
-          className="flex h-8 items-center gap-2 rounded-md border border-sidebar-border bg-background/70 px-2 text-sm font-medium outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring collapsed:size-8 collapsed:justify-center collapsed:px-0"
+          className="flex h-nav items-center gap-2 rounded-md px-2 text-sm font-medium text-sidebar-accent-foreground outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring collapsed:size-8 collapsed:justify-center collapsed:px-0"
         >
           <Plus className="size-4 shrink-0" aria-hidden />
           <span className="truncate collapsed:sr-only">New session</span>
-        </Link>
+        </Link>}
         <button
           type="button"
           onClick={openPalette}
           title="Search tasks, sessions, projects, templates and commands (⌘K or Ctrl+K)"
           aria-keyshortcuts="Meta+K Control+K"
-          className="flex h-8 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground/85 outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring collapsed:size-8 collapsed:justify-center collapsed:px-0"
+          className="flex h-nav items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring collapsed:size-8 collapsed:justify-center collapsed:px-0"
         >
           <Search className="size-4 shrink-0" aria-hidden />
           <span className="flex-1 truncate text-left collapsed:sr-only">Search</span>
@@ -115,7 +122,7 @@ export function SidebarNav() {
       </div>
       <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
         <ul className="mb-4 grid grid-cols-1 gap-0.5">
-          {MAIN.map(item => (
+          {main.map(item => (
             // Workspace keeps the task (or project) of the page it is clicked from, else the last one used.
             <NavItem key={item.label} item={item.href === '/terminals' ? { ...item, href: terminalHref(pathname) } : item} pathname={pathname} />
           ))}

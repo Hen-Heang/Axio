@@ -142,7 +142,9 @@ test('rename, pin and each task’s layout and last session survive a reload', a
   const { task, project } = await seed(page, 'Sessions Ivy', { task: { title: 'Ivy one' } });
   const other = await addTask(page, project.id, 'Ivy two');
   await page.goto(`/terminals?task=${task!.id}`);
-  await page.getByRole('group', { name: 'Layout' }).getByRole('button', { name: 'Grid' }).click();
+  // Rarer layouts live in More layouts.
+  await page.getByRole('group', { name: 'Layout' }).getByRole('button', { name: 'More layouts' }).click();
+  await page.getByRole('menuitem', { name: 'Grid' }).click();
   await newTerminal(page);
   await newTerminal(page);
   await tabs(page).getByRole('button', { name: /^Test shell 1,/ }).dblclick();
@@ -156,7 +158,8 @@ test('rename, pin and each task’s layout and last session survive a reload', a
 
   // The other task gets its own layout.
   await page.goto(`/terminals?task=${other}`);
-  await page.getByRole('group', { name: 'Layout' }).getByRole('button', { name: 'Stacked' }).click();
+  await page.getByRole('group', { name: 'Layout' }).getByRole('button', { name: 'More layouts' }).click();
+  await page.getByRole('menuitem', { name: 'Stacked' }).click();
 
   // Back on the first (no session in the address): grid, pin order, name and last session.
   await page.goto(`/terminals?task=${task!.id}`);

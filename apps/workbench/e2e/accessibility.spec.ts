@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { ENGINEERING_ROUTES } from './engineering-routes';
-import { openAddProject, seed, unlock } from './support';
+import { openAddProject, seed, taskDetails, unlock } from './support';
 
 /**
  * Automated accessibility checks on every screen, in both colour schemes, at every
@@ -34,7 +34,9 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(await violations(page), `${path} (${scheme})`).toEqual([]);
     }
 
-    // The editor is part of the task screen.
+    // The editor is part of the task screen, in the details (an overlay below 1280 px).
+    await taskDetails(page, 'Overview');
+    expect(await violations(page), `task details (${scheme})`).toEqual([]);
     await page.getByRole('button', { name: 'Edit task' }).click();
     await expect(page.getByLabel('Title')).toBeVisible();
     expect(await violations(page), `task editor (${scheme})`).toEqual([]);

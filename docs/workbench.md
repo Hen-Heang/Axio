@@ -499,7 +499,13 @@ sessions/<id>.turn-<n>.jsonl     what the client printed in turn n (partial-text
 prompts/<id>.md                  a personal prompt template
 reviews/<task-id>.json           TaskReviewRecord: baseline, findings, check-to-gate links, decision
 tasks/<task-id>.quality-link     the task's attached run (+ the working-tree fingerprint for a workbench run)
+work/connection.json             Work mode source (off / WE-ADP / demo), endpoint, caching choice
+work/sync.json                   last TRD list refresh and its error, if any
+work/mappings.json               WE-ADP project → registered project (+ module); projects marked Work
+work/trds/<provider>--<id>.json  one TRD: `remote` (WE-ADP's copy) and `local` (your work), kept apart
 ```
+
+Work mode (WE-ADP TRDs) is described in [axio-we-adp-work-mode.md](axio-we-adp-work-mode.md).
 
 Writes go to a temporary sibling and are renamed into place. On Windows a rename onto a
 file fails with EPERM for as long as any handle has that file open. The workbench's own

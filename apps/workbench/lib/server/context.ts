@@ -5,6 +5,8 @@ import { workbenchHome } from './home';
 import { SessionManager } from './sessions';
 import { WorkbenchStore } from './store';
 import { TerminalManager } from './terminals';
+import { WorkService } from './work/service';
+import { WorkStore } from './work/work-store';
 
 /*
  * One store and one session manager per server process, so the write queue and the
@@ -12,7 +14,7 @@ import { TerminalManager } from './terminals';
  * development server reloads modules; a second manager would lose track of a running
  * client process.
  */
-const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager; __axWorkbenchTerminals?: TerminalManager };
+const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager; __axWorkbenchTerminals?: TerminalManager; __axWorkbenchWork?: WorkService };
 
 export function store(): WorkbenchStore {
   shared.__axWorkbenchStore ??= new WorkbenchStore(workbenchHome());
@@ -32,6 +34,16 @@ export function terminals(): TerminalManager {
     process.once('exit', () => manager.closeAll());
   }
   return shared.__axWorkbenchTerminals;
+}
+
+/** Work mode (WE-ADP TRDs). Its relay, when one runs, stops when this process does. */
+export function work(): WorkService {
+  if (!shared.__axWorkbenchWork) {
+    const service = new WorkService(new WorkStore(workbenchHome()), store());
+    shared.__axWorkbenchWork = service;
+    process.once('exit', () => service.stop());
+  }
+  return shared.__axWorkbenchWork;
 }
 
 /**

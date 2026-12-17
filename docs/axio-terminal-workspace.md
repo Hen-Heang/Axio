@@ -150,9 +150,13 @@ workspace), `components/terminal-workspace.tsx`, `app/terminals/page.tsx`,
 - No terminal content is written to disk or put into prompts. The list-all endpoint
   returns names and states, never output (route-tested).
 
-## 5. Phase 7 (Planned): provider-independent task adapter
+## 5. Phase 7: provider-independent task adapter
 
-Design only; nothing is implemented. Goal: a future, separately approved integration
+> **Implemented (Experimental) on 2026-12-17** as Work mode, with the owner's approval
+> of a read-only WE-ADP MCP source. The shipped design differs from the sketch below;
+> see [axio-we-adp-work-mode.md](axio-we-adp-work-mode.md). The sketch is kept as history.
+
+Design only at the time of writing. Goal: a future, separately approved integration
 (for example a TRD system) can feed tasks into Axio without the UI knowing the provider.
 
 ```ts

@@ -2,8 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 import { FAKE_CLAUDE, FAKE_SHELL, HOME, ORIGIN, PORT, TOKEN } from './e2e/support';
 
 const chrome = devices['Desktop Chrome'];
-const everyWidth = /(responsive|accessibility)\.spec\.ts/;
-const once = /(access|add-project|engineering|journey|keyboard|shell|sessions|settings|terminals|terminal-sessions|terminal-workspace|files|workspace-views)\.spec\.ts/;
+const everyWidth = /(responsive|accessibility|drawer-layout)\.spec\.ts/;
+const once = /(access|activity|add-project|engineering|journey|keyboard|shell|sessions|settings|terminals|terminal-sessions|terminal-workspace|files|workspace-views|work|isolation)\.spec\.ts/;
 
 /**
  * Browser verification for the workbench.

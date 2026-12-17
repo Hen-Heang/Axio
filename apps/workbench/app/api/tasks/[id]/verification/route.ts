@@ -1,3 +1,4 @@
+import { guardTask } from '@/lib/server/work/scope';
 import { NextResponse } from 'next/server';
 import { jsonBody, refused, store, storeError } from '@/lib/server/context';
 import { isQualityRunId, readQualityRun } from '@/lib/server/verification';
@@ -5,6 +6,8 @@ import { isQualityRunId, readQualityRun } from '@/lib/server/verification';
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const denied = refused(request);
   if (denied) return denied;
+  const other = await guardTask(request, (await params).id);
+  if (other) return other;
   const body = await jsonBody(request);
   if (!body.ok) return body.response;
   const runId = body.value.runId;

@@ -10,13 +10,16 @@ import { isActive } from '@/components/task-summary';
 import { Unreadable } from '@/components/unreadable';
 import { formatWhen } from '@/lib/format';
 import { homeFeed, type FeedEntry } from '@/lib/home-feed';
-import { pageAccess, store } from '@/lib/server/context';
+import { pageAccess, store, work } from '@/lib/server/context';
 import { providerStatus, templateSummaries } from '@/lib/server/workspace';
+import { trdRow } from '@/lib/server/work/rows';
+import { pageFilter } from '@/lib/server/work/scope';
+import { MyTrds } from '@/components/work/my-trds';
 
 export const dynamic = 'force-dynamic';
 
 const linkClass = 'inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring';
-const ROW = 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
+const ROW = 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-2 py-2.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
 
 function entryHref(entry: FeedEntry): string {
   return entry.sessionId ? `/tasks/${entry.taskId}?session=${entry.sessionId}` : `/tasks/${entry.taskId}`;
@@ -25,7 +28,7 @@ function entryHref(entry: FeedEntry): string {
 /** What waits for the person: each row opens the session (or task) that needs them. */
 function AttentionList({ entries }: { entries: FeedEntry[] }) {
   return (
-    <ul aria-label="Needs attention" className="divide-y rounded-lg border">
+    <ul aria-label="Needs attention" className="divide-y divide-border/60">
       {entries.map(entry => (
         <li key={`${entry.kind}:${entry.taskId}:${entry.sessionId ?? ''}`}>
           <Link href={entryHref(entry)} className={ROW}>
@@ -50,7 +53,7 @@ function AttentionList({ entries }: { entries: FeedEntry[] }) {
 /** Recent tasks and conversations together; each row still says which one it is. */
 function ContinueList({ entries }: { entries: FeedEntry[] }) {
   return (
-    <ul aria-label="Continue working" className="divide-y rounded-lg border">
+    <ul aria-label="Continue working" className="divide-y divide-border/60">
       {entries.map(entry => {
         const conversation = entry.kind === 'conversation';
         const Kind = conversation ? MessagesSquare : ListTodo;
@@ -87,13 +90,20 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const access = await pageAccess();
   if (!access.ok) return <Denied reason={access.reason} />;
 
-  const [{ projects, unreadable }, { tasks, unreadable: unreadableTasks }, { sessions }, templates, providers] = await Promise.all([
+  const { mode, keep } = await pageFilter();
+  if (mode === 'work') return <WorkHome />;
+
+  const [{ projects: allProjects, unreadable }, { tasks: allTasks, unreadable: unreadableTasks }, { sessions: allSessions }, templates, providers] = await Promise.all([
     store().listProjects(),
     store().listTasks(),
     store().listSessions(),
     templateSummaries(),
     providerStatus(),
   ]);
+  // Personal Home lists personal projects only; company projects live under Work.
+  const projects = allProjects.filter(project => keep(project.id));
+  const tasks = allTasks.filter(task => keep(task.projectId));
+  const sessions = allSessions.filter(session => keep(session.projectId));
   const feed = homeFeed(projects, tasks, sessions, new Map(templates.map(template => [template.id, template.title])));
   // Quick Start defaults to the project of the most recent work.
   const latest = [...feed.attention, ...feed.continue].sort((a, b) => b.at.localeCompare(a.at))[0];
@@ -109,7 +119,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHeader current="Home" />
-      <PageBody className="mx-auto grid max-w-3xl grid-cols-1 gap-8">
+      <PageBody width="reading" className="grid grid-cols-1 gap-10 lg:pt-10">
         <h1 className="sr-only">Home</h1>
         <Unreadable records={[...unreadable, ...unreadableTasks]} />
 
@@ -152,5 +162,26 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         )}
       </PageBody>
     </>
+  );
+}
+
+/**
+ * Work mode's Home: My TRDs. Lists what Axio already holds; nothing is fetched from
+ * WE-ADP until the person presses Refresh.
+ */
+async function WorkHome() {
+  const [{ records, unreadable }, status, { projects }] = await Promise.all([work().listRecords(), work().status(), store().listProjects()]);
+  const byId = new Map(projects.map(project => [project.id, project]));
+  return (
+    <MyTrds
+      unreadable={unreadable}
+      rows={records.map(record => trdRow(record, byId))}
+      state={status.state}
+      message={status.message}
+      demo={status.demo || status.source === 'demo'}
+      configured={status.source !== 'none'}
+      lastSyncedAt={status.sync.lastSyncedAt}
+      syncError={status.sync.error}
+    />
   );
 }

@@ -1,3 +1,4 @@
+import { guardTask } from '@/lib/server/work/scope';
 import { NextResponse } from 'next/server';
 import type { AcceptanceCheckInput, TaskUpdate } from '@ax-harness/core';
 import { jsonBody, refused, store, storeError } from '@/lib/server/context';
@@ -9,6 +10,8 @@ type Context = { params: Promise<{ id: string }> };
 export async function GET(request: Request, { params }: Context) {
   const denied = refused(request);
   if (denied) return denied;
+  const other = await guardTask(request, (await params).id);
+  if (other) return other;
   const result = await store().getTask((await params).id);
   return result.ok ? NextResponse.json({ task: result.value }) : storeError(result.error);
 }
@@ -24,6 +27,8 @@ const EDITABLE = ['title', 'description', 'status', 'phase', 'acceptanceChecks']
 export async function PATCH(request: Request, { params }: Context) {
   const denied = refused(request);
   if (denied) return denied;
+  const other = await guardTask(request, (await params).id);
+  if (other) return other;
   const body = await jsonBody(request);
   if (!body.ok) return body.response;
 

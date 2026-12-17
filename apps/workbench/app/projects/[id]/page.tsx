@@ -10,7 +10,10 @@ import { StackEvidenceView } from '@/components/stack-evidence';
 import { isActive, RowList, TaskRow } from '@/components/task-summary';
 import { Unreadable } from '@/components/unreadable';
 import { stackEvidence } from '@/lib/server/evidence';
-import { pageAccess, store } from '@/lib/server/context';
+import { pageAccess, store, work } from '@/lib/server/context';
+import { OtherMode } from '@/components/other-mode';
+import { pageOtherMode } from '@/lib/server/work/scope';
+import { ProjectScope } from '@/components/work/project-scope';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Project' };
@@ -21,7 +24,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 
   const project = await store().getProject((await params).id);
   if (!project) notFound();
-  const [{ tasks, unreadable }, evidence] = await Promise.all([store().listTasks(project.id), stackEvidence(project.root)]);
+  const owner = await pageOtherMode(project.id);
+  if (owner) return <OtherMode owner={owner} what="This project" />;
+  const [{ tasks, unreadable }, evidence, workProjects] = await Promise.all([store().listTasks(project.id), stackEvidence(project.root), work().workProjects()]);
   const sorted = [...tasks].sort((a, b) => Number(isActive(b)) - Number(isActive(a)) || b.updatedAt.localeCompare(a.updatedAt));
 
   return (
@@ -53,6 +58,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         </div>
 
         <aside aria-label="About this project" className="grid grid-cols-1 content-start gap-6 xl:border-l xl:pl-6">
+          <Section title="Context" id="scope-heading">
+            <ProjectScope projectId={project.id} work={workProjects.has(project.id)} />
+          </Section>
           <Section title="Stack evidence" id="evidence-heading">
             <StackEvidenceView evidence={evidence} />
           </Section>

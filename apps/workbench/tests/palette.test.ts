@@ -47,7 +47,7 @@ test('a label that starts with the query ranks first', () => {
 test('nothing in the palette starts a session or changes a record', () => {
   for (const entry of paletteEntries(index, engineering, { onTaskPage: true })) {
     if (entry.href) assert.ok(entry.href.startsWith('/') && !entry.href.startsWith('//'), `${entry.id} stays on this app`);
-    else assert.match(entry.action ?? '', /^(add-project|open-settings|theme-(system|light|dark)|toggle-sidebar|toggle-task-panel|view-(code|agent|review))$/, `${entry.id} only changes the display`);
+    else assert.match(entry.action ?? '', /^(add-project|open-settings|theme-(system|light|dark)|toggle-sidebar|toggle-task-panel|view-(agent|terminal|changes|verify))$/, `${entry.id} only changes the display`);
     // Opening Settings changes nothing by itself; Claude Code is switched on only by a click inside it.
     // Add project only opens its dialog; the project is added when the person confirms there.
   }
@@ -62,7 +62,7 @@ test('the task panel command appears only on a task page, and the index is optio
   assert.ok(!entries.some(entry => entry.action?.startsWith('view-')));
   assert.deepEqual(
     paletteEntries(index, engineering, { onTaskPage: true }).filter(entry => entry.action?.startsWith('view-')).map(entry => entry.label),
-    ['View: Code', 'View: Agent', 'View: Review'],
+    ['View: Agent', 'View: Terminal', 'View: Changes', 'View: Verify'],
   );
   const bare = paletteEntries(null, engineering, { onTaskPage: false });
   assert.ok(bare.some(entry => entry.group === 'Engineering' && entry.href === '/engineering/quality'));

@@ -145,7 +145,7 @@ test('the proxy gates every route except static assets', async () => {
 test('every route handler and page that reads records checks access itself', async () => {
   for (const file of await sources(join(appRoot, 'app'))) {
     const text = await readFile(file, 'utf8');
-    if (!text.includes('store()')) continue;
+    if (!text.includes('store()') && !text.includes('work()')) continue;
     const name = relative(appRoot, file);
     if (name.endsWith('route.ts')) {
       const handlers = [...text.matchAll(/export async function (GET|POST|PATCH|PUT|DELETE)\b/g)].length;
@@ -172,8 +172,8 @@ test('engineering reference pages use the local access guard and no direct files
   }
 });
 
-test('only the AI client launcher and the task terminals start a process, never through a shell', async () => {
-  const allowed = new Set(['lib/server/providers/process.ts', 'lib/server/providers/claude-code.ts', 'lib/server/terminals.ts']);
+test('only the AI client launcher, the task terminals and the WE-ADP relay start a process, never through a shell', async () => {
+  const allowed = new Set(['lib/server/providers/process.ts', 'lib/server/providers/claude-code.ts', 'lib/server/terminals.ts', 'lib/server/work/mcp-relay.ts']);
   const files = [...await sources(join(appRoot, 'lib')), ...await sources(join(appRoot, 'app')), ...await sources(join(appRoot, 'components'))];
   for (const file of files) {
     const code = await readFile(file, 'utf8');
@@ -204,4 +204,28 @@ test('the file explorer only reads: no writes, no process but Git, and the acces
   const route = await readFile(join(appRoot, 'app/api/tasks/[id]/files/route.ts'), 'utf8');
   assert.match(route, /refused\(request\)/, 'the files route skips the access check');
   assert.doesNotMatch(route, /export async function (POST|PUT|PATCH|DELETE)/, 'the files route accepts a write');
+});
+
+test('the WE-ADP relay is read only, runs a fixed program and keeps its endpoint out of the repository', async () => {
+  const relay = await readFile(join(appRoot, 'lib/server/work/mcp-relay.ts'), 'utf8');
+  // The only program is this Node running npm's npx with the pinned relay package.
+  assert.match(relay, /spawn\(command\.file, command\.args/);
+  assert.match(relay, /file: process\.execPath, args: relayArguments\(cli, this\.options\.endpoint\)/);
+  assert.match(relay, /export const READ_TOOLS = \['list_my_trds', 'get_trd', 'get_trd_review'\] as const;/);
+  assert.match(relay, /assertReadTool\(name\);/);
+  assert.match(relay, /env: clientEnvironment\(\)/);
+  // No module names a write tool as something to call, and no route forwards a tool name.
+  const files = [...await sources(join(appRoot, 'lib')), ...await sources(join(appRoot, 'app'))];
+  for (const file of files) {
+    const code = await readFile(file, 'utf8');
+    const name = relative(appRoot, file).replace(/\\/g, '/');
+    assert.doesNotMatch(code, /call\(\s*['"]update_trd_status['"]/, `${name} calls update_trd_status`);
+    if (name.startsWith('app/api/work/')) assert.doesNotMatch(code, /\.call\(|body\.value\[['"](tool|name|method|arguments)['"]\]/, `${name} forwards an MCP call`);
+  }
+  // No internal endpoint is written into the workbench sources or the docs.
+  const docs = (await readdir(join(repoRoot, 'docs'))).filter(name => name.endsWith('.md')).map(name => join(repoRoot, 'docs', name));
+  for (const file of [...files, ...docs, join(repoRoot, 'README.md'), join(repoRoot, 'AGENTS.md')]) {
+    const code = await readFile(file, 'utf8');
+    assert.doesNotMatch(code, /172\.28\.\d+\.\d+/, `${relative(repoRoot, file)} contains an internal address`);
+  }
 });

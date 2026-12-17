@@ -44,7 +44,7 @@ async function probe() {
   try {
     const response = await fetch(`${origin}/unlock`, { redirect: 'manual', signal: AbortSignal.timeout(1500) });
     const text = await response.text().catch(() => '');
-    return response.status === 403 && /running workbench/.test(text) ? 'workbench' : 'other';
+    return response.status === 403 && /running (Axio|workbench)/.test(text) ? 'workbench' : 'other';
   } catch {
     return 'free';
   }

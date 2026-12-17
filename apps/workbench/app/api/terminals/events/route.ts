@@ -1,3 +1,4 @@
+import { guardTask } from '@/lib/server/work/scope';
 import { NextResponse } from 'next/server';
 import { isIdentifier } from '@ax-harness/core';
 import { refused, terminals } from '@/lib/server/context';
@@ -30,6 +31,8 @@ const MAX_QUEUED_BYTES = 1024 * 1024;
 export async function GET(request: Request) {
   const denied = refused(request);
   if (denied) return denied;
+  const other = await guardTask(request, new URL(request.url).searchParams.get('taskId'));
+  if (other) return other;
   const taskId = new URL(request.url).searchParams.get('taskId');
   if (!isIdentifier(taskId)) return NextResponse.json({ error: 'No such task.' }, { status: 404 });
 

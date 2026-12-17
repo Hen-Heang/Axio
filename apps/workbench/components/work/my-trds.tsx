@@ -1,0 +1,271 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Download, RefreshCw, Search, Settings2 } from 'lucide-react';
+import { Button } from '@ax-harness/reference/components/ui/button';
+import { DropdownMenuItem } from '@ax-harness/reference/components/ui/dropdown-menu';
+import { cn } from '@ax-harness/reference/lib/utils';
+import { send } from '@/lib/client/api';
+import { FILTERS, LOCAL_ACTIVITY_LABEL, matchesFilter, matchesSearch, reviewAttention, sortRows, OFFICIAL_STATUS, type FilterId, type SortId, type TrdRow } from '@/lib/work/view';
+import { REVIEW_STATE_LABEL } from '@/lib/work/review-state';
+import { openSettings } from '@/components/settings/settings-dialog';
+import { EmptyState, ErrorState, PageBody, PageHeader, StatusIndicator, Toolbar, type StatusTone } from '@/components/page';
+import { IconButton, MoreMenu } from '@/components/icon-button';
+import { ConnectionStatus } from './connection-status';
+import { ImportTrdDialog } from './import-trd-dialog';
+
+export interface MyTrdsProps {
+  rows: TrdRow[];
+  state: string;
+  message: string;
+  demo: boolean;
+  configured: boolean;
+  lastSyncedAt: string | null;
+  syncError: string | null;
+  unreadable?: number;
+}
+
+/** WE-ADP's status as a quiet dot and word; the Korean name stays beside the code. */
+function OfficialStatus({ status }: { status: string | null }) {
+  const upper = status?.toUpperCase() ?? '';
+  // In progress is the one state that stands out; waiting and completed stay quiet.
+  const tone: StatusTone = upper === 'RUNNING' ? 'accent' : 'neutral';
+  const korean = OFFICIAL_STATUS[upper];
+  return (
+    <StatusIndicator tone={tone} title="Official status in WE-ADP. Axio never changes it.">
+      {status ?? 'Unknown'}{korean ? <span className="text-muted-foreground">{korean}</span> : null}
+    </StatusIndicator>
+  );
+}
+
+/** Review attention, when there is any: the review's own state, never the official status. */
+function ReviewNote({ row }: { row: TrdRow }) {
+  if (!reviewAttention(row)) return null;
+  const label = row.review === 'failed' || row.review === 'pending' || row.review === 'unknown' ? REVIEW_STATE_LABEL[row.review] : `Revision ${row.revisionRound}`;
+  return <span title={row.reviewReason} className={cn('text-meta', row.review === 'failed' ? 'text-destructive' : 'text-warning')}>{label}</span>;
+}
+
+/** Axio's own progress; untouched TRDs show a dash rather than a row of 0/N. */
+function LocalProgress({ row }: { row: TrdRow }) {
+  if (row.local === 'not-started') {
+    return <span className="text-muted-foreground" title={LOCAL_ACTIVITY_LABEL['not-started']}>—<span className="sr-only">{LOCAL_ACTIVITY_LABEL['not-started']}</span></span>;
+  }
+  const tone: StatusTone = row.local === 'verified' ? 'success' : row.local === 'needs-verification' ? 'warning' : 'accent';
+  const detail = row.total > 0 ? `${row.verified}/${row.total}` : null;
+  return (
+    <span className="grid gap-1">
+      <StatusIndicator tone={tone}>{LOCAL_ACTIVITY_LABEL[row.local]}{detail ? <span className="text-muted-foreground tabular-nums">{detail}</span> : null}</StatusIndicator>
+      {row.total > 0 ? (
+        <span className="h-1 w-24 overflow-hidden rounded-full bg-muted" aria-hidden>
+          <span className={cn('block h-full rounded-full', row.local === 'verified' ? 'bg-success' : 'bg-primary/70')} style={{ width: `${Math.round((row.verified / row.total) * 100)}%` }} />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+const RECENT_COMPLETED = 5;
+
+/** Up and Down move between TRD titles, like a list. */
+function moveFocus(event: KeyboardEvent<HTMLTableSectionElement>) {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  const links = [...event.currentTarget.querySelectorAll<HTMLAnchorElement>('a[data-trd-title]')];
+  const index = links.indexOf(document.activeElement as HTMLAnchorElement);
+  if (index < 0) return;
+  event.preventDefault();
+  links[Math.max(0, Math.min(links.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+}
+
+/**
+ * My TRDs: Work mode's Home. One header (name, connection, refresh, more), one toolbar
+ * (search, views, sort), one table that uses the window's width. The official status
+ * is WE-ADP's; local progress is Axio's own record. Nothing is fetched until Refresh.
+ */
+export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, syncError, unreadable = 0 }: MyTrdsProps) {
+  const router = useRouter();
+  const [query, setQuery] = useState('');
+  // Open work first. With none, the page says so and shows the latest completed TRDs.
+  const hasActive = rows.some(row => matchesFilter(row, 'active'));
+  const [filter, setFilter] = useState<FilterId>(hasActive ? 'active' : 'done');
+  const [showAllCompleted, setShowAllCompleted] = useState(false);
+  const [sort, setSort] = useState<SortId>('updated');
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
+
+  const matching = useMemo(() => sortRows(rows.filter(row => matchesFilter(row, filter) && matchesSearch(row, query)), sort), [rows, filter, query, sort]);
+  // Only the recent completed TRDs until asked, so history does not fill the first screen.
+  const trimmed = filter === 'done' && !hasActive && !showAllCompleted && !query.trim() && matching.length > RECENT_COMPLETED;
+  const shown = trimmed ? matching.slice(0, RECENT_COMPLETED) : matching;
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map(entry => [entry.id, rows.filter(row => matchesFilter(row, entry.id)).length])), [rows]);
+
+  async function refresh() {
+    setRefreshing(true);
+    setError(null);
+    const reply = await send<{ count: number }>('POST', '/api/work/trds', {});
+    setRefreshing(false);
+    if (!reply.ok) setError(reply.error);
+    router.refresh();
+  }
+
+  function startImport() {
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setImporting(true);
+  }
+
+  const importDialog = <ImportTrdDialog open={importing} onClose={() => { setImporting(false); returnFocus.current?.focus(); }} />;
+  const facts = { state, message, demo, configured, lastSyncedAt, syncError, refreshing };
+
+  const actions = (
+    <>
+      <ConnectionStatus {...facts} />
+      {configured ? (
+        <IconButton label={refreshing ? 'Refreshing TRDs…' : 'Refresh TRDs'} onClick={refresh} disabled={refreshing} aria-busy={refreshing}>
+          <RefreshCw className={cn(refreshing && 'motion-safe:animate-spin')} aria-hidden />
+        </IconButton>
+      ) : null}
+      <MoreMenu label="More TRD actions">
+        <DropdownMenuItem onSelect={startImport}><Download aria-hidden />Import a TRD manually…</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openSettings('connections')}><Settings2 aria-hidden />Connection settings</DropdownMenuItem>
+      </MoreMenu>
+    </>
+  );
+
+  if (!configured && rows.length === 0) {
+    return (
+      <>
+        <PageHeader title current="My TRDs" actions={actions} />
+        <PageBody width="reading">
+          <EmptyState
+            title="Connect WE-ADP to load your assigned TRDs."
+            action={<>
+              <Button type="button" onClick={() => openSettings('connections')}>Connect WE-ADP</Button>
+              <Button type="button" variant="outline" onClick={startImport}>Import manually</Button>
+            </>}
+          >
+            Axio reads TRDs through the WE-ADP MCP server, read-only. Until then you can import a TRD by hand.
+          </EmptyState>
+          {importDialog}
+        </PageBody>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader title current="My TRDs" actions={actions} />
+      <PageBody width="full" className="grid grid-cols-1 content-start gap-4">
+        {unreadable ? <ErrorState>{unreadable} stored TRD record{unreadable === 1 ? ' is' : 's are'} unreadable and not listed.</ErrorState> : null}
+        {error || syncError ? <ErrorState action={configured ? <Button type="button" size="sm" variant="outline" onClick={refresh} disabled={refreshing}>Retry</Button> : null}>{error ?? syncError}</ErrorState> : null}
+
+        <Toolbar>
+          <label className="relative min-w-56 flex-1 sm:max-w-md">
+            <span className="sr-only">Search TRDs</span>
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <input
+              type="search"
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+              placeholder="Search TRDs, documents, projects…"
+              className="h-input w-full rounded-md border border-input bg-background pr-2 pl-8 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+            />
+          </label>
+          <div role="group" aria-label="Filter by status" className="flex rounded-md bg-muted/60 p-0.5">
+            {FILTERS.map(entry => (
+              <button
+                key={entry.id}
+                type="button"
+                aria-pressed={filter === entry.id}
+                title={entry.hint}
+                onClick={() => setFilter(entry.id)}
+                className={cn('flex h-control-compact items-center gap-1.5 rounded-[5px] px-3 text-[0.8125rem] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring', filter === entry.id ? 'bg-background font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
+              >
+                {entry.label}
+                {/* A count only when there is something to count. */}
+                {counts[entry.id] ? <span className="text-meta text-muted-foreground tabular-nums">{counts[entry.id]}</span> : null}
+              </button>
+            ))}
+          </div>
+          <label className="ml-auto flex items-center gap-2 text-body-sm text-muted-foreground">
+            Sort
+            <select value={sort} onChange={event => setSort(event.target.value as SortId)} className="h-control rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <option value="updated">Recently updated</option>
+              <option value="due">Due date</option>
+              <option value="id">TRD number</option>
+            </select>
+          </label>
+        </Toolbar>
+
+        {!hasActive && rows.length > 0 && filter === 'done' && !query.trim() ? (
+          <p className="text-sm"><span className="font-medium">No active TRDs.</span> <span className="text-muted-foreground">{trimmed ? 'Your most recent completed work:' : 'Your completed work:'}</span></p>
+        ) : null}
+
+        {rows.length === 0 ? (
+          <EmptyState title={lastSyncedAt ? 'No assigned TRDs.' : 'Nothing loaded yet.'}>{lastSyncedAt ? 'WE-ADP lists nothing assigned to you.' : 'Refresh to load your assigned TRDs.'}</EmptyState>
+        ) : shown.length === 0 ? (
+          <p className="px-1 py-4 text-sm text-muted-foreground">No TRD matches.</p>
+        ) : (
+          <table className="w-full table-fixed text-sm">
+            <caption className="sr-only">Assigned TRDs</caption>
+            <thead className="border-b text-left text-meta text-muted-foreground">
+              <tr>
+                <th scope="col" className="w-34 py-2 pr-3 pl-2 font-medium">TRD</th>
+                <th scope="col" className="py-2 pr-3 font-medium">Title</th>
+                <th scope="col" className="hidden w-44 py-2 pr-3 font-medium xl:table-cell">Project</th>
+                <th scope="col" className="w-36 py-2 pr-3 font-medium">Official status</th>
+                <th scope="col" className="hidden w-28 py-2 pr-3 font-medium 2xl:table-cell">Due</th>
+                <th scope="col" className="hidden w-48 py-2 pr-2 font-medium xl:table-cell">Local progress</th>
+              </tr>
+            </thead>
+            <tbody onKeyDown={moveFocus}>
+              {shown.map(row => {
+                const done = row.status?.toUpperCase() === 'DONE';
+                const project = row.localProject ?? row.externalProject;
+                return (
+                  <tr key={row.key} className={cn('border-b border-border/60 transition-colors hover:bg-muted/50', done && 'text-muted-foreground')}>
+                    <td className="py-3 pr-3 pl-2 align-top">
+                      <Link href={`/work/${row.key}`} tabIndex={-1} className="font-mono text-meta whitespace-nowrap text-muted-foreground outline-none hover:text-foreground hover:underline">{row.externalId}</Link>
+                      {row.provider === 'manual' ? <span className="block text-meta text-muted-foreground">Manual</span> : null}
+                    </td>
+                    <td className="py-3 pr-3 align-top">
+                      <Link
+                        href={`/work/${row.key}`}
+                        data-trd-title
+                        title={row.title}
+                        className={cn('text-ko line-clamp-2 rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring', done ? 'text-muted-foreground' : 'text-foreground')}
+                      >
+                        {row.title}
+                      </Link>
+                      <span className="mt-0.5 flex flex-wrap gap-x-3 text-meta text-muted-foreground">
+                        <ReviewNote row={row} />
+                        {/* What the hidden columns hold, on narrower windows. */}
+                        {project ? <span className="xl:hidden">{project}</span> : null}
+                        {row.local !== 'not-started' ? <span className="xl:hidden">{LOCAL_ACTIVITY_LABEL[row.local]}{row.total ? ` ${row.verified}/${row.total}` : ''}</span> : null}
+                        {row.dueDate ? <span className="tabular-nums 2xl:hidden">Due {row.dueDate}</span> : null}
+                        {row.requirementsChanged ? <span className="text-warning">Requirements changed</span> : null}
+                        {row.missing ? <span>No longer assigned</span> : null}
+                      </span>
+                    </td>
+                    <td className="hidden truncate py-3 pr-3 align-top text-body-sm text-muted-foreground xl:table-cell" title={project ?? undefined}>{project ?? '—'}</td>
+                    <td className="py-3 pr-3 align-top"><OfficialStatus status={row.status} /></td>
+                    <td className="hidden py-3 pr-3 align-top text-body-sm text-muted-foreground tabular-nums 2xl:table-cell">{row.dueDate ?? '—'}</td>
+                    <td className="hidden py-3 pr-2 align-top xl:table-cell"><LocalProgress row={row} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        {trimmed ? (
+          <button type="button" onClick={() => setShowAllCompleted(true)} className="justify-self-start rounded-sm text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+            Show all {matching.length} completed
+          </button>
+        ) : null}
+        {importDialog}
+      </PageBody>
+    </>
+  );
+}

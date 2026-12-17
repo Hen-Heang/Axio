@@ -16,7 +16,7 @@ import { formatWhen } from '@/lib/format';
  * goes through the control that already enforces it: the plan card moves the
  * lifecycle through the task route (which refuses a move the lifecycle does not
  * allow); the implementation card opens the start form, whose approval the session
- * route records; verification and acceptance open the Evidence panel, where the run
+ * route records; verification and acceptance open the Verify view, where the run
  * and the decision are made. A card never records a decision by itself.
  */
 
@@ -159,10 +159,10 @@ function Verification({ card }: { card: Extract<DecisionCard, { kind: 'verificat
       title="Run the quality gates"
       state={state.text}
       tone={state.tone}
-      actions={<Button type="button" variant={card.status === 'current' ? 'outline' : 'default'} onClick={openEvidence}>Open Evidence</Button>}
+      actions={<Button type="button" variant={card.status === 'current' ? 'outline' : 'default'} onClick={openEvidence}>Open Verify</Button>}
     >
       <Scope scope={card.scope} />
-      <p>Verification runs the gates the project declares and links each acceptance check to the gate that decides it. You authorise each run in Evidence; nothing runs from here.</p>
+      <p>Verification runs the gates the project declares and links each acceptance check to the gate that decides it. You authorise each run in Verify; nothing runs from here.</p>
       <Risks risks={card.risks} />
     </Card>
   );
@@ -178,7 +178,7 @@ function Acceptance({ card }: { card: Extract<DecisionCard, { kind: 'acceptance'
       title="Accept the change"
       state={state}
       tone={card.status === 'accepted' ? 'done' : card.blockers.length || card.status === 'changes-requested' ? 'warning' : 'waiting'}
-      actions={<Button type="button" variant={decided ? 'outline' : 'default'} onClick={openEvidence}>Open Evidence</Button>}
+      actions={<Button type="button" variant={decided ? 'outline' : 'default'} onClick={openEvidence}>Open Verify</Button>}
     >
       <Scope scope={card.scope} />
       {card.status === 'accepted' ? (

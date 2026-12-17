@@ -1,41 +1,71 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowDown, Bot, Plus, X } from 'lucide-react';
 import type { SessionEvent, SessionRecord, TaskRecord } from '@ax-harness/core';
+import { Button } from '@ax-harness/reference/components/ui/button';
+import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@ax-harness/reference/components/ui/dropdown-menu';
+import { cn } from '@ax-harness/reference/lib/utils';
 import { Conversation } from '@/components/session-conversation';
 import { ConversationSearch } from '@/components/conversation-search';
 import { DecisionCards } from '@/components/decision-cards';
 import type { DecisionCard } from '@/lib/decision-cards';
-import { EvidenceCards } from '@/components/evidence-cards';
 import type { EvidenceCard } from '@/lib/evidence-cards';
 import { SessionResult } from '@/components/session-result';
-import { SessionStart } from '@/components/session-start';
-import { Button } from '@ax-harness/reference/components/ui/button';
-import { Field, FormError, Select, TextArea } from '@/components/fields';
-import { get, send } from '@/lib/client/api';
+import { IconButton, MoreMenu } from '@/components/icon-button';
+import { StatusIndicator } from '@/components/page';
+import { TemplateInputs, type InputValues } from '@/components/template-inputs';
+import { FormError, TextArea } from '@/components/fields';
+import { get, preview, send } from '@/lib/client/api';
 import { useDraft } from '@/lib/client/drafts';
-import type { ProviderStatus, SessionDetail, TemplateSummary } from '@/lib/client/types';
+import type { ProviderStatus, RenderedTemplate, SessionDetail, TemplateSummary } from '@/lib/client/types';
 import { withView } from '@/lib/workspace-view';
 import { formatWhen } from '@/lib/format';
+import { openDetails } from '@/components/workspace-views';
 
 /**
- * The AI session workspace for one task: pick or start a session, follow the
- * conversation as it streams, send follow-ups, stop, and ask for the structured
- * result. Everything shown comes from the session record or the client's recorded
- * output; while a turn runs, its events arrive over server-sent events.
+ * The Agent view for one task: the conversation first. A slim toolbar names the
+ * assistant, its actual permission mode and what it is doing; the conversation fills
+ * the space and scrolls on its own; the composer stays at the foot.
+ *
+ * - With no session yet, the composer starts one. A suggested action (Understand, Plan,
+ *   Implement, Verify) attaches the matching template's task context, which is shown
+ *   and can be removed: nothing is attached silently.
+ * - Everything shown comes from the session record or the client's recorded output;
+ *   while a turn runs, its events arrive over server-sent events.
+ * - Nothing here starts a turn by itself, approves anything, or treats an answer as a
+ *   passed check. An implementation session still needs the person's approval, in the
+ *   Implement phase only, and runs in their own client.
  */
 
-const SESSION_STATUS: Record<SessionRecord['status'], string> = {
-  running: 'Running',
-  idle: 'Ready for a follow-up',
-  failed: 'Last turn failed',
-  cancelled: 'Stopped',
+type Status = SessionRecord['status'];
+
+const STATUS: Record<Status, { label: string; tone: 'running' | 'success' | 'danger' | 'neutral' | 'warning' }> = {
+  running: { label: 'Running', tone: 'running' },
+  idle: { label: 'Ready', tone: 'success' },
+  failed: { label: 'Last turn failed', tone: 'danger' },
+  cancelled: { label: 'Stopped', tone: 'neutral' },
 };
 
+function activity(session: SessionRecord, connection: 'open' | 'lost'): { label: string; tone: 'running' | 'success' | 'danger' | 'neutral' | 'warning' } {
+  if (session.status === 'running' && session.provider === 'manual') return { label: 'Waiting for your reply', tone: 'warning' };
+  if (session.status === 'running' && connection === 'lost') return { label: 'Reconnecting…', tone: 'warning' };
+  if (session.status === 'idle' && session.turns.length > 0) return { label: 'Response ready', tone: 'success' };
+  return STATUS[session.status];
+}
+
+function assistantName(session: SessionRecord): string {
+  return session.provider === 'manual' ? 'Manual' : 'Claude Code';
+}
+
+function modeName(session: SessionRecord): string {
+  if (session.approval) return 'Implementation · approved';
+  return session.provider === 'manual' ? 'Copy and paste' : 'Read-only';
+}
+
 function sessionLabel(session: SessionRecord): string {
-  const who = session.approval ? 'Implementation' : session.provider === 'manual' ? 'Manual' : 'Claude Code';
-  return `${who} · ${session.template?.id ?? 'no template'} · ${formatWhen(session.createdAt)} · ${SESSION_STATUS[session.status]}`;
+  return `${assistantName(session)} · ${formatWhen(session.createdAt)} · ${STATUS[session.status].label}`;
 }
 
 /** ⌘/Ctrl+Enter sends from a composer field, as in most chat and code tools. */
@@ -54,6 +84,18 @@ function resultRequest(schema: unknown): string {
   ].join('\n\n');
 }
 
+/** The suggested ways to start, each with the built-in template that carries its context. */
+const SUGGESTIONS = [
+  { id: 'understand', label: 'Understand', template: 'investigate', hint: 'Read-only: explain the requirement and the code it touches' },
+  { id: 'plan', label: 'Plan', template: 'plan-feature', hint: 'Read-only: steps, files, tests and risks' },
+  { id: 'implement', label: 'Implement', template: 'implement-feature', hint: 'Changes the project, after you approve; runs in your own client' },
+  { id: 'verify', label: 'Verify', template: 'test', hint: 'Read-only: compare the work with each acceptance check' },
+] as const;
+type Suggestion = (typeof SUGGESTIONS)[number];
+
+const COMPOSER = 'mx-auto w-full max-w-[880px] rounded-xl border bg-surface shadow-xs transition-colors focus-within:border-ring/70 focus-within:ring-2 focus-within:ring-ring/30';
+const FIELD = 'block max-h-60 min-h-[3.25rem] w-full resize-none border-0 bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed shadow-none outline-none [field-sizing:content] focus-visible:ring-0 placeholder:text-muted-foreground';
+
 export function SessionWorkspace({
   task,
   sessions,
@@ -62,7 +104,6 @@ export function SessionWorkspace({
   initial,
   resultSchema,
   decisions = [],
-  evidence = [],
   pane = 'main',
   beside = null,
   projectName,
@@ -74,9 +115,9 @@ export function SessionWorkspace({
   providers: ProviderStatus;
   initial: SessionDetail | null;
   resultSchema: unknown;
-  /** The decisions the task waits on, shown in the conversation before the composer. */
+  /** The decision the task waits on; the first is offered as one contextual action. */
   decisions?: DecisionCard[];
-  /** The task's evidence, each card naming its source; shown with the decisions. */
+  /** Kept for callers; evidence is shown in the Verify view. */
   evidence?: EvidenceCard[];
   /**
    * Split view. The main pane is the task page's own session and can open another
@@ -85,17 +126,12 @@ export function SessionWorkspace({
    */
   pane?: 'main' | 'beside';
   beside?: null | {
-    /** The session open beside the main one, if any. */
     current: string | null;
-    /** Sessions that can be opened beside, newest first. */
     options: { id: string; label: string }[];
-    /** The main pane's task page, so either pane can keep or drop the other in the URL. */
     mainPath: string;
     mainSession: string | null;
   };
-  /** The project this pane's task belongs to, so its target is always named. */
   projectName?: string;
-  /** The beside pane belongs to a different project from the main one. */
   otherProject?: boolean;
 }) {
   const router = useRouter();
@@ -105,25 +141,35 @@ export function SessionWorkspace({
     const query = new URLSearchParams();
     if (main) query.set('session', main);
     if (other) query.set('beside', other);
-    // The workspace view (Code, Agent, Review) is kept; only the sessions change.
     return `${beside?.mainPath ?? `/tasks/${task.id}`}${withView(window.location.search, query)}`;
   };
   const target = projectName ? `${task.title} · ${projectName}` : task.title;
   const [detail, setDetail] = useState<SessionDetail | null>(initial);
   const [starting, setStarting] = useState(initial === null);
+  // The suggested start chosen in the composer; a decision card can choose Implement.
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  const setUpImplementation = () => {
+    setStarting(true);
+    setSuggestion(SUGGESTIONS.find(item => item.id === 'implement') ?? null);
+  };
   const [liveEvents, setLiveEvents] = useState<SessionEvent[]>([]);
   const [streaming, setStreaming] = useState('');
-  // Unsent text is kept per session, so switching sessions or panels never loses it.
-  const draftKey = detail?.session.id ?? 'none';
+  const [connection, setConnection] = useState<'open' | 'lost'>('open');
+  // Unsent text is kept per session (and per task before the first one), so switching
+  // sessions, views or panels never loses it.
+  const draftKey = starting ? `new:${task.id}` : detail?.session.id ?? 'none';
   const [message, setMessage] = useDraft(`${draftKey}:message`);
   const [reply, setReply] = useDraft(`${draftKey}:reply`);
   const [pastedResult, setPastedResult] = useDraft(`${draftKey}:result`);
+  const [pasting, setPasting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const source = useRef<EventSource | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [atEnd, setAtEnd] = useState(true);
 
-  const session = detail?.session ?? null;
+  const session = starting ? null : detail?.session ?? null;
   const running = session?.status === 'running';
   const clientRunning = running && session?.provider === 'claude-code';
 
@@ -141,6 +187,7 @@ export function SessionWorkspace({
     source.current = events;
     // The server replays the running turn from its start after the stream opens.
     events.onopen = () => {
+      setConnection('open');
       setLiveEvents([]);
       setStreaming('');
     };
@@ -162,6 +209,7 @@ export function SessionWorkspace({
     events.onerror = () => {
       // The stream closes after turn-ended; a real error leaves the record to tell.
       if (events.readyState === EventSource.CLOSED) finish();
+      else setConnection('lost');
     };
     return () => {
       events.close();
@@ -169,8 +217,23 @@ export function SessionWorkspace({
     };
   }, [session?.id, clientRunning, load, router]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The conversation follows new output while the person is at its end, and stays put
+  // while they read further up.
+  const onScroll = useCallback(() => {
+    const box = scroller.current;
+    if (box) setAtEnd(box.scrollHeight - box.scrollTop - box.clientHeight < 48);
+  }, []);
+  const toEnd = useCallback((smooth = false) => {
+    const box = scroller.current;
+    if (box) box.scrollTo({ top: box.scrollHeight, behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  }, []);
+  useLayoutEffect(() => {
+    if (atEnd) toEnd();
+  }, [liveEvents.length, streaming, detail, atEnd, toEnd]);
+  useLayoutEffect(() => { toEnd(); }, [session?.id, toEnd]);
+
   async function act(path: string, body: unknown, after?: () => void) {
-    if (!session) return;
+    if (!session || busy) return;
     setBusy(true);
     setError(null);
     const result = await send<{ session: SessionRecord }>('POST', `/api/sessions/${session.id}/${path}`, body);
@@ -180,6 +243,7 @@ export function SessionWorkspace({
       return;
     }
     after?.();
+    setAtEnd(true);
     await load(session.id);
     router.refresh();
   }
@@ -187,236 +251,465 @@ export function SessionWorkspace({
   async function copy(text: string, label: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(label);
+      setNote(label);
     } catch {
-      setCopied('Copy failed; select the text and copy it yourself.');
+      setNote('Copy failed; select the text and copy it yourself.');
     }
   }
 
   function choose(id: string) {
-    if (id === '') {
-      setStarting(true);
-      return;
-    }
     setStarting(false);
     setError(null);
     void load(id);
     router.replace(mainHref(id, beside?.current === id ? null : beside?.current ?? null), { scroll: false });
   }
 
-  function openBeside(id: string) {
+  function openBeside(id: string | null) {
     if (!beside) return;
-    router.replace(mainHref(beside.mainSession ?? session?.id ?? null, id || null), { scroll: false });
+    router.replace(mainHref(beside.mainSession ?? session?.id ?? null, id), { scroll: false });
   }
 
   const lastTurn = session?.turns.at(-1);
+  const state = session ? activity(session, connection) : null;
+  const decision = besideMode ? [] : decisions.slice(0, 1);
 
   return (
-    <section aria-labelledby={`${uid}-sessions`} className="grid min-w-0 gap-4">
-      {besideMode ? (
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 id={`${uid}-sessions`} className="text-sm font-semibold">Beside: {task.title}</h2>
-            {projectName ? (
-              <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span>{projectName}</span>
-                {otherProject ? <span className="rounded-full border border-warning/50 px-2 py-0.5 text-warning">Different project</span> : null}
-              </p>
-            ) : null}
-          </div>
-          {beside ? (
-            <Button type="button" variant="outline" size="sm" onClick={() => router.replace(mainHref(beside.mainSession, null), { scroll: false })}>
-              Close this session
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 id={`${uid}-sessions`} className="text-sm font-semibold">AI sessions</h2>
-          <div className="flex min-w-0 flex-wrap items-end gap-2">
-            {sessions.length > 0 ? (
-              <Field label="Open session" htmlFor={`${uid}-picker`}>
-                <Select id={`${uid}-picker`} value={starting ? '' : session?.id ?? ''} onChange={event => choose(event.target.value)} className="max-w-full sm:w-96">
-                  {/* Starting a session is the New session button's job; this only names the empty choice while one is being set up. */}
-                  {starting || !session ? <option value="" disabled>New session (not started yet)</option> : null}
-                  {sessions.map(item => <option key={item.id} value={item.id}>{sessionLabel(item)}</option>)}
-                </Select>
-              </Field>
-            ) : null}
-            {beside && beside.options.length > 0 && !starting ? (
-              <Field label="Open beside" htmlFor={`${uid}-beside`}>
-                <Select id={`${uid}-beside`} value={beside.current ?? ''} onChange={event => openBeside(event.target.value)} className="max-w-full sm:w-72">
-                  <option value="">No second session</option>
-                  {beside.options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-                </Select>
-              </Field>
-            ) : null}
-            {!starting ? <Button type="button" variant="outline" onClick={() => setStarting(true)} disabled={clientRunning}>New session</Button> : null}
-          </div>
-        </div>
-      )}
-
-      {starting && !besideMode ? <EvidenceCards cards={evidence} /> : null}
-      {starting && !besideMode ? <DecisionCards cards={decisions} taskId={task.id} onSetUpImplementation={() => setStarting(true)} /> : null}
-
-      {starting && !besideMode ? (
-        <SessionStart
-          // A new phase changes what the form may offer (implementation starts only in
-          // Implement), so the form starts over rather than keep the old phase's choice.
-          key={task.phase}
-          task={task}
-          templates={templates}
-          providers={providers}
-          onStarted={started => {
-            setStarting(false);
-            setDetail({ session: started, history: [], live: started.status === 'running' });
-            router.replace(mainHref(started.id, beside?.current ?? null), { scroll: false });
-            router.refresh();
-          }}
-          {...(session ? { onCancel: () => setStarting(false) } : {})}
-        />
-      ) : null}
-
-      {!starting && session && detail ? (
-        <div className="grid min-w-0 grid-cols-1 gap-5">
-          <p className="text-xs text-muted-foreground">
-            {session.approval ? `Implementation · approved ${formatWhen(session.approval.approvedAt)} · manual` : session.provider === 'manual' ? 'Manual session' : 'Claude Code · read-only plan mode'} · {SESSION_STATUS[session.status]}
-            {session.template ? ` · template ${session.template.id}${session.template.edited ? ' (edited)' : ''}` : ''}
+    <section aria-labelledby={`${uid}-sessions`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* Toolbar: who, how, and what it is doing; the session; new; more. */}
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b px-4 text-[13px] lg:px-6">
+        <h2 id={`${uid}-sessions`} className="sr-only">{besideMode ? `Beside: ${task.title}` : 'AI sessions'}</h2>
+        <Bot className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        {session && state ? (
+          <p className="flex min-w-0 items-center gap-1.5" title={session.template ? `Template ${session.template.id}${session.template.edited ? ' (edited)' : ''} · started ${formatWhen(session.createdAt)}` : `Started ${formatWhen(session.createdAt)}`}>
+            <span className="font-medium">{assistantName(session)}</span>
+            <span className="text-muted-foreground" aria-hidden>·</span>
+            <span className="text-muted-foreground">{modeName(session)}</span>
+            <span className="text-muted-foreground" aria-hidden>·</span>
+            <StatusIndicator tone={state.tone}>{state.label}</StatusIndicator>
           </p>
-          <ConversationSearch label={besideMode ? 'Conversation beside' : 'Conversation'}>
-            <Conversation session={session} history={detail.history} liveEvents={liveEvents} streaming={streaming} label={besideMode ? 'Conversation beside' : 'Conversation'} />
-          </ConversationSearch>
-
-          <div className="grid min-w-0 gap-3 rounded-lg border p-3">
-            <SessionResult key={session.id + (session.result?.producedAt ?? '')} session={session} task={task} />
-            {session.provider === 'manual' && !running && session.status !== 'cancelled' ? (
-              <details className="rounded-md border p-3">
-                <summary className="cursor-pointer text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">Paste a structured result</summary>
-                <div className="mt-2 grid gap-2">
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={() => copy(resultRequest(resultSchema), 'Result request copied.')}>Copy result request</Button>
-                    {copied ? <span aria-live="polite" className="text-xs text-muted-foreground">{copied}</span> : null}
-                  </div>
-                  <Field label="Result JSON" htmlFor={`${uid}-result-json`}>
-                    <TextArea id={`${uid}-result-json`} value={pastedResult} onChange={event => setPastedResult(event.target.value)} className="min-h-28 font-mono text-xs" />
-                  </Field>
-                  <div><Button type="button" onClick={() => act('manual-result', { result: pastedResult }, () => setPastedResult(''))} disabled={busy || pastedResult.trim() === ''}>Record result</Button></div>
-                </div>
-              </details>
-            ) : null}
-          </div>
-
-          {besideMode ? null : <EvidenceCards cards={evidence} />}
-
-          <DecisionCards
-            cards={besideMode ? [] : decisions}
-            taskId={task.id}
-            onSetUpImplementation={() => {
-              setStarting(true);
-              window.setTimeout(() => document.getElementById('start-heading')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
-            }}
-          />
-
-          {/* The composer stays at the foot of the conversation while it scrolls. */}
-          <div className="sticky bottom-0 z-10 -mx-4 grid gap-2 border-t bg-background/95 px-4 pt-3 pb-4 backdrop-blur supports-backdrop-filter:bg-background/85 lg:-mx-6 lg:px-6">
-            <FormError message={error} />
-            {/* Every send, stop and result in this composer acts on this pane's session only. */}
-            <p className="truncate text-xs text-muted-foreground" title={target}>
-              <span className="sr-only">Composer target: </span>To {target}
-            </p>
-
-            {clientRunning ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="button" variant="destructive" onClick={() => act('stop', {})} disabled={busy}>Stop</Button>
-                <span className="text-xs text-muted-foreground">Claude Code is working on this turn.</span>
-              </div>
-            ) : null}
-
+        ) : (
+          <p className="min-w-0 truncate font-medium">{besideMode ? `Beside: ${task.title}` : 'New session'}</p>
+        )}
+        {besideMode && otherProject ? <span className="shrink-0 text-xs text-warning">Different project</span> : null}
+        <span className="flex-1" />
+        {!besideMode && sessions.length > 0 ? (
+          <>
+            <label htmlFor={`${uid}-picker`} className="sr-only">Open session</label>
+            <select
+              id={`${uid}-picker`}
+              value={starting ? '' : session?.id ?? ''}
+              onChange={event => { if (event.target.value) choose(event.target.value); }}
+              className="h-control-compact max-w-56 min-w-0 truncate rounded-md border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {starting ? <option value="" disabled>New session</option> : null}
+              {sessions.map(item => <option key={item.id} value={item.id}>{sessionLabel(item)}</option>)}
+            </select>
+          </>
+        ) : null}
+        {besideMode && beside ? (
+          <IconButton label="Close this session" compact onClick={() => router.replace(mainHref(beside.mainSession, null), { scroll: false })}><X aria-hidden /></IconButton>
+        ) : (
+          <IconButton label="New session" compact onClick={() => { setError(null); setStarting(true); }} disabled={starting || clientRunning}><Plus aria-hidden /></IconButton>
+        )}
+        {session ? (
+          <MoreMenu label="More session actions" compact>
             {session.provider === 'claude-code' && !running && session.status !== 'cancelled' ? (
-              <form
-                className="grid gap-2"
-                onSubmit={event => {
-                  event.preventDefault();
-                  if (message.trim() === '' || busy || session.providerSessionId === null) return;
-                  void act('messages', { text: message }, () => setMessage(''));
-                }}
-              >
-                <Field label="Message Claude" htmlFor={`${uid}-message`}>
-                  <TextArea
-                    id={`${uid}-message`}
-                    value={message}
-                    onChange={event => setMessage(event.target.value)}
-                    onKeyDown={event => submitOnModEnter(event, () => event.currentTarget.form?.requestSubmit())}
-                    className="max-h-60 min-h-20"
-                    placeholder="Answer a question, narrow the scope, ask for the plan…"
-                  />
-                </Field>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button type="submit" disabled={busy || message.trim() === '' || session.providerSessionId === null}>Send</Button>
-                  <Button type="button" variant="outline" onClick={() => act('result', {})} disabled={busy || session.providerSessionId === null}>
-                    Produce result
-                  </Button>
-                  <span className="text-xs text-muted-foreground">⌘/Ctrl + Enter sends</span>
+              <DropdownMenuItem disabled={busy || session.providerSessionId === null} onSelect={() => void act('result', {})}>Generate summary</DropdownMenuItem>
+            ) : null}
+            {session.provider === 'manual' && !running && session.status !== 'cancelled' ? (
+              <DropdownMenuItem onSelect={() => setPasting(true)}>Paste a structured result…</DropdownMenuItem>
+            ) : null}
+            {session.provider === 'manual' && running && lastTurn ? (
+              <DropdownMenuItem onSelect={() => void act('stop', {})}>Abandon turn</DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem onSelect={() => void copy(session.id, 'Session ID copied.')}>Copy session ID</DropdownMenuItem>
+            {!besideMode && beside && beside.options.length > 0 ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Open beside</DropdownMenuLabel>
+                {beside.current ? <DropdownMenuItem onSelect={() => openBeside(null)}>Close the session beside</DropdownMenuItem> : null}
+                {beside.options.slice(0, 8).map(option => (
+                  <DropdownMenuItem key={option.id} onSelect={() => openBeside(option.id)} className="max-w-80"><span className="truncate">{option.label}</span></DropdownMenuItem>
+                ))}
+              </>
+            ) : null}
+          </MoreMenu>
+        ) : null}
+      </div>
+
+      {/* The conversation, scrolling on its own. */}
+      <div className="relative min-h-0 flex-1">
+        <div ref={scroller} onScroll={onScroll} className="absolute inset-0 overflow-y-auto px-4 lg:px-6">
+          <div className="mx-auto w-full max-w-[880px] py-5">
+            {starting || !session || !detail ? (
+              <div className="grid gap-5">
+                <StartIntro task={task} besideMode={besideMode} hasSessions={sessions.length > 0} onBack={detail ? () => setStarting(false) : undefined} />
+                {/* A decision the task waits on (approve the plan, approve changes) is offered
+                    before any session too, so a task is never left without its next step. */}
+                {besideMode ? null : <DecisionCards cards={decision} taskId={task.id} onSetUpImplementation={setUpImplementation} />}
+              </div>
+            ) : (
+              <div className="grid gap-5">
+                <ConversationSearch label={besideMode ? 'Conversation beside' : 'Conversation'}>
+                  <Conversation session={session} history={detail.history} liveEvents={liveEvents} streaming={streaming} label={besideMode ? 'Conversation beside' : 'Conversation'} />
+                </ConversationSearch>
+                {session.result ? <SessionResult key={session.id + (session.result.producedAt ?? '')} session={session} task={task} /> : null}
+                <DecisionCards cards={decision} taskId={task.id} onSetUpImplementation={setUpImplementation} />
+                {session.status === 'cancelled' ? <p className="text-sm text-muted-foreground">This session was stopped. Start a new session to continue.</p> : null}
+              </div>
+            )}
+          </div>
+        </div>
+        {!atEnd ? (
+          <button type="button" onClick={() => { setAtEnd(true); toEnd(true); }} className="absolute bottom-3 left-1/2 inline-flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full border bg-background px-3 text-xs shadow-md outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+            <ArrowDown className="size-3.5" aria-hidden />Jump to latest
+          </button>
+        ) : null}
+      </div>
+
+      {/* The composer, always at the foot. Every send acts on this pane's session only. */}
+      <div className="shrink-0 px-4 pt-2 pb-4 lg:px-6">
+        <div className="mx-auto mb-1.5 grid max-w-[880px] gap-1.5">
+          <FormError message={error} />
+          {note ? <p role="status" className="text-xs text-muted-foreground">{note}</p> : null}
+        </div>
+        {starting || !session ? (
+          besideMode ? null : (
+            <StartComposer
+              task={task}
+              templates={templates}
+              providers={providers}
+              message={message}
+              setMessage={setMessage}
+              suggestion={suggestion}
+              setSuggestion={setSuggestion}
+              target={target}
+              onStarted={started => {
+                setStarting(false);
+                setSuggestion(null);
+                setMessage('');
+                setDetail({ session: started, history: [], live: started.status === 'running' });
+                setAtEnd(true);
+                router.replace(mainHref(started.id, beside?.current ?? null), { scroll: false });
+                router.refresh();
+              }}
+            />
+          )
+        ) : (
+          <>
+            {pasting && session.provider === 'manual' && !running ? (
+              <div className={cn(COMPOSER, 'mb-2 grid gap-2 p-3')}>
+                <div className="flex items-center gap-2">
+                  <p className="flex-1 text-sm font-medium">Paste a structured result</p>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => void copy(resultRequest(resultSchema), 'Result request copied.')}>Copy result request</Button>
+                  <IconButton label="Close" compact onClick={() => setPasting(false)}><X aria-hidden /></IconButton>
                 </div>
-                {session.providerSessionId === null ? (
-                  <p className="text-xs text-muted-foreground">Claude Code never reported a conversation for this session, so it cannot be continued. Start a new one.</p>
-                ) : (
-                  <p className="text-xs text-muted-foreground">Produce result asks Claude for a structured summary. It is one more turn on your plan’s usage.</p>
-                )}
-              </form>
+                <label htmlFor={`${uid}-result-json`} className="sr-only">Result JSON</label>
+                <TextArea id={`${uid}-result-json`} value={pastedResult} onChange={event => setPastedResult(event.target.value)} className="min-h-28 font-mono text-xs" />
+                <div><Button type="button" size="sm" onClick={() => act('manual-result', { result: pastedResult }, () => { setPastedResult(''); setPasting(false); })} disabled={busy || pastedResult.trim() === ''}>Record result</Button></div>
+              </div>
             ) : null}
 
             {session.provider === 'manual' && running && lastTurn ? (
-              <div className="grid gap-2">
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => copy(lastTurn.prompt, 'Prompt copied.')}>Copy prompt</Button>
-                  {copied ? <span aria-live="polite" className="text-xs text-muted-foreground">{copied}</span> : null}
-                </div>
-                <Field label="Paste the reply" htmlFor={`${uid}-reply`}>
-                  <TextArea
-                    id={`${uid}-reply`}
-                    value={reply}
-                    onChange={event => setReply(event.target.value)}
-                    onKeyDown={event => submitOnModEnter(event, () => { if (reply.trim() && !busy) void act('reply', { reply }, () => setReply('')); })}
-                    className="max-h-60 min-h-28"
-                  />
-                </Field>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" onClick={() => act('reply', { reply }, () => setReply(''))} disabled={busy || reply.trim() === ''}>Record reply</Button>
-                  <Button type="button" variant="ghost" onClick={() => act('stop', {})} disabled={busy}>Abandon turn</Button>
-                </div>
-              </div>
-            ) : null}
+              <Composer
+                label="Paste the reply"
+                id={`${uid}-reply`}
+                value={reply}
+                onChange={setReply}
+                placeholder="Paste your assistant’s reply…"
+                onSubmit={() => act('reply', { reply }, () => setReply(''))}
+                busy={busy}
+                target={target}
+                left={<Button type="button" variant="ghost" size="sm" onClick={() => void copy(lastTurn.prompt, 'Prompt copied.')}>Copy prompt</Button>}
+                submitLabel="Record reply"
+              />
+            ) : session.status === 'cancelled' ? null : clientRunning ? (
+              <Composer
+                label="Message Claude"
+                id={`${uid}-message`}
+                value={message}
+                onChange={setMessage}
+                placeholder="Claude Code is working… you can write your next message."
+                busy
+                target={target}
+                left={<ModeChips assistant="Claude Code" mode="Read-only" />}
+                stop={<Button type="button" size="sm" variant="outline" className="text-destructive" onClick={() => act('stop', {})} disabled={busy}>Stop</Button>}
+                submitLabel="Send"
+                onSubmit={() => undefined}
+              />
+            ) : session.provider === 'claude-code' ? (
+              <Composer
+                label="Message Claude"
+                id={`${uid}-message`}
+                value={message}
+                onChange={setMessage}
+                placeholder={session.providerSessionId === null ? 'This conversation cannot be continued. Start a new session.' : 'Message Claude…'}
+                disabled={session.providerSessionId === null}
+                busy={busy}
+                target={target}
+                left={<ModeChips assistant="Claude Code" mode="Read-only" />}
+                submitLabel="Send"
+                onSubmit={() => act('messages', { text: message }, () => setMessage(''))}
+              />
+            ) : (
+              <Composer
+                label="Next prompt"
+                id={`${uid}-message`}
+                value={message}
+                onChange={setMessage}
+                placeholder="Write the next prompt; you copy it to your assistant."
+                busy={busy}
+                target={target}
+                left={<ModeChips assistant="Manual" mode={session.approval ? 'Implementation · approved' : 'Copy and paste'} />}
+                submitLabel="Add prompt"
+                onSubmit={() => act('messages', { text: message }, () => setMessage(''))}
+              />
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
 
-            {session.provider === 'manual' && !running && session.status !== 'cancelled' ? (
-              <form
-                className="grid gap-2"
-                onSubmit={event => {
-                  event.preventDefault();
-                  if (message.trim() === '' || busy) return;
-                  void act('messages', { text: message }, () => setMessage(''));
-                }}
+function ModeChips({ assistant, mode }: { assistant: string; mode: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <span className="rounded-md bg-muted px-2 py-1 font-medium text-foreground">{assistant}</span>
+      <span className="truncate rounded-md px-1 py-1">{mode}</span>
+    </span>
+  );
+}
+
+/** One composer: a growing field, a quiet row of context on the left and the action on the right. */
+function Composer({ label, id, value, onChange, placeholder, onSubmit, busy, disabled = false, target, left, stop, submitLabel, above }: {
+  label: string;
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  onSubmit: () => void;
+  busy: boolean;
+  disabled?: boolean | undefined;
+  target: string;
+  left?: ReactNode;
+  stop?: ReactNode;
+  submitLabel: string;
+  above?: ReactNode;
+}) {
+  const ready = !busy && !disabled && value.trim() !== '';
+  return (
+    <form
+      className={COMPOSER}
+      onSubmit={event => {
+        event.preventDefault();
+        if (ready) onSubmit();
+      }}
+    >
+      {above}
+      <label htmlFor={id} className="sr-only">{label}</label>
+      <textarea
+        id={id}
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        onKeyDown={event => submitOnModEnter(event, () => event.currentTarget.form?.requestSubmit())}
+        placeholder={placeholder}
+        disabled={disabled}
+        aria-describedby={`${id}-target`}
+        className={FIELD}
+      />
+      <div className="flex min-w-0 items-center gap-2 px-2 pb-2">
+        {left}
+        <span id={`${id}-target`} className="sr-only">To {target}</span>
+        <span className="flex-1" />
+        <span className="text-xs text-muted-foreground max-sm:hidden">Ctrl+Enter</span>
+        {stop ?? (
+          <Button type="submit" size="sm" disabled={!ready} aria-busy={busy}>{submitLabel}</Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+/** What an empty conversation shows: one question, and the suggested starts below it in the composer. */
+function StartIntro({ task, besideMode, hasSessions, onBack }: { task: TaskRecord; besideMode: boolean; hasSessions: boolean; onBack?: (() => void) | undefined }) {
+  if (besideMode) return <p className="text-sm text-muted-foreground">This session could not be loaded.</p>;
+  return (
+    <div className="grid gap-2 pt-[8vh] text-center">
+      <h3 className="text-page-title">How would you like to work on this task?</h3>
+      <p className="text-body-sm text-muted-foreground text-ko">Choose a starting point below or write your own message. {task.phase === 'implement' ? 'The plan is approved, so an implementation session can start.' : ''}</p>
+      {hasSessions && onBack ? (
+        <p><button type="button" onClick={onBack} className="text-body-sm text-muted-foreground underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">Back to the open session</button></p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Starts a session from the composer. A suggested action chooses a template; its task
+ * context is shown above the field, can be previewed and removed, and is sent before
+ * the person's own words. With no action, only what was typed is sent.
+ */
+function StartComposer({ task, templates, providers, message, setMessage, suggestion, setSuggestion, target, onStarted }: {
+  task: TaskRecord;
+  templates: TemplateSummary[];
+  providers: ProviderStatus;
+  message: string;
+  setMessage: (value: string) => void;
+  suggestion: Suggestion | null;
+  setSuggestion: (value: Suggestion | null) => void;
+  target: string;
+  onStarted: (session: SessionRecord) => void;
+}) {
+  const uid = useId();
+  const claudeUsable = providers.claudeCode.available && providers.claudeCode.enabled;
+  const [chosenProvider, setProvider] = useState<'claude-code' | 'manual'>(claudeUsable ? 'claude-code' : 'manual');
+  const [rendered, setRendered] = useState<RenderedTemplate | null>(null);
+  const [inputs, setInputs] = useState<InputValues>({});
+  const [showContext, setShowContext] = useState(false);
+  const [approved, setApproved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const available = SUGGESTIONS.filter(item => templates.some(template => template.id === item.template));
+  const templateId = suggestion?.template ?? null;
+  const template = templates.find(item => item.id === templateId);
+  const implementing = suggestion?.id === 'implement' && task.phase === 'implement';
+  const implementBlocked = suggestion?.id === 'implement' && task.phase !== 'implement';
+  // An implementation session is manual: the person's own client asks before each edit.
+  const provider = implementing ? 'manual' : chosenProvider;
+  const chosenInputs = Object.fromEntries((template?.inputs ?? []).map(name => [name, inputs[name] ?? '']));
+  const inputsKey = JSON.stringify(chosenInputs);
+  const loading = templateId !== null && rendered?.template.id !== templateId;
+  const missing = templateId ? rendered?.missing ?? [] : [];
+
+  useEffect(() => {
+    if (!templateId) return;
+    let current = true;
+    const timer = window.setTimeout(() => void preview<RenderedTemplate>('/api/prompts/render', {
+      templateId, taskId: task.id, inputs: JSON.parse(inputsKey),
+    }).then(result => {
+      if (!current) return;
+      if (!result.ok) { setError(result.error); setRendered(null); return; }
+      setError(null);
+      setRendered(result.data);
+    }), inputsKey === '{}' ? 0 : 300);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [templateId, task.id, inputsKey]);
+
+  const prompt = [templateId && rendered?.template.id === templateId ? rendered.text : '', message.trim()].filter(Boolean).join('\n\n');
+  const canSend = !busy && !loading && !implementBlocked && missing.length === 0 && prompt.trim() !== ''
+    && (provider !== 'claude-code' || claudeUsable) && (!implementing || approved);
+
+  async function start() {
+    if (!canSend) return;
+    setBusy(true);
+    setError(null);
+    const result = await send<{ session: SessionRecord }>('POST', '/api/sessions', {
+      taskId: task.id, provider, templateId, prompt, inputs: chosenInputs,
+      ...(implementing ? { intent: 'implement', approved } : {}),
+    });
+    setBusy(false);
+    if (!result.ok) { setError(result.error); return; }
+    onStarted(result.data.session);
+  }
+
+  const claudeNote = !providers.claudeCode.available
+    ? providers.claudeCode.reason ?? 'Claude Code was not found.'
+    : !providers.claudeCode.enabled
+      ? 'Claude Code is turned off. Turn it on in Settings.'
+      : providers.running
+        ? 'Another session is running; a new one is refused until it ends.'
+        : null;
+
+  return (
+    <div className="grid gap-2">
+      {available.length > 0 ? (
+        <div role="group" aria-label="Suggested starts" className="mx-auto flex w-full max-w-[880px] flex-wrap justify-center gap-1.5">
+          {available.map(item => {
+            const pressed = suggestion?.id === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={pressed}
+                title={item.hint}
+                onClick={() => { setSuggestion(pressed ? null : item); setShowContext(false); setApproved(false); }}
+                className={cn('inline-flex h-control-compact items-center rounded-full border px-3 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring', pressed ? 'border-primary/60 bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}
               >
-                <Field label="Next prompt" htmlFor={`${uid}-message`}>
-                  <TextArea
-                    id={`${uid}-message`}
-                    value={message}
-                    onChange={event => setMessage(event.target.value)}
-                    onKeyDown={event => submitOnModEnter(event, () => event.currentTarget.form?.requestSubmit())}
-                    className="max-h-60 min-h-20"
-                  />
-                </Field>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button type="submit" disabled={busy || message.trim() === ''}>Add prompt</Button>
-                  <span className="text-xs text-muted-foreground">⌘/Ctrl + Enter adds it</span>
-                </div>
-              </form>
-            ) : null}
-
-            {session.status === 'cancelled' ? <p className="text-sm text-muted-foreground">This session was stopped. Start a new session to continue.</p> : null}
-          </div>
+                {item.label}
+              </button>
+            );
+          })}
         </div>
       ) : null}
-    </section>
+      <FormError message={error} />
+      <form className={COMPOSER} onSubmit={event => { event.preventDefault(); void start(); }}>
+        {suggestion ? (
+          <div className="grid gap-2 border-b px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1">
+                <span className="text-muted-foreground">Context:</span>
+                <span className="font-medium">{suggestion.label}</span>
+                <span className="text-muted-foreground">· {template?.title ?? suggestion.template}</span>
+                <button type="button" onClick={() => setSuggestion(null)} aria-label="Remove context" className="ml-0.5 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3.5" aria-hidden /></button>
+              </span>
+              <button type="button" aria-expanded={showContext} aria-controls={`${uid}-context`} onClick={() => setShowContext(value => !value)} className="rounded-sm text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                {showContext ? 'Hide preview' : 'Preview what is sent'}
+              </button>
+              <span className="text-muted-foreground">The task’s requirement and checks are sent with your message.</span>
+            </div>
+            {implementBlocked ? (
+              <p className="text-xs text-warning">Implementation starts after the plan is approved. <button type="button" onClick={() => openDetails('context')} className="underline outline-none focus-visible:ring-2 focus-visible:ring-ring">View workflow</button></p>
+            ) : null}
+            {template?.inputs.length ? <TemplateInputs names={template.inputs} values={inputs} onChange={setInputs} missing={missing} /> : null}
+            {showContext ? (
+              <pre id={`${uid}-context`} aria-label="What is sent before your message" className="max-h-56 overflow-auto rounded-md bg-background p-2 font-mono text-xs whitespace-pre-wrap text-muted-foreground">{loading ? 'Loading…' : rendered?.text}</pre>
+            ) : null}
+            {missing.length ? <p role="alert" className="text-xs text-destructive">Fill in: {missing.join(', ')}.</p> : null}
+            {implementing ? (
+              <label className="flex items-start gap-2 text-xs">
+                <input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)} className="mt-0.5" />
+                <span>I approve changes to this project for this task. <span className="text-muted-foreground">Run it in your own Claude Code or IDE, which asks before each edit. Axio records the working tree first and edits nothing.</span></span>
+              </label>
+            ) : null}
+          </div>
+        ) : null}
+        <label htmlFor={`${uid}-first`} className="sr-only">{provider === 'manual' ? 'First prompt' : 'Message Claude'}</label>
+        <textarea
+          id={`${uid}-first`}
+          value={message}
+          onChange={event => setMessage(event.target.value)}
+          onKeyDown={event => submitOnModEnter(event, () => void start())}
+          placeholder={suggestion ? 'Add your own words (optional)…' : provider === 'manual' ? 'Write the first prompt; you copy it to your assistant…' : 'Message Claude…'}
+          aria-describedby={`${uid}-target`}
+          className={FIELD}
+        />
+        <div className="flex min-w-0 flex-wrap items-center gap-2 px-2 pb-2">
+          <label htmlFor={`${uid}-assistant`} className="sr-only">Assistant</label>
+          <select
+            id={`${uid}-assistant`}
+            value={provider}
+            disabled={implementing}
+            onChange={event => setProvider(event.target.value as 'claude-code' | 'manual')}
+            className="h-7 rounded-md border-0 bg-muted px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <option value="claude-code" disabled={!claudeUsable}>Claude Code</option>
+            <option value="manual">Manual</option>
+          </select>
+          <span className="text-xs text-muted-foreground" title={provider === 'claude-code' ? 'Claude Code runs in the project folder as you, with only Read, Grep and Glob and no MCP servers. It cannot run commands or change anything.' : 'Copy the prompt to any assistant and paste its reply back. Nothing is started.'}>
+            {implementing ? 'Implementation · needs approval' : provider === 'claude-code' ? 'Read-only' : 'Copy and paste'}
+          </span>
+          {/* Why Claude Code is not offered stays visible even with Manual chosen. */}
+          {claudeNote && (provider === 'claude-code' || !claudeUsable) ? <span className="text-xs text-warning">{claudeNote}</span> : null}
+          <span id={`${uid}-target`} className="sr-only">To {target}</span>
+          <span className="flex-1" />
+          <span className="text-xs text-muted-foreground max-sm:hidden">Ctrl+Enter</span>
+          <Button type="submit" size="sm" disabled={!canSend} aria-busy={busy}>
+            {busy ? 'Starting…' : implementing ? 'Approve and start' : provider === 'manual' ? 'Start manual session' : 'Send'}
+          </Button>
+        </div>
+      </form>
+    </div>
   );
 }

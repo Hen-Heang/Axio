@@ -70,26 +70,27 @@ test('the theme is set in Settings → Appearance and survives a reload', async 
   await expect(page.locator('html')).not.toHaveClass(/dark/);
 });
 
-test('the task panel can be put away, remembers its tab and width, and stays away', async ({ page }) => {
+test('the task details can be put away, remember their tab and width, and stay away', async ({ page }) => {
   const { task } = await seed(page, 'Context service', { task: { title: 'Context task' } });
   await page.goto(`/tasks/${task!.id}`);
-  const panel = page.locator('#task-panel');
+  const panel = page.locator('#task-details');
   await expect(panel).toBeVisible();
-  // Context is the first tab and shows the project.
-  await expect(panel.getByRole('tab', { name: 'Context' })).toHaveAttribute('aria-selected', 'true');
-  await expect(panel.getByRole('tabpanel')).toContainText('Context service');
+  // Overview is the first tab and shows the requirement.
+  await expect(panel.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('region', { name: 'Requirement' })).toBeVisible();
 
   // Arrow keys move between tabs; the choice survives a reload.
-  await panel.getByRole('tab', { name: 'Context' }).focus();
+  await panel.getByRole('tab', { name: 'Overview' }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(panel.getByRole('tab', { name: 'Changes' })).toBeFocused();
-  await expect(panel.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('tab', { name: 'Review' })).toBeFocused();
+  await expect(panel.getByRole('tab', { name: 'Review' })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('End');
-  await expect(panel.getByRole('tab', { name: 'Handoff' })).toHaveAttribute('aria-selected', 'true');
-  await expect(panel.getByRole('region', { name: 'Handoff' })).toBeVisible();
+  await expect(panel.getByRole('tab', { name: 'Context' })).toHaveAttribute('aria-selected', 'true');
+  // Context shows the project.
+  await expect(panel.getByRole('tabpanel')).toContainText('Context service');
 
   // The edge resizes with the keyboard, within bounds, and the width is kept.
-  const edge = page.getByRole('separator', { name: 'Resize task panel' });
+  const edge = page.getByRole('separator', { name: 'Resize task details' });
   const before = (await panel.boundingBox())!.width;
   await edge.focus();
   await page.keyboard.press('Shift+ArrowLeft');
@@ -97,14 +98,14 @@ test('the task panel can be put away, remembers its tab and width, and stays awa
   await page.keyboard.press('Home');
   await expect(edge).toHaveAttribute('aria-valuenow', '560');
   await page.reload();
-  await expect(panel.getByRole('tab', { name: 'Handoff' })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('tab', { name: 'Context' })).toHaveAttribute('aria-selected', 'true');
   expect(Math.round((await panel.boundingBox())!.width)).toBe(560);
 
-  await page.getByRole('button', { name: 'Hide task panel' }).click();
+  await page.getByRole('button', { name: 'Hide task details' }).click();
   await expect(panel).toBeHidden();
   await page.reload();
   await expect(panel).toBeHidden();
-  await page.getByRole('button', { name: 'Show task panel' }).click();
+  await page.getByRole('button', { name: 'Show task details' }).click();
   await expect(panel).toBeVisible();
 });
 
@@ -222,8 +223,8 @@ test('Settings resets the layout without touching drafts or the theme, and lists
   // Change the layout, the theme and a draft.
   await page.goto(`/tasks/${task!.id}?session=${session.id}`);
   await page.getByLabel('Next prompt').fill('Draft kept across a reset');
-  await page.getByRole('tablist', { name: 'Task panel' }).getByRole('tab', { name: 'Handoff' }).click();
-  await page.getByRole('button', { name: 'Hide task panel' }).click();
+  await page.getByRole('complementary', { name: 'Task details' }).getByRole('tab', { name: 'Review' }).click();
+  await page.getByRole('button', { name: 'Hide task details' }).click();
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
   await chooseTheme(page, 'Dark');
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
@@ -243,10 +244,10 @@ test('Settings resets the layout without touching drafts or the theme, and lists
   await expect(page.locator('html')).not.toHaveAttribute('data-sidebar', 'collapsed');
   await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible();
 
-  // The panel is back, on its first tab; the draft and the dark theme are untouched.
+  // The details drawer is back, on its first tab; the draft and the dark theme are untouched.
   await page.goto(`/tasks/${task!.id}?session=${session.id}`);
-  await expect(page.locator('#task-panel')).toBeVisible();
-  await expect(page.getByRole('tablist', { name: 'Task panel' }).getByRole('tab', { name: 'Context' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#task-details')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Task details' }).getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByLabel('Next prompt')).toHaveValue('Draft kept across a reset');
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   await chooseTheme(page, 'System');

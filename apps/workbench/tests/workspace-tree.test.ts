@@ -103,3 +103,12 @@ test('a manual turn waiting for its reply is not called running', async () => {
   assert.equal(isExecuting({ provider: 'claude-code', status: 'running' }), true);
   assert.equal(sessionStatusLabel({ provider: 'manual', status: 'idle' }), 'Ready');
 });
+
+test('a TRD task title splits into its own name and its number; other titles stay whole', async () => {
+  const { splitTaskTitle } = await import('../lib/workspace-tree');
+  assert.deepEqual(splitTaskTitle('TRD-000000-101 [Demo] 회원 탈퇴 시 개인정보 마스킹'), { id: 'TRD-000000-101', name: '[Demo] 회원 탈퇴 시 개인정보 마스킹' });
+  assert.deepEqual(splitTaskTitle('DEMO-000000-002 Search'), { id: 'DEMO-000000-002', name: 'Search' });
+  assert.deepEqual(splitTaskTitle('Add search to notes'), { id: null, name: 'Add search to notes' });
+  assert.deepEqual(splitTaskTitle('TRD-000000-101'), { id: null, name: 'TRD-000000-101' }, 'a bare number is not split into an empty title');
+  assert.deepEqual(splitTaskTitle('v2-123 release'), { id: null, name: 'v2-123 release' }, 'only an upper-case document prefix');
+});

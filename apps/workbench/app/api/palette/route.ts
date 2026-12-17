@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { phaseTitle } from '@ax-harness/core';
 import { refused, store } from '@/lib/server/context';
+import { requestFilter } from '@/lib/server/work/scope';
 import { templateSummary } from '@/lib/server/workspace';
 import type { PaletteIndex } from '@/lib/palette';
 import { sessionStatusLabel } from '@/lib/workspace-tree';
@@ -18,12 +19,17 @@ const MAX_SESSIONS = 100;
 export async function GET(request: Request) {
   const denied = refused(request);
   if (denied) return denied;
-  const [{ projects }, { tasks }, { sessions }, { templates }] = await Promise.all([
+  const { keep } = await requestFilter(request);
+  const [{ projects: allProjects }, { tasks: allTasks }, { sessions: allSessions }, { templates }] = await Promise.all([
     store().listProjects(),
     store().listTasks(),
     store().listSessions(),
     store().listTemplates(),
   ]);
+  // Search stays inside the current mode: Work never finds personal tasks, nor the reverse.
+  const projects = allProjects.filter(project => keep(project.id));
+  const tasks = allTasks.filter(task => keep(task.projectId));
+  const sessions = allSessions.filter(session => keep(session.projectId));
   const projectName = new Map(projects.map(project => [project.id, project.name]));
   const taskById = new Map(tasks.map(task => [task.id, task]));
   const templateTitle = new Map(templates.map(template => [template.id, template.title]));

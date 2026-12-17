@@ -23,6 +23,123 @@
 }
 
 /*
+ * Axio design tokens (docs/axio-design-system.md). They refine the shared reference
+ * theme for this application only: the static showcase imports theme.css but never this
+ * file, so nothing here changes it.
+ *
+ * Named surface tokens first, then the shadcn names mapped onto them, so every existing
+ * component (bg-background, bg-muted, border, text-muted-foreground…) picks them up.
+ * Contrast (WCAG 2.2): body and secondary text meet 4.5:1 on every surface listed; the
+ * accent meets 4.5:1 as text on the app background; borders are decoration only.
+ */
+:root {
+  --app-background: #ffffff;
+  --sidebar-background: #f7f7f8;
+  --surface: #ffffff;
+  --surface-hover: #f1f1f3;
+  --surface-selected: #e9e9ee;
+  --border-subtle: #e6e6ea;
+  --text-primary: #18181b;
+  --text-secondary: #5b5b66;
+  --accent-color: #4f46e5;
+  --success-color: #166534;
+  --warning-color: #8a5300;
+  --danger-color: #c42b2b;
+
+  /* Sizes (px values from the 4-based spacing scale). */
+  --sidebar-width: 228px;
+  --header-height: 52px;
+  --nav-row: 34px;
+  --control-height: 34px;
+  --control-height-compact: 30px;
+  --input-height: 36px;
+}
+.dark {
+  --app-background: #101113;
+  --sidebar-background: #151619;
+  --surface: #1b1d21;
+  --surface-hover: #22252a;
+  --surface-selected: #292d35;
+  --border-subtle: #2c2f35;
+  --text-primary: #e8e9ed;
+  /* 7.6:1 on the app background, 6.2:1 on surface-hover. */
+  --text-secondary: #a1a6b0;
+  /* 7.1:1 on the app background. */
+  --accent-color: #9299ff;
+  --success-color: #54c995;
+  --warning-color: #e3b65b;
+  --danger-color: #f08080;
+}
+:root, .dark {
+  --background: var(--app-background);
+  --foreground: var(--text-primary);
+  --card: var(--surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface);
+  --popover-foreground: var(--text-primary);
+  --muted: var(--surface-hover);
+  --muted-foreground: var(--text-secondary);
+  --secondary: var(--surface-hover);
+  --secondary-foreground: var(--text-primary);
+  --border: var(--border-subtle);
+  --primary: var(--accent-color);
+  --ring: var(--accent-color);
+  --success: var(--success-color);
+  --warning: var(--warning-color);
+  --destructive: var(--danger-color);
+  --sidebar: var(--sidebar-background);
+  --sidebar-foreground: var(--text-secondary);
+  --sidebar-accent: var(--surface-selected);
+  --sidebar-accent-foreground: var(--text-primary);
+  --sidebar-border: var(--border-subtle);
+  --sidebar-primary: var(--accent-color);
+  --sidebar-ring: var(--accent-color);
+}
+.dark {
+  --primary-foreground: #101113;
+  --accent: #262a3d;
+  --accent-foreground: #e3e5ff;
+  --input: #383b42;
+  --sidebar-primary-foreground: #101113;
+}
+
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-selected: var(--surface-selected);
+  --spacing-sidebar: var(--sidebar-width);
+  --spacing-header: var(--header-height);
+  --spacing-nav: var(--nav-row);
+  --spacing-control: var(--control-height);
+  --spacing-control-compact: var(--control-height-compact);
+  --spacing-input: var(--input-height);
+}
+
+/*
+ * Control sizes for Axio. The shared Button keeps its own scale for the showcase; here
+ * the default is 34 px and the small size 30 px, so a click target is never cramped.
+ */
+[data-slot='button'][data-size='default'] { height: var(--control-height); }
+[data-slot='button'][data-size='sm'] { height: var(--control-height-compact); font-size: 0.8125rem; }
+[data-slot='button'][data-size='icon'] { width: var(--control-height); height: var(--control-height); }
+[data-slot='button'][data-size='icon-sm'] { width: var(--control-height-compact); height: var(--control-height-compact); }
+
+/* Typography scale: page 20/600 (text-page-title), section 15/600 (text-section-title), body 14, secondary 13 (text-body-sm), metadata 12 (text-meta). */
+@utility text-page-title { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; letter-spacing: -0.01em; }
+@utility text-section-title { font-size: 0.9375rem; line-height: 1.375rem; font-weight: 600; }
+@utility text-body-sm { font-size: 0.8125rem; line-height: 1.25rem; }
+@utility text-meta { font-size: 0.75rem; line-height: 1rem; }
+
+/* Korean titles in tables and lists: break between words, never mid-syllable-block. */
+@utility text-ko { word-break: keep-all; overflow-wrap: anywhere; }
+
+@layer base {
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+/*
  * Status marks (components/session-status-indicator.tsx). Graphics, not text: each meets
  * 3:1 against the surface it sits on, so the light theme uses deeper shades of the same
  * hues. Shape always differs too, so colour never carries a state alone.
