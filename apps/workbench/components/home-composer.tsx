@@ -5,6 +5,10 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SessionRecord, TaskRecord } from '@ax-harness/core';
 import { BookText, ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { openAddProject } from '@/components/add-project-dialog';
+import { NEW_SESSION } from '@/components/shell/global-shortcuts';
+import { setPreference, usePreference } from '@/components/shell/preferences';
+import { LAST_PROJECT_KEY, LAST_PROVIDER_KEY, PROJECT_ADDED } from '@/lib/add-project';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { Field, FormError, Select, TextArea } from '@/components/fields';
@@ -39,17 +43,25 @@ const INTENTS: { id: Intent; label: string }[] = [
 ];
 
 const DRAFT_KEY = 'home:composer';
+/** The picker's last option, which opens Add project instead of choosing. */
+const ADD_PROJECT = '__add-project__';
 const PREVIEW_DELAY_MS = 300;
 
 export function HomeComposer({
   projects,
   defaultProjectId,
+  explicitProject = false,
+  focusOnMount = false,
   initialTemplateId = null,
   templates,
   providers,
 }: {
   projects: { id: string; name: string }[];
   defaultProjectId: string | null;
+  /** The project was named in the link (a project's New session): keep it. */
+  explicitProject?: boolean;
+  /** Arrived from New session: put the cursor in the composer. */
+  focusOnMount?: boolean;
   /** A template chosen in the Prompt Library before arriving here. */
   initialTemplateId?: string | null;
   templates: TemplateSummary[];
@@ -58,11 +70,20 @@ export function HomeComposer({
   const router = useRouter();
   const claudeUsable = providers.claudeCode.available && providers.claudeCode.enabled;
   const [text, setText] = useDraft(DRAFT_KEY);
-  const [projectId, setProjectId] = useState(defaultProjectId ?? projects[0]?.id ?? '');
+  // The project and assistant last used in this browser, unless the link named a project
+  // or the person has chosen here. Read through the preference store, so the server's
+  // render and the first client render agree.
+  const storedProject = usePreference(LAST_PROJECT_KEY);
+  const storedProvider = usePreference(LAST_PROVIDER_KEY);
+  const [pickedProject, setProjectId] = useState<string | null>(explicitProject ? defaultProjectId : null);
+  const projectId = pickedProject
+    ?? (storedProject && projects.some(project => project.id === storedProject) ? storedProject : defaultProjectId ?? projects[0]?.id ?? '');
   const initialTemplate = templates.find(template => template.id === initialTemplateId);
   const [intent, setIntent] = useState<Intent>(() => INTENTS.find(option => option.id === initialTemplate?.phase && option.id !== 'implement')?.id ?? 'investigate');
   const [templateId, setTemplateId] = useState(() => initialTemplate?.id ?? suggestedTemplate(templates, 'investigate'));
-  const [provider, setProvider] = useState<'claude-code' | 'manual'>(claudeUsable ? 'claude-code' : 'manual');
+  const [pickedProvider, setProvider] = useState<'claude-code' | 'manual' | null>(null);
+  const provider = pickedProvider
+    ?? (storedProvider === 'manual' || !claudeUsable ? 'manual' : 'claude-code');
   const [rendered, setRendered] = useState<RenderedTemplate | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [edited, setEdited] = useState<string | null>(null);
@@ -73,6 +94,43 @@ export function HomeComposer({
   const [createdTask, setCreatedTask] = useState<string | null>(null);
   const [inputs, setInputs] = useState<InputValues>({});
   const sequence = useRef(0);
+  const textArea = useRef<HTMLTextAreaElement>(null);
+
+  // New session (sidebar, Alt+N, Search) lands here with the cursor in the composer.
+  useEffect(() => {
+    const focus = () => {
+      textArea.current?.focus();
+      textArea.current?.scrollIntoView({ block: 'nearest' });
+    };
+    if (focusOnMount) focus();
+    window.addEventListener(NEW_SESSION, focus);
+    return () => window.removeEventListener(NEW_SESSION, focus);
+  }, [focusOnMount]);
+
+  // A project added from the picker (or anywhere else while Home is open) becomes the choice.
+  useEffect(() => {
+    const chosen = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (id) { setProjectId(id); setEdited(null); }
+    };
+    window.addEventListener(PROJECT_ADDED, chosen);
+    return () => window.removeEventListener(PROJECT_ADDED, chosen);
+  }, []);
+
+  function chooseProject(value: string) {
+    if (value === ADD_PROJECT) {
+      openAddProject();
+      return;
+    }
+    setProjectId(value);
+    setEdited(null);
+    setPreference(LAST_PROJECT_KEY, value);
+  }
+
+  function chooseProvider(value: 'claude-code' | 'manual') {
+    setProvider(value);
+    setPreference(LAST_PROVIDER_KEY, value);
+  }
 
   const { title, description } = splitCapture(text);
   const chosen = templates.find(template => template.id === templateId);
@@ -178,8 +236,9 @@ export function HomeComposer({
       onSubmit={event => { event.preventDefault(); void start(); }}
       className="grid gap-3 rounded-xl border bg-card p-3 shadow-xs"
     >
-      <label htmlFor="home-text" className="sr-only">Describe the task</label>
+      <label htmlFor="home-text" className="px-1 text-base font-semibold">What are you working on?</label>
       <TextArea
+        ref={textArea}
         id="home-text"
         value={text}
         onChange={event => { setText(event.target.value); }}
@@ -187,17 +246,19 @@ export function HomeComposer({
         rows={2}
         aria-describedby="home-text-hint"
         className="max-h-64 min-h-16 resize-none border-0 bg-transparent px-1 text-base shadow-none field-sizing-content focus-visible:ring-0 sm:text-sm"
-        placeholder="What do you want to work on? The first line becomes the task’s name."
+        placeholder="Describe the task. The first line is its name."
       />
       <p id="home-text-hint" className="sr-only">The first line becomes the task’s name; the rest is kept as its details. Nothing is saved until you start. Control or Command and Enter starts.</p>
 
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="home-project" className="sr-only">Project</label>
-        <Select id="home-project" value={projectId} onChange={event => { setProjectId(event.target.value); setEdited(null); }} className="h-8 w-auto max-w-44 min-w-0">
+        <Select id="home-project" value={projectId} onChange={event => chooseProject(event.target.value)} className="h-8 w-auto max-w-56 min-w-0 font-medium">
+          {projects.some(project => project.id === projectId) ? null : <option value={projectId} disabled>Choose a project</option>}
           {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+          <option value={ADD_PROJECT}>+ Add project…</option>
         </Select>
         <label htmlFor="home-provider" className="sr-only">Assistant</label>
-        <Select id="home-provider" value={provider} onChange={event => setProvider(event.target.value as 'claude-code' | 'manual')} className="h-8 w-auto max-w-52 min-w-0">
+        <Select id="home-provider" value={provider} onChange={event => chooseProvider(event.target.value as 'claude-code' | 'manual')} className="h-8 w-auto max-w-52 min-w-0">
           <option value="claude-code" disabled={!claudeUsable}>Claude Code · read-only{claudeUsable ? '' : ' (unavailable)'}</option>
           <option value="manual">Manual · copy and paste</option>
         </Select>

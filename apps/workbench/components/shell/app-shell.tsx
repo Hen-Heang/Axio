@@ -8,6 +8,8 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import { setPreference, SIDEBAR_KEY, usePreference } from './preferences';
 import { CommandPalette, openPalette } from './command-palette';
 import { SettingsDialog, TerminalChrome } from '@/components/settings/settings-dialog';
+import { AddProjectDialog } from '@/components/add-project-dialog';
+import { GlobalShortcuts } from './global-shortcuts';
 import { SidebarNav } from './sidebar';
 import { ThemeSync } from './theme-toggle';
 
@@ -73,7 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               side="left"
               className="w-72 max-w-[85vw] gap-0 bg-sidebar p-0 text-sidebar-foreground"
               // Following a link inside the sheet closes it.
-              onClick={(event: MouseEvent) => { if ((event.target as HTMLElement).closest('a')) setSheetOpen(false); }}
+              onClick={(event: MouseEvent) => { if ((event.target as HTMLElement).closest('a, [data-add-project-trigger], [data-closes-sheet]')) setSheetOpen(false); }}
             >
               <div className="flex h-13 shrink-0 items-center px-4 pr-12">
                 <SheetTitle className="sr-only">Navigation</SheetTitle>
@@ -99,6 +101,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
         <CommandPalette />
         <SettingsDialog />
+        <AddProjectDialog />
+        <GlobalShortcuts />
         <ThemeSync />
         <TerminalChrome />
       </div>

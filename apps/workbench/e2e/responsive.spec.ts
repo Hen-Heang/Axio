@@ -49,14 +49,14 @@ test('every screen fits the viewport', async ({ page }, info) => {
   const viewport = page.viewportSize()!;
   for (const [path, role, label] of [
     ['/', 'button', 'Advanced options'],
-    ['/projects', 'button', 'Register project'],
+    ['/projects', 'button', 'Add project'],
     [`/projects/${project.id}`, 'button', 'New task'],
     [`/tasks/${task!.id}`, 'button', 'Move to Load context'],
     [`/tasks/${task!.id}`, 'button', 'Edit task'],
   ] as const) {
     await page.goto(path);
-    // Exact names: the sidebar's "New task in …" and Home's "All open tasks" are other controls.
-    const box = (await page.getByRole(role, { name: label, exact: true }).first().boundingBox())!;
+    // Exact names, inside the page: the sidebar has its own Add project button.
+    const box = (await page.getByRole('main').getByRole(role, { name: label, exact: true }).first().boundingBox())!;
     expect(box.x + box.width, `${label} fits`).toBeLessThanOrEqual(viewport.width);
     expect(box.height, `${label} is at least 24 px tall`).toBeGreaterThanOrEqual(24);
   }
@@ -76,8 +76,8 @@ test('the navigation is a persistent sidebar on desktop and a sheet below 1024 p
   await open.click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toBeVisible();
-  await sheet.getByRole('link', { name: 'Tasks' }).click();
-  await expect(page).toHaveURL(/\/tasks$/);
+  await sheet.getByRole('link', { name: 'History' }).click();
+  await expect(page).toHaveURL(/\/sessions$/);
   await expect(sheet).toBeHidden();
   await expect(open).toBeFocused();
 });

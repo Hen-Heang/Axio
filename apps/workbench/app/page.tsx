@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, ListTodo, MessagesSquare } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
-import { buttonVariants } from '@ax-harness/reference/components/ui/button';
+import { AddProjectButton } from '@/components/add-project-dialog';
 import { Denied } from '@/components/denied';
 import { HomeComposer } from '@/components/home-composer';
 import { EmptyState, PageBody, PageHeader, Section } from '@/components/page';
@@ -83,7 +83,7 @@ function ContinueList({ entries }: { entries: FeedEntry[] }) {
  * they were working on. Everything listed is derived from the records; nothing here is
  * stored.
  */
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ project?: string | string[]; template?: string | string[] }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ project?: string | string[]; template?: string | string[]; new?: string | string[] }> }) {
   const access = await pageAccess();
   if (!access.ok) return <Denied reason={access.reason} />;
 
@@ -114,9 +114,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <Unreadable records={[...unreadable, ...unreadableTasks]} />
 
         {projects.length === 0 ? (
-          <EmptyState title="Register a repository to start">
-            <p className="mb-3">Axio records tasks against local repositories.</p>
-            <Link href="/projects" className={buttonVariants()}>Register a project</Link>
+          <EmptyState title="Add a project to start">
+            <p className="mb-3">A project is a local folder. Tasks and sessions belong to one.</p>
+            <AddProjectButton />
           </EmptyState>
         ) : (
           <>
@@ -124,6 +124,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               key={`${chosenProject ?? 'default'}:${chosenTemplate ?? ''}`}
               projects={projects.map(({ id, name }) => ({ id, name }))}
               defaultProjectId={chosenProject ?? latestProject}
+              explicitProject={chosenProject !== null}
+              focusOnMount={params.new === '1'}
               initialTemplateId={chosenTemplate}
               templates={templates}
               providers={providers}

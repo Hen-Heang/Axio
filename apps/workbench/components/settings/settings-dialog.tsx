@@ -5,6 +5,7 @@ import { chromeVariables, parseTerminalSettings, TERMINAL_SETTINGS_KEY } from '@
 import { usePreference } from '@/components/shell/preferences';
 import { parseSection, type SettingsSection } from '@/lib/settings-sections';
 import { SettingsView } from './settings-view';
+import { trapTab } from '@/lib/client/focus-trap';
 
 /*
  * Settings as a dialog over whatever is open, so a running terminal or a conversation
@@ -45,7 +46,15 @@ export function SettingsDialog() {
     dialog.current?.close();
     const target = returnTo.current;
     returnTo.current = null;
-    if (target?.isConnected) window.setTimeout(() => target.focus(), 0);
+    // Back to what opened it; if that has gone or is hidden (a closed menu, the mobile
+    // sheet), to the Settings link that is showing, else the page, never the bare body.
+    window.setTimeout(() => {
+      const shown = (element: Element | null | undefined): element is HTMLElement =>
+        element instanceof HTMLElement && element.isConnected && element.getClientRects().length > 0;
+      const link = [...document.querySelectorAll('a[href="/settings"]')].find(shown);
+      const next = shown(target) ? target : link ?? document.getElementById('main');
+      next?.focus();
+    }, 0);
   }, []);
 
   useEffect(() => {
@@ -75,6 +84,7 @@ export function SettingsDialog() {
       ref={dialog}
       aria-label="Settings"
       onCancel={event => { event.preventDefault(); (closeRequest.current ?? close)(); }}
+      onKeyDown={trapTab}
       onClick={event => { if (event.target === event.currentTarget) (closeRequest.current ?? close)(); }}
       className="m-auto overflow-hidden border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/50 max-md:h-dvh max-md:max-h-none max-md:w-screen max-md:max-w-none max-md:rounded-none md:h-[min(80vh,640px)] md:w-[860px] md:max-w-[calc(100vw-2rem)] md:rounded-xl"
     >

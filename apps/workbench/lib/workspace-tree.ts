@@ -34,6 +34,8 @@ export interface TreeTask {
 export interface TreeProject {
   id: string;
   name: string;
+  /** The registered folder, for Copy path. */
+  root?: string;
   activeAt: string | null;
   tasks: TreeTask[];
   openCount: number;
@@ -64,7 +66,7 @@ function sessionLabel(session: SessionRecord, titles: ReadonlyMap<string, string
 }
 
 export function buildWorkspaceTree(
-  projects: readonly { id: string; name: string }[],
+  projects: readonly { id: string; name: string; root?: string }[],
   tasks: readonly TaskRecord[],
   sessions: readonly SessionRecord[],
   templateTitles: ReadonlyMap<string, string> = new Map(),
@@ -109,6 +111,7 @@ export function buildWorkspaceTree(
     return {
       id: project.id,
       name: project.name,
+      ...(project.root ? { root: project.root } : {}),
       activeAt: all[0]?.activeAt ?? null,
       tasks: [...active.slice(0, limits.active), ...finished.slice(0, limits.finished)],
       openCount: active.length,

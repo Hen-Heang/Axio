@@ -1,9 +1,9 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { HOME, ORIGIN, REPOS, advance, breadcrumb, freshRepo, lifecycleState, openRegisterForm, seed, taskTab, unlock } from './support';
+import { HOME, ORIGIN, REPOS, advance, breadcrumb, freshRepo, lifecycleState, openAddProject, seed, taskTab, unlock } from './support';
 
 async function axe(page: Page) {
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
@@ -22,11 +22,11 @@ test.beforeEach(async ({ page }) => {
 test('adding a project explains every refusal, then lists the project', async ({ page }) => {
   const root = await freshRepo('journey');
   await page.goto('/projects');
-  await openRegisterForm(page);
-  const path = page.getByLabel('Repository path');
-  const name = page.getByLabel('Name (optional)');
-  const add = page.getByRole('button', { name: 'Add project' });
-  const error = page.getByRole('main').getByRole('alert');
+  let dialog = await openAddProject(page);
+  const path = dialog.getByLabel('Project folder');
+  const name = dialog.getByLabel('Name (optional)');
+  const add = dialog.getByRole('button', { name: 'Add project' });
+  const error = dialog.getByRole('alert');
 
   // The data home exists once anything is stored; create it so this test does not depend on order.
   await mkdir(HOME, { recursive: true });
@@ -45,20 +45,28 @@ test('adding a project explains every refusal, then lists the project', async ({
     await expect(path).toHaveAttribute('aria-invalid', 'true');
   }
 
+  // The name follows the folder until it is edited.
   await path.fill(root);
+  await expect(name).toHaveValue(basename(root));
   await name.fill('Journey service');
   await add.click();
-  await expect(error).toHaveCount(0);
-  await expect(path).toHaveValue('');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Added Journey service')).toBeVisible();
   const listed = page.getByRole('main').getByRole('link', { name: /Journey service/ });
   await expect(listed).toBeVisible();
   await expect(listed).toContainText('0 open');
   // The list shows a shortened path; the full one is its title, and the copy button copies it.
   await expect(listed.getByTitle(root, { exact: true })).toHaveCount(1);
 
+  dialog = await openAddProject(page);
   await path.fill(root);
   await add.click();
-  await expect(error).toHaveText(/already registered as “Journey service”/);
+  await expect(error).toHaveText(/already added as “Journey service”/);
+  // Cancel leaves everything as it was, and focus goes back to the button that opened it.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Add project' })).toBeFocused();
+  await expect(page.getByRole('main').getByRole('link', { name: /Journey service/ })).toHaveCount(1);
 });
 
 test('a task goes from creation through edits, and every change survives a reload', async ({ page }) => {

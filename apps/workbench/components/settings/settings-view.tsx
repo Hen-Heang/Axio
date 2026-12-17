@@ -45,6 +45,7 @@ const SETTINGS_SECTIONS = SETTINGS_SECTION_IDS.map(id => ({ id, label: SETTINGS_
 const SHORTCUTS: { keys: string; action: string }[] = [
   { keys: '⌘K / Ctrl+K', action: t('shortcuts.palette') },
   { keys: '⌘, / Ctrl+,', action: t('shortcuts.settings') },
+  { keys: 'Alt+N', action: t('shortcuts.newSession') },
   { keys: '⌘ / Ctrl + Enter', action: t('shortcuts.send') },
   { keys: 'Alt+1 / Alt+2 / Alt+3 (⌥ on a Mac)', action: t('shortcuts.views') },
   { keys: '⌘F / Ctrl+F', action: t('shortcuts.findInConversation') },

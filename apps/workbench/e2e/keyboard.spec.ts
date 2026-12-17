@@ -6,8 +6,6 @@ test.beforeEach(async ({ page }) => {
 });
 
 // count() does not wait, unlike evaluate(), which would block until the element exists.
-// The register form starts open when no project is registered, so its "Register project"
-// toggle may be absent, and the path field is absent while the form is closed.
 async function isFocused(locator: Locator): Promise<boolean> {
   if ((await locator.count()) === 0) return false;
   return locator.evaluate(el => el === document.activeElement).catch(() => false);
@@ -32,28 +30,27 @@ test('the first Tab offers a skip link that moves focus to the page', async ({ p
 test('a project can be added with the keyboard alone, with focus always visible', async ({ page }) => {
   const root = await freshRepo('keyboard');
   await page.goto('/projects');
-  const path = page.getByLabel('Repository path');
-  const toggle = page.getByRole('button', { name: 'Register project' });
+  const open = page.getByRole('main').getByRole('button', { name: 'Add project' });
+  const dialog = page.getByRole('dialog', { name: 'Add project' });
+  const path = dialog.getByLabel('Project folder');
   // Skip the sidebar, whose project list grows with every test that registers one.
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#main')).toBeFocused();
-  // Tab forward; if the register form is still closed when its button is reached, open it.
-  await tabUntil(
-    page,
-    () => isFocused(path),
-    async () => {
-      if (await isFocused(toggle)) await page.keyboard.press('Enter');
-    },
-  );
+  // Tab forward to the page's Add project button; Enter opens the dialog on the path field.
+  await tabUntil(page, () => isFocused(open));
+  await expect(open).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(path).toBeFocused();
   const ring = await path.evaluate(el => getComputedStyle(el).boxShadow);
   expect(ring, 'the focused field shows a ring').not.toBe('none');
 
   await page.keyboard.type(root);
   await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Name (optional)')).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Browse…' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByLabel('Name (optional)')).toBeFocused();
   await page.keyboard.type('Keyboard service');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('main').getByRole('link', { name: /Keyboard service/ })).toBeVisible();

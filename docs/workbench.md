@@ -243,8 +243,11 @@ below that) holds the navigation, in this order:
   workspace view: **View: Code**, **View: Agent**, **View: Review**); none starts a
   session or changes a record. **Use template** opens Home with the template chosen, where you
   still start the session yourself.
-- **Home**, **Workspace** (the Terminal workspace at `/terminals`, reopening the task
-  the current page belongs to, else the last one used) and **Tasks**.
+- **Home** and **Terminal** (the terminal workspace at `/terminals`, reopening the task
+  the current page belongs to, else the last one used). Every task is listed under its
+  project; all of them are on `/tasks`, reached from Home's **View all** and from Search.
+- **New session** (Alt+N, or Search) opens Home with the cursor in the composer; on Home
+  it only focuses the composer, keeping any draft.
 - **Projects** is a tree: each registered project, its open and blocked tasks (up to 12)
   and its three most recently finished ones, and under each task its five most recent
   AI sessions and its running terminals, so every session is listed once, in one place.
@@ -254,12 +257,30 @@ below that) holds the navigation, in this order:
   through the list pages. Statuses are the records' own, in words as well as a dot. A
   manual session whose turn waits for a pasted reply reads *Awaiting reply*, not
   *Running*, because nothing is executing. A filter narrows the tree by project, task
-  or session name, and a project's **+** starts a task in it. The tree comes from
+  or session name. Each project has a **…** menu (New session, Copy path, Open project);
+  it changes no record. The tree comes from
   `GET /api/workspace`, which returns names, titles, statuses and times, never task
   descriptions, prompts or replies. It reloads on navigation, after a change made in
   the window, on focus, and every four seconds while a Claude Code turn runs. Which rows
   are open is a per-browser preference.
-  The **Projects** heading above the tree opens the projects screen.
+  The **Projects** heading above the tree opens the projects screen, and the **+** beside
+  it opens **Add project**.
+- **Add project** is one dialog, opened from the sidebar's **+**, Home's project picker
+  (**+ Add project…**), the Projects page, the command palette and every empty state. It
+  takes the folder's full path, typed, pasted (Windows' *Copy as path* quotes are
+  accepted) or chosen with **Browse…**, and an optional name that follows the folder name
+  until edited, and posts to the same
+  `POST /api/projects` as before, so the server's checks are unchanged: an absolute local
+  directory, no network share, drive root or Axio data folder, no duplicate. It saves the
+  path only: nothing inside the folder is read, nothing runs and no assistant starts. It
+  opens over the current screen, so a draft and running terminals stay as they are; the
+  new project becomes Home's chosen project. **Browse…** opens a folder browser inside
+  the dialog: home and the drives, then the folders inside each, with Git repositories
+  marked; **Choose this folder** fills the path. It comes from `GET /api/folders`, which
+  returns folder names only (no files, no hidden or system folders, no links or
+  junctions, no network shares) and reads nothing inside a folder except whether it holds
+  `.git`. It is not the operating system's picker: a browser cannot give a page a folder's
+  absolute path, and a native picker would mean the server running a program.
 - **History** (past AI conversations, `/sessions`) and **Settings** sit at the foot.
   The Prompt Library is reached from Search and from Quick Start's Advanced options;
   the engineering reference from Search and Settings → About.
@@ -283,7 +304,7 @@ Tools without a screen (workflows, connections, knowledge) are not listed at all
 | --- | --- |
 | `/` Home | **Quick Start** (describe the task, choose the project and the assistant, start; the kind of work, the template, the exact prompt and Create task only behind Advanced options), **Needs attention** only when something waits (tasks waiting for review first, then sessions awaiting a pasted reply, then a task's latest session whose turn failed, then blocked tasks; each opens its session or task), and **Continue working** (up to five open tasks by latest activity, each shown as its latest conversation or, without one, as the task, and never repeating what Needs attention lists; **View all** opens Tasks). All of it is derived from the records |
 | `/tasks` | Every task across projects, filtered by status and project with plain links (bookmarkable, no script needed) |
-| `/projects` | The registry. Registering sits behind a button, open by default only while there are no projects |
+| `/projects` | Your projects, each with its path and open-task count, and an **Add project** button that opens the shared dialog |
 | `/projects/[id]` | A project's tasks, a new-task form behind a button, and stack evidence from the inventory |
 | `/tasks/[id]` | The task workspace: one task, its project and its sessions, seen through three views (see [Task workspace views](#task-workspace-views)). **Agent**, the default, is conversation first: the lifecycle position, the next permitted move as one button, the requirement and checks as text, then the session: its conversation, its result (unverified claims) and a composer that stays at the foot of the conversation while it scrolls and names the task and project it sends to (⌘/Ctrl+Enter sends; unsent text is kept per session in this browser tab). A side panel holds four tabs: **Context** (project, stack, exact lifecycle state, record), **Changes** (baseline comparison and findings), **Evidence** (Verification, and Review and acceptance) and **Handoff**. From 1280 px it is a column on the right that can be resized (300–560 px, by dragging its edge or with the arrow keys) and hidden; below that it follows the main surface. Only the open tab loads. The tab (per view), width and visibility are remembered. **Open beside** puts a second existing session (from any task, for example an independent review) next to the task's own: `?session=…&beside=…`, so it survives a reload. The second pane names its project and says **Different project** when it is not the task's own. Each pane has its own conversation, result, composer, draft and Stop; **Close this session** removes the second one. They sit side by side when the centre column has room (56 rem, a container query, so hiding the task panel makes room); otherwise the page says so and links to the second session on its own |
 
@@ -378,7 +399,7 @@ inside a terminal. Whether it is shown and the layout are per-browser preference
 
 #### Terminal workspace
 
-**Workspace** in the sidebar (`/terminals`) shows the same task terminals at full size;
+**Terminal** in the sidebar (`/terminals`, Ctrl+` from any screen but a task page) shows the same task terminals at full size;
 the expand button in the task panel opens it on that task. It adds nothing on the
 server: same TerminalManager, same SSE stream, same limits (four per task, twelve in
 all). See [axio-terminal-workspace.md](axio-terminal-workspace.md) for the design,

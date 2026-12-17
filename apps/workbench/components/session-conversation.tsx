@@ -6,6 +6,7 @@ import type { SessionEvent, SessionRecord } from '@ax-harness/core';
 import type { TurnHistory } from '@/lib/client/types';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { CopyButton } from '@/components/copy-button';
+import { formatElapsed } from '@/lib/format';
 import { Markdown } from '@/components/markdown';
 import { toolLine, toolLineText } from '@/lib/tool-line';
 import { SessionStatusIndicator } from '@/components/session-status-indicator';
@@ -213,6 +214,20 @@ function JumpToLatest({ active }: { active: boolean }) {
   );
 }
 
+/** The turn's recorded start and end times; while it runs, a clock that ticks once a second. */
+function Elapsed({ startedAt, endedAt }: { startedAt: string; endedAt: string | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (endedAt) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [endedAt]);
+  const start = Date.parse(startedAt);
+  const end = endedAt ? Date.parse(endedAt) : now;
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return <span className="tabular-nums" title={endedAt ? 'How long the turn took' : 'Running for'}>· {formatElapsed(end - start)}</span>;
+}
+
 /** What the turn is doing now: its latest step not yet answered, in plain words. */
 function nowDoing(events: readonly SessionEvent[]): string | null {
   const answered = new Set(events.filter((event): event is ToolResult => event.kind === 'tool-result').map(event => event.toolUseId));
@@ -251,7 +266,7 @@ export function Conversation({
   streaming: string;
 }) {
   const byTurn = new Map(history.map(item => [item.turn, item]));
-  const assistant = session.provider === 'manual' ? 'Reply' : 'Claude';
+  const assistant = session.provider === 'manual' ? 'Reply' : 'Claude Code';
   if (session.turns.length === 0) return <p className="text-sm text-muted-foreground">No turns yet.</p>;
   const live = session.turns.some(turn => turn.status === 'running');
   return (
@@ -270,12 +285,13 @@ export function Conversation({
         return (
           <li key={turn.index} className="group/turn grid gap-2">
             <Prompt text={turn.prompt} kind={turn.kind} />
-            <div className="grid gap-2 pl-3">
+            <div className="grid gap-2 border-l-2 border-border pl-3">
               <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                 <SessionStatusIndicator status={status.mark} decorative />
                 <span className="font-medium text-foreground">{assistant}</span>
                 <span>turn {turn.index}</span>
                 <span className={cn(!status.shown && 'sr-only', turn.status === 'failed' && 'text-destructive')}>{status.text}</span>
+                {session.provider !== 'manual' ? <Elapsed startedAt={turn.startedAt} endedAt={turn.endedAt} /> : null}
                 {turn.exitCode !== null && turn.exitCode !== 0 ? <span className="text-destructive">exit {turn.exitCode}</span> : null}
                 {doing ? <span className="min-w-0 truncate">· {doing}</span> : null}
               </div>
@@ -295,7 +311,7 @@ export function Conversation({
               {!running && (reply || session.provider !== 'manual') ? (
                 // Quiet until wanted: shown on hover or keyboard focus, always on touch screens, and kept while raw output is open.
                 <div className="flex flex-wrap items-center gap-1 text-xs opacity-0 transition-opacity group-hover/turn:opacity-100 focus-within:opacity-100 has-[details[open]]:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
-                  {reply ? <CopyButton value={reply} label={`Copy ${assistant === 'Claude' ? 'Claude’s reply' : 'the reply'}, turn ${turn.index}`} /> : null}
+                  {reply ? <CopyButton value={reply} label={`Copy ${assistant === 'Claude Code' ? 'Claude’s reply' : 'the reply'}, turn ${turn.index}`} /> : null}
                   {session.provider !== 'manual' ? <RawOutput sessionId={session.id} turn={turn.index} /> : null}
                   {facts ? <span className="px-1.5 text-muted-foreground">{facts}</span> : null}
                 </div>

@@ -47,7 +47,7 @@ async function newTerminal(page: Page) {
 test('the sidebar Workspace link keeps the task you are on, and starts nothing', async ({ page }) => {
   const { task, project } = await seed(page, 'Sessions Elm', { task: { title: 'Elm task' } });
   await page.goto(`/tasks/${task!.id}`);
-  await sidebar(page).getByRole('link', { name: 'Workspace', exact: true }).click();
+  await sidebar(page).getByRole('link', { name: 'Terminal', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/terminals\\?task=${task!.id}`));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Terminal: Elm task');
   await expect(page.getByRole('button', { name: /^Choose project and task: Sessions Elm \/ Elm task/ })).toBeVisible();
@@ -55,7 +55,7 @@ test('the sidebar Workspace link keeps the task you are on, and starts nothing',
 
   // From the project page, the project's most recently used task opens.
   await page.goto(`/projects/${project.id}`);
-  await sidebar(page).getByRole('link', { name: 'Workspace', exact: true }).click();
+  await sidebar(page).getByRole('link', { name: 'Terminal', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/terminals\\?task=${task!.id}`));
   expect(await terminalsOf(page, task!.id)).toHaveLength(0);
 });

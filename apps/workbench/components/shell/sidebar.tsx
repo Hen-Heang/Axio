@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Suspense, type MouseEvent } from 'react';
-import { FolderGit2, History, House, ListTodo, Plus, Search, Settings, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { FolderGit2, History, House, Plus, Search, Settings, SquareTerminal, type LucideIcon } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { openSettings } from '@/components/settings/settings-dialog';
 import { terminalHref } from '@/lib/terminal-session';
 import { openPalette } from './command-palette';
+import { NEW_SESSION } from './global-shortcuts';
 import { ProjectTree } from './project-tree';
 
 interface Item {
@@ -20,19 +21,21 @@ interface Item {
 }
 
 /*
- * The sidebar, top to bottom: New session and Search; Home, Workspace (the Terminal
- * workspace, reopening the task you were on) and Tasks; then Projects, with each
+ * The sidebar, top to bottom: New session and Search; Home and Terminal (the terminal
+ * workspace, reopening the task you were on); then Projects, with an Add project
+ * button beside the heading and a menu on each project, and with each
  * project's tasks and, under each task, its AI sessions and running terminals, so every
  * session appears in one place; then terminals that stopped recently. At the bottom:
  * History (past AI conversations) and Settings, which opens over the current screen.
  *
- * The Prompt Library and the engineering reference are reached from Search (⌘K), from
+ * Every task is listed under its project, and all of them on /tasks, reached from Home's
+ * "View all" and from Search. The Prompt Library and the engineering reference are
+ * reached from Search (⌘K), from
  * Quick Start, and from Settings → About; the theme is in Settings → Appearance.
  */
 const MAIN: Item[] = [
   { label: 'Home', Icon: House, href: '/', match: path => path === '/' },
-  { label: 'Workspace', Icon: SquareTerminal, href: '/terminals', match: path => path === '/terminals', title: 'Workspace: terminals for the task you are on' },
-  { label: 'Tasks', Icon: ListTodo, href: '/tasks', match: path => path === '/tasks' },
+  { label: 'Terminal', Icon: SquareTerminal, href: '/terminals', match: path => path === '/terminals', title: 'Terminal: the terminals of the task you are on' },
 ];
 
 /** The project tree has no room in the icon rail; one icon opens the projects screen. */
@@ -84,8 +87,15 @@ export function SidebarNav() {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="grid gap-1 px-3 pb-2 collapsed:justify-items-center collapsed:px-0">
         <Link
-          href="/"
-          title="New session"
+          href="/?new=1"
+          title="New session (Alt+N)"
+          aria-keyshortcuts="Alt+N"
+          onClick={event => {
+            // Already on Home: focus its composer rather than reloading the page.
+            if (window.location.pathname !== '/' || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            window.dispatchEvent(new Event(NEW_SESSION));
+          }}
           className="flex h-8 items-center gap-2 rounded-md border border-sidebar-border bg-background/70 px-2 text-sm font-medium outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring collapsed:size-8 collapsed:justify-center collapsed:px-0"
         >
           <Plus className="size-4 shrink-0" aria-hidden />

@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { CopyButton } from '@/components/copy-button';
+import { openAddProject } from '@/components/add-project-dialog';
+import { KeyboardHelp } from '@/components/keyboard-help';
 import { setPreference, usePreference } from '@/components/shell/preferences';
 import { SessionStatusIndicator } from '@/components/session-status-indicator';
 import { TerminalView } from '@/components/terminal-view';
@@ -483,7 +485,7 @@ function NoTask({ projects, tasks, recent, initialProject, onChoose }: {
           <SquareTerminal className="size-6 text-muted-foreground" aria-hidden />
           <p className="text-sm font-medium">{t('terminalWorkspace.noProject')}</p>
           <p className="text-xs text-muted-foreground">{t('terminalWorkspace.noProjectHint')}</p>
-          <Link href="/projects" className="inline-flex h-8 items-center rounded-md border px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">{t('terminalWorkspace.registerProject')}</Link>
+          <button type="button" onClick={openAddProject} className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-3.5" aria-hidden />{t('terminalWorkspace.registerProject')}</button>
         </div>
       </div>
     );
@@ -828,7 +830,6 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
               <button type="button" onClick={() => void startShell()} disabled={full} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--term-accent)] px-3 text-sm font-medium text-[#0b0e14] outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
                 <SquareTerminal className="size-4" aria-hidden />{t('terminalWorkspace.startShell')}
               </button>
-              <p className="text-xs text-[var(--term-muted)]">{t('terminalWorkspace.emptyHint')}</p>
             </div>
           </div>
         ) : (
@@ -894,7 +895,12 @@ export function TerminalWorkspace({ projects, tasks }: { projects: WorkspaceProj
       </div>
 
       <StatusBar connection={task ? connection : null} counts={task ? counts : null} cwd={activeItem?.cwd ?? project?.root ?? null}>
-        <span className="hidden lg:inline">{t('terminalWorkspace.keys')}</span>
+        <KeyboardHelp shortcuts={[
+          { keys: 'Alt+1–4', action: t('terminalWorkspace.keySwitch') },
+          { keys: 'Stop', action: t('terminalWorkspace.keyStop') },
+          { keys: 'Close', action: t('terminalWorkspace.keyClose') },
+          { keys: '…', action: t('terminalWorkspace.keyOther') },
+        ]} />
         <span title={t('terminalWorkspace.note')} className="flex items-center gap-1">
           <Info className="size-3" aria-hidden />
           <span>{t('terminalWorkspace.notSandbox')}</span>

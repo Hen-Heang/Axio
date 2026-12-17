@@ -3,7 +3,7 @@ import { FAKE_CLAUDE, FAKE_SHELL, HOME, ORIGIN, PORT, TOKEN } from './e2e/suppor
 
 const chrome = devices['Desktop Chrome'];
 const everyWidth = /(responsive|accessibility)\.spec\.ts/;
-const once = /(access|engineering|journey|keyboard|shell|sessions|settings|terminals|terminal-sessions|terminal-workspace|files|workspace-views)\.spec\.ts/;
+const once = /(access|add-project|engineering|journey|keyboard|shell|sessions|settings|terminals|terminal-sessions|terminal-workspace|files|workspace-views)\.spec\.ts/;
 
 /**
  * Browser verification for the workbench.
