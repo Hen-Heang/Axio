@@ -25,6 +25,7 @@ import { TrdReview } from './trd-review';
 import { TrdSummary } from './trd-summary';
 import { CriterionText, TrdVerify } from './trd-verify';
 import { RepositoryPanel } from './repository-panel';
+import { setPreference, usePreference } from '@/components/shell/preferences';
 import type { MatchResult } from '@/lib/work/matching';
 import { nextAction, viewFromParam, TRD_VIEWS, TRD_VIEW_LABEL, type TrdView } from '@/lib/work/next-action';
 
@@ -208,7 +209,15 @@ function MapRepository({ record, projects, personal, suggested, current, onDone 
 export function TrdWorkspace(props: TrdWorkspaceProps) {
   const { record, readiness, project, repository, taskExists, sourceActive, sections } = props;
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>(() => viewFromParam(props.initialView));
+  // The view asked for in the link, else the one last used for this TRD in this browser.
+  const viewKey = `axio-trd-view:${record.key}`;
+  const storedView = usePreference(viewKey);
+  const [picked, setPicked] = useState<Tab | null>(props.initialView ? viewFromParam(props.initialView) : null);
+  const tab = picked ?? viewFromParam(storedView);
+  function setTab(view: Tab) {
+    setPicked(view);
+    setPreference(viewKey, view);
+  }
   const [branchDetails, setBranchDetails] = useState(false);
   const [remapping, setRemapping] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);

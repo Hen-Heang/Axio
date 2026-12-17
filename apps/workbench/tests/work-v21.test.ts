@@ -22,7 +22,7 @@ test('branch: match, another task, base branch, different; the command is only c
   const other = branchSituation({ current: 'feature/FRD-000000-009/TRD-000000-002/demo', expected, externalId: id });
   assert.equal(other.kind, 'other-task');
   assert.deepEqual(other.otherTasks, ['TRD-000000-002']);
-  assert.match(other.message!, /belongs to another task \(TRD-000000-002\)/);
+  assert.match(other.message!, /may belong to another task \(TRD-000000-002\)/);
   assert.equal(other.command, `git switch ${expected}`);
   assert.equal(branchSituation({ current: 'develop', expected, externalId: id }).kind, 'base');
   assert.equal(branchSituation({ current: 'feature/x', expected, externalId: id }).kind, 'different');
