@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { lifecycleState, ORIGIN, seed, setClaude, unlock } from './support';
+import { lifecycleState, ORIGIN, seed, setClaude, taskTab, unlock } from './support';
 
 /*
  * The slice A scenario in a browser: capture a task, investigate it with an AI
@@ -149,7 +149,11 @@ test('the scenario: investigate, follow up, result, take checks, approve the pla
   await expect(page.getByLabel('Raw output of turn 1')).toContainText('"subtype":"init"');
 
   // The structured result is the assistant's claims, and says so.
-  await page.getByRole('button', { name: 'Produce result' }).click();
+  // Summarize sits in the session's actions and says what it costs before it runs.
+  await page.getByRole('button', { name: 'Session actions' }).click();
+  await page.getByRole('button', { name: /^Summarize/ }).click();
+  await expect(page.getByRole('group', { name: 'Summarize this session' })).toContainText('one more turn on your plan');
+  await page.getByRole('button', { name: 'Summarize', exact: true }).click();
   const result = page.getByRole('region', { name: 'Result' });
   await expect(result).toContainText('Unverified claims');
   await expect(result).toContainText('Add order cancellation');
@@ -209,7 +213,8 @@ test('a failing client is shown as failed, with its own message', async ({ page 
   const conversation = page.getByRole('list', { name: 'Conversation', exact: true });
   await expect(conversation).toContainText('Failed');
   await expect(conversation).toContainText('Fake failure while investigating.');
-  await expect(page.getByRole('region', { name: 'Result' })).toContainText('No structured result yet.');
+  // No empty result section: a result appears once there is one.
+  await expect(page.getByRole('region', { name: 'Result' })).toHaveCount(0);
 });
 
 test('a client that is not signed in cannot be continued', async ({ page }) => {
@@ -220,7 +225,8 @@ test('a client that is not signed in cannot be continued', async ({ page }) => {
   await page.getByRole('button', { name: 'Start with Claude Code' }).click();
   await expect(page.getByRole('list', { name: 'Conversation', exact: true })).toContainText('Please run /login');
   await expect(page.getByText(/never reported a conversation/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
+  // Nothing to continue, so no composer is offered.
+  await expect(page.getByLabel('Message Claude')).toHaveCount(0);
 });
 
 test('a manual session: copy out, paste the reply and the result back', async ({ page }) => {
@@ -234,7 +240,8 @@ test('a manual session: copy out, paste the reply and the result back', async ({
   await page.getByRole('button', { name: 'Record reply' }).click();
   await expect(page.getByRole('list', { name: 'Conversation', exact: true })).toContainText('The service has three states.');
 
-  await page.getByText('Paste a structured result').click();
+  await page.getByRole('button', { name: 'Session actions' }).click();
+  await page.getByRole('button', { name: /^Paste a structured result/ }).click();
   await page.getByLabel('Result JSON').fill('{"goal":"x"}');
   await page.getByRole('button', { name: 'Record result' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('does not have the expected fields');
@@ -247,6 +254,7 @@ test('a manual session: copy out, paste the reply and the result back', async ({
   await expect(page.getByRole('region', { name: 'Result' })).toContainText('Manual goal');
 
   // In the evidence, the result stays the assistant's claim and creates no gate result.
+  await taskTab(page, 'Evidence');
   const claims = page.getByRole('region', { name: 'What the assistant reported' });
   await expect(claims).toContainText('Reported by the assistant · unverified');
   await expect(claims).toContainText('Nothing run');
@@ -422,13 +430,14 @@ test('split view keeps two sessions side by side, each with its own conversation
   const other = await manual(review!.id, 'Review the change independently.');
 
   await page.goto(`/tasks/${work!.id}?session=${main}`);
+  await page.getByRole('button', { name: 'Split view' }).click();
   await page.getByLabel('Open beside').selectOption(other);
   await expect(page).toHaveURL(new RegExp(`\\?session=${main}&beside=${other}$`));
 
   // With the task panel open there is no room for both at 1440 px, and the page says so.
-  await expect(page.getByText(/there is not room to show both here/)).toBeVisible();
+  await expect(page.getByText(/there is no room for both/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'open it on its own' })).toHaveAttribute('href', `/tasks/${review!.id}?session=${other}`);
-  await page.getByRole('button', { name: 'Hide task panel' }).click();
+  await page.getByRole('button', { name: 'Hide task details' }).click();
 
   const besidePane = page.getByRole('region', { name: 'Session beside' });
   await expect(besidePane).toBeVisible();
@@ -460,5 +469,5 @@ test('split view keeps two sessions side by side, each with its own conversation
   // A session that does not exist is not shown.
   await page.goto(`/tasks/${work!.id}?session=${main}&beside=session-0000000000`);
   await expect(page.getByRole('region', { name: 'Session beside' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Show task panel' }).click();
+  await page.getByRole('button', { name: 'Show task details' }).click();
 });

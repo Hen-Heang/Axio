@@ -132,14 +132,14 @@ test('Atlas and Birch keep separate drafts and targets across every view', async
 
   await page.goto(`/tasks/${atlas!.id}?session=${main}&beside=${other}`);
   // Make room for both panes.
-  await page.getByRole('button', { name: 'Hide task panel' }).click();
+  await page.getByRole('button', { name: 'Hide task details' }).click();
   const mainPane = page.getByRole('region', { name: 'AI sessions' });
   const besidePane = page.getByRole('region', { name: 'Session beside' });
   await expect(besidePane.getByText('Different project')).toBeVisible();
   await expect(besidePane.getByText('Birch', { exact: true })).toBeVisible();
   // Each composer names the session it acts on.
-  await expect(mainPane.getByText('To Atlas checkout fails · Atlas')).toBeVisible();
-  await expect(besidePane.getByText('To Birch invoice export · Birch')).toBeVisible();
+  await expect(mainPane.getByText('Composer target: Atlas checkout fails · Atlas')).toBeVisible();
+  await expect(besidePane.getByText('Composer target: Birch invoice export · Birch')).toBeVisible();
 
   await mainPane.getByLabel('Next prompt').fill('Atlas draft: check the payment client');
   await besidePane.getByLabel('Next prompt').fill('Birch draft: confirm the CSV columns');
@@ -164,7 +164,7 @@ test('Atlas and Birch keep separate drafts and targets across every view', async
   await page.goto(`/tasks/${atlas!.id}?session=${main}&view=review`);
   await expect(review).toHaveAttribute('aria-selected', 'true');
   expect(await axe(page), 'review view').toEqual([]);
-  await page.getByRole('button', { name: 'Show task panel' }).click();
+  await page.getByRole('button', { name: 'Show task details' }).click();
 });
 
 test('a running stream keeps one connection while views change, and can still be stopped', async ({ page }) => {
@@ -209,11 +209,16 @@ test('Code shows changed paths and a recorded diff, read-only, with no baseline 
   await page.goto(`/tasks/${task!.id}?view=code`);
 
   await expect(page.getByText(/main/).and(page.locator('.font-mono')).first()).toBeVisible();
-  await expect(page.getByText(/No baseline yet, so these changes may predate this task/)).toBeVisible();
+  // The baseline waits behind one control, and says there is none yet.
+  const baseline = page.locator('summary').filter({ hasText: /^Baseline/ });
+  await expect(baseline).toBeVisible();
+  await baseline.click();
+  await expect(page.getByText(/No baseline yet, so changes shown may predate this task/)).toBeVisible();
+  await baseline.click();
   const files = page.getByRole('list', { name: 'Changed files' });
   await expect(files).toContainText('README.md');
   await expect(files).toContainText('src/main/java/Order.java');
-  await expect(page.getByText('Select a changed file to read its recorded diff.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Select a changed file to read its diff.', { exact: false })).toBeVisible();
 
   await files.getByRole('button', { name: /README\.md/ }).click();
   await expect(page.getByRole('region', { name: 'Unstaged diff' })).toContainText('+A prepared change.');
@@ -380,7 +385,7 @@ test('find in conversation: counts, steps, highlights, and stays on the page', a
   const other = await manualSession(page, birch!.id, 'Check the birch module.', 'Birch has no order code at all.');
   await page.goto(`/tasks/${atlas!.id}?session=${main}&beside=${other}`);
   // Both panes fit once the task panel is hidden.
-  await page.getByRole('button', { name: 'Hide task panel' }).click();
+  await page.getByRole('button', { name: 'Hide task details' }).click();
   const panes = page.getByRole('button', { name: 'Find in conversation' });
   await expect(panes).toHaveCount(2);
 

@@ -1,13 +1,15 @@
 'use client';
 
-import { useState, type ReactNode, type SubmitEvent } from 'react';
+import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Pencil, Undo2 } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import type { AcceptanceCheck, TaskRecord } from '@ax-harness/core';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { Field, FormError, Select, TextArea, TextInput } from '@/components/fields';
 import { send } from '@/lib/client/api';
 import { formatWhen } from '@/lib/format';
+import { EDIT_TASK_EVENT, requestTaskEdit, setTaskEditing, takeTaskEditRequest } from '@/lib/client/task-drawer';
+import type { PhaseOption } from '@/components/task-status';
 
 const STATUSES: TaskRecord['status'][] = ['open', 'blocked', 'done', 'abandoned'];
 const CHECK_STATES: { value: AcceptanceCheck['state']; label: string }[] = [
@@ -19,111 +21,62 @@ const CHECK_STATES: { value: AcceptanceCheck['state']; label: string }[] = [
 
 type DraftCheck = { id?: string; key: string; text: string; state: AcceptanceCheck['state'] };
 
-export interface PhaseOption {
-  id: string;
-  title: string;
-  failurePath: boolean;
-}
+export type { PhaseOption } from '@/components/task-status';
 
 /**
- * The editable part of a task page.
+ * The editable part of the task details drawer.
  *
  * Reading comes first: the server renders the requirement and checks as text, passed
- * in as `children`. "Edit task" swaps them for the form. The one routine action, moving
- * to the next lifecycle state, is a button of its own and needs no form; it is hidden
- * while the form is open so the two cannot overwrite each other's phase.
+ * in as `children`. "Edit task" swaps them for the form; so do the More menu's Edit
+ * task and the empty sections' "Add" actions, through requestTaskEdit. Moving the task
+ * through its lifecycle is the header's job, not this form's routine one.
  */
 export function TaskDetails({ task, phaseOptions, children }: { task: TaskRecord; phaseOptions: PhaseOption[]; children: ReactNode }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(takeTaskEditRequest);
   const [saved, setSaved] = useState<string | null>(null);
 
-  return (
-    <div className="grid grid-cols-1 gap-6">
-      {editing ? (
-        <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground">Finish editing to move the task to another phase.</p>
-      ) : (
-        <NextAction task={task} options={phaseOptions.filter(option => option.id !== task.phase)} />
-      )}
+  useEffect(() => {
+    const open = () => { takeTaskEditRequest(); setSaved(null); setEditing(true); };
+    window.addEventListener(EDIT_TASK_EVENT, open);
+    return () => window.removeEventListener(EDIT_TASK_EVENT, open);
+  }, []);
 
-      <section aria-labelledby="details-heading" className="grid grid-cols-1 gap-3">
-        <div className="flex min-h-8 items-center justify-between gap-3">
-          <h2 id="details-heading" className="text-sm font-semibold">{editing ? 'Edit task' : 'Requirement'}</h2>
-          <div className="flex items-center gap-3">
-            {saved && !editing ? <span role="status" className="text-xs text-muted-foreground">{saved}</span> : null}
-            {editing ? null : (
-              <Button variant="outline" size="sm" onClick={() => { setSaved(null); setEditing(true); }}>
-                <Pencil aria-hidden /> Edit task
-              </Button>
-            )}
-          </div>
+  // The header's lifecycle moves stand down while the form is open.
+  useEffect(() => {
+    setTaskEditing(editing);
+    return () => setTaskEditing(false);
+  }, [editing]);
+
+  return (
+    <section aria-labelledby="details-heading" className="grid grid-cols-1 gap-3">
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <h2 id="details-heading" className="text-sm font-semibold">{editing ? 'Edit task' : 'Requirement'}</h2>
+        <div className="flex items-center gap-3">
+          {saved && !editing ? <span role="status" className="text-xs text-muted-foreground">{saved}</span> : null}
+          {editing ? null : (
+            <Button variant="outline" size="sm" onClick={() => { setSaved(null); setEditing(true); }}>
+              <Pencil aria-hidden /> Edit task
+            </Button>
+          )}
         </div>
-        {editing ? (
-          <TaskEditor
-            task={task}
-            phaseOptions={phaseOptions}
-            onDone={message => { setEditing(false); setSaved(message); }}
-          />
-        ) : children}
-      </section>
-    </div>
+      </div>
+      {editing ? (
+        <TaskEditor
+          task={task}
+          phaseOptions={phaseOptions}
+          onDone={message => { setEditing(false); setSaved(message); }}
+        />
+      ) : children}
+    </section>
   );
 }
 
-function NextAction({ task, options }: { task: TaskRecord; options: PhaseOption[] }) {
-  const router = useRouter();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function move(option: PhaseOption) {
-    setBusy(option.id);
-    setError(null);
-    const result = await send('PATCH', `/api/tasks/${task.id}`, { phase: option.id });
-    setBusy(null);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    router.refresh();
-  }
-
-  const closed = task.status === 'done' || task.status === 'abandoned';
-  const forward = options.filter(option => !option.failurePath);
-  const back = options.filter(option => option.failurePath);
-  // Leaving Plan is the person approving the plan; that decision has its own card in
-  // the conversation, so it is offered there, once.
-  const planDecision = task.phase === 'plan' && task.status === 'open' && forward.length > 0;
-
+/** "+ Add requirement", "+ Add acceptance check": opens the editor, in place of an empty section. */
+export function AddToTask({ children }: { children: ReactNode }) {
   return (
-    <section aria-labelledby="next-heading" className="grid grid-cols-1 gap-3 rounded-lg border bg-card p-4">
-      <h2 id="next-heading" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Next step</h2>
-      {closed ? (
-        <p className="text-sm">This task is {task.status}. Change its status with Edit task to continue working on it.</p>
-      ) : planDecision ? (
-        <p className="text-sm">Decide on the plan in the <span className="font-medium">Approve the plan</span> card below the conversation.</p>
-      ) : options.length === 0 ? (
-        <p className="text-sm">This is the end of the lifecycle. Nothing follows this state.</p>
-      ) : (
-        <>
-          <div className="flex flex-wrap gap-2">
-            {forward.map(option => (
-              <Button key={option.id} onClick={() => move(option)} disabled={busy !== null}>
-                {/* Leaving Plan is the person approving the plan, so the button says so. */}
-                {busy === option.id ? 'Moving…' : <>{task.phase === 'plan' ? 'Approve plan' : `Move to ${option.title}`} <ArrowRight aria-hidden /></>}
-              </Button>
-            ))}
-            {back.map(option => (
-              <Button key={option.id} variant="outline" onClick={() => move(option)} disabled={busy !== null}>
-                <Undo2 aria-hidden /> {busy === option.id ? 'Moving…' : `Return to ${option.title}`}
-              </Button>
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Only the moves the lifecycle permits are offered.{back.length > 0 ? ' Returning is the failure path: use it when this step found a problem.' : ''}
-          </p>
-        </>
-      )}
-      <FormError message={error} />
-    </section>
+    <button type="button" onClick={requestTaskEdit} className="inline-flex min-h-7 items-center gap-1 justify-self-start rounded-md px-1.5 text-sm text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+      <Plus className="size-3.5" aria-hidden /> {children}
+    </button>
   );
 }
 

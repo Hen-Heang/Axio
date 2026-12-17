@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { HOME, ORIGIN, REPOS, advance, breadcrumb, freshRepo, lifecycleState, openRegisterForm, seed, taskTab, unlock } from './support';
+import { HOME, ORIGIN, REPOS, advance, breadcrumb, freshRepo, lifecycleState, openLifecycle, openRegisterForm, seed, taskTab, unlock } from './support';
 
 async function axe(page: Page) {
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
@@ -86,7 +86,8 @@ test('a task goes from creation through edits, and every change survives a reloa
   await expect(main).toContainText('Service layer only.');
   await expect(page.getByLabel('Description')).toHaveCount(0);
   await expect(lifecycleState(page)).toHaveText('Requirement');
-  await expect(page.locator('[aria-current="step"]')).toHaveText('Define');
+  await expect((await openLifecycle(page)).locator('[aria-current="step"]')).toHaveText('Understand');
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Move to Load context' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Edit task' }).click();
@@ -137,7 +138,8 @@ test('a task goes from creation through edits, and every change survives a reloa
   // The next step is one click, without the form.
   await page.getByRole('button', { name: 'Move to Investigate' }).click();
   await expect(lifecycleState(page)).toHaveText('Investigate');
-  await expect(page.locator('[aria-current="step"]')).toHaveText('Investigate');
+  await expect((await openLifecycle(page)).locator('[aria-current="step"]')).toHaveText('Understand');
+  await page.keyboard.press('Escape');
 
   // The project, the project list and the task list summarise the task truthfully.
   await breadcrumb(page).getByRole('link', { name: 'Lifecycle service' }).click();
@@ -269,6 +271,7 @@ test('an approved implementation is compared with its baseline, verified, accept
   await taskTab(page, 'Changes');
   const changes = page.getByRole('region', { name: 'Changes' });
   await changes.getByRole('button', { name: 'Refresh' }).click();
+  await changes.locator('summary').filter({ hasText: /^Baseline/ }).click();
   await expect(changes.getByText(/Compared with the baseline recorded/)).toBeVisible();
   await expect(changes.getByRole('button', { name: /ok\.txt/ })).toContainText('new since baseline');
 
@@ -334,7 +337,7 @@ test('a failure path is offered as a return, separately from the next step', asy
   await advance(page, task!.id, ['load-context', 'investigate', 'plan', 'implement', 'verify']);
   await page.goto(`/tasks/${task!.id}`);
   await expect(page.getByRole('button', { name: 'Move to Review' })).toBeVisible();
-  await page.getByRole('button', { name: 'Return to Implement' }).click();
+  await (await openLifecycle(page)).getByRole('button', { name: 'Return to Implement' }).click();
   await expect(lifecycleState(page)).toHaveText('Implement');
 });
 
@@ -415,7 +418,8 @@ test('decision cards ask for each decision in the conversation, through the cont
   // The lifecycle allows only Plan → Implement, so the card offers no other move.
   await expect(plan.getByRole('button', { name: /^Return to/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Approve plan' })).toHaveCount(1);
-  await expect(page.getByRole('region', { name: 'Next step' })).toContainText('Decide on the plan in the Approve the plan card');
+  // The header offers no quick move in Plan: approving is that card's decision.
+  await expect(page.getByRole('button', { name: /^Move to/ })).toHaveCount(0);
   expect(await axe(page), 'task page with a plan decision').toEqual([]);
   await plan.getByRole('button', { name: 'Approve plan' }).click();
   await expect(lifecycleState(page)).toHaveText('Implement');

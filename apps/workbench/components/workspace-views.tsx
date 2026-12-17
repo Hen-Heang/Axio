@@ -6,6 +6,7 @@ import { ClipboardCheck, Code2, MessagesSquare } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { INSPECTOR_TAB_KEY } from '@/components/shell/preferences';
 import { TaskInspector, type InspectorPanel } from '@/components/task-inspector';
+import { TaskMoreMenu } from '@/components/task-more-menu';
 import { goToView } from '@/lib/client/workspace-view';
 import { t } from '@/lib/i18n';
 import { parseView, VIEW_DESCRIPTION, VIEW_LABEL, VIEW_SHORTCUT, viewForShortcut, WORKSPACE_VIEWS, type WorkspaceView } from '@/lib/workspace-view';
@@ -20,9 +21,6 @@ import { parseView, VIEW_DESCRIPTION, VIEW_LABEL, VIEW_SHORTCUT, viewForShortcut
  */
 
 const ICON: Record<WorkspaceView, typeof Code2> = { code: Code2, agent: MessagesSquare, review: ClipboardCheck };
-
-/** The header lines up with the view's main surface. */
-const HEADER_WIDTH: Record<WorkspaceView, string> = { agent: 'max-w-3xl', code: 'max-w-none', review: 'max-w-4xl' };
 
 const tabId = (view: WorkspaceView) => `workspace-view-tab-${view}`;
 const panelId = (view: WorkspaceView) => `workspace-view-${view}`;
@@ -96,13 +94,13 @@ export function ViewSwitcher() {
             onClick={() => choose(index)}
             onKeyDown={event => onKey(event, index)}
             className={cn(
-              'inline-flex min-h-8 min-w-8 items-center justify-center gap-1.5 rounded-md px-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:px-2.5',
+              'inline-flex min-h-7 min-w-8 items-center justify-center gap-1.5 rounded-md px-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring xl:px-2.5',
               selected ? 'bg-background font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
             )}
           >
             <Icon className="size-4 shrink-0" aria-hidden />
-            {/* The name stays in the accessibility tree on a phone, where only the icon shows. */}
-            <span className="max-sm:sr-only">{VIEW_LABEL[item]}</span>
+            {/* The name stays in the accessibility tree where only the icon shows. */}
+            <span className="max-xl:sr-only">{VIEW_LABEL[item]}</span>
           </button>
         );
       })}
@@ -120,42 +118,62 @@ export function ViewLink({ view, children }: { view: WorkspaceView; children: Re
 }
 
 /**
- * The task page below its header: the chosen view's main surface and the side panel
- * holding what that view treats as secondary. Each record panel appears in one place
- * per view, so no control is ever shown twice.
+ * The task page as an application frame: the header on top, then the chosen view's
+ * surface, the terminal panel docked under it, and the details drawer on the right.
+ * The frame fills the window and never scrolls itself; each view scrolls inside its own
+ * container (the Agent view's conversation has its own), so the header, the composer
+ * and the terminal bar stay where they are. Each drawer panel appears in one place per
+ * view, so no control is ever shown twice.
  */
 export function TaskWorkspaceViews({
-  header, agent, code, review, panels,
+  header, agent, code, review, terminal, panels,
 }: {
-  /** The task's identity, shown above every view. */
+  /** The task's identity, lifecycle and view tabs. */
   header: ReactNode;
   agent: ReactNode;
   code: ReactNode;
   review: ReactNode;
+  /** The bottom terminal panel, kept across views. */
+  terminal?: ReactNode;
   panels: Record<WorkspaceView, InspectorPanel[]>;
 }) {
   const view = useView();
   const surface = (item: WorkspaceView, content: ReactNode, className: string) => (
-    <div role="tabpanel" id={panelId(item)} aria-labelledby={tabId(item)} hidden={view !== item} className={className}>
+    <div role="tabpanel" id={panelId(item)} aria-labelledby={tabId(item)} hidden={view !== item} className={cn(className, 'terminal-max:hidden')}>
       {content}
     </div>
   );
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col xl:flex-row">
-      <div className="@container flex min-w-0 flex-1 flex-col px-4 pt-6 lg:px-6">
-        <div className={cn('mx-auto mb-6 w-full min-w-0', HEADER_WIDTH[view])}>{header}</div>
-        {surface('agent', agent, 'flex min-w-0 flex-1 flex-col')}
-        {surface('code', view === 'code' ? code : null, 'min-w-0 flex-1 pb-8')}
-        {surface('review', view === 'review' ? review : null, 'mx-auto w-full max-w-4xl min-w-0 flex-1 pb-8')}
+    // 3.25 rem is the phone's app bar; from 1024 px the sidebar replaces it.
+    <div className="flex h-[calc(100dvh-3.25rem)] min-h-0 min-w-0 flex-col overflow-hidden lg:h-dvh">
+      {header}
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+          {surface('agent', agent, 'flex min-h-0 min-w-0 flex-1 flex-col')}
+          {surface('code', view === 'code' ? code : null, 'min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 lg:px-6')}
+          {surface('review', view === 'review' ? review : null, 'min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 lg:px-6')}
+          {terminal}
+        </div>
+        <TaskInspector
+          // Each view has its own tab choice; Agent keeps the key it always had.
+          key={view}
+          id="task-panel"
+          storageKey={detailsTabKey(view)}
+          panels={panels[view]}
+        />
       </div>
-      <TaskInspector
-        // Each view has its own tab choice; Agent keeps the key it always had.
-        key={view}
-        id="task-panel"
-        storageKey={view === 'agent' ? INSPECTOR_TAB_KEY : `${INSPECTOR_TAB_KEY}:${view}`}
-        panels={panels[view]}
-      />
     </div>
   );
+}
+
+/** Where the drawer remembers its chosen tab for a view. */
+export function detailsTabKey(view: WorkspaceView): string {
+  return view === 'agent' ? INSPECTOR_TAB_KEY : `${INSPECTOR_TAB_KEY}:${view}`;
+}
+
+/** The header's More menu, aware of the current view's drawer tab. */
+export function TaskMore({ taskId, hasProject }: { taskId: string; hasProject: boolean }) {
+  const view = useView();
+  return <TaskMoreMenu taskId={taskId} hasProject={hasProject} detailsTabKey={detailsTabKey(view)} />;
 }

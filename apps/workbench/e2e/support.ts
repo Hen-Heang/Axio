@@ -92,9 +92,28 @@ export function lifecycleState(page: Page) {
   return page.getByTestId('lifecycle-state');
 }
 
-/** Opens a tab of the task page's side panel: Context, Changes, Evidence or Handoff. */
-export async function taskTab(page: Page, name: 'Context' | 'Changes' | 'Evidence' | 'Handoff'): Promise<void> {
-  const tab = page.getByRole('tablist', { name: 'Task panel' }).getByRole('tab', { name, exact: true });
+/** Opens the header's lifecycle menu: the stages, every state, and the permitted moves. */
+export async function openLifecycle(page: Page) {
+  const menu = page.getByRole('region', { name: 'Task lifecycle' });
+  if (!(await menu.isVisible())) await page.getByRole('button', { name: /^Lifecycle/ }).click();
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Opens the task details drawer if it is closed (it is an overlay below 1280 px). */
+export async function openTaskDetails(page: Page): Promise<void> {
+  const show = page.getByRole('button', { name: 'Show task details' });
+  // Retried, because a refresh after an action can re-render the header mid-check.
+  await expect(async () => {
+    if (await show.isVisible()) await show.click();
+    await expect(page.locator('#task-panel')).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
+
+/** Opens a tab of the task details drawer: Details, Context, Changes, Evidence or Handoff. */
+export async function taskTab(page: Page, name: 'Details' | 'Context' | 'Changes' | 'Evidence' | 'Handoff'): Promise<void> {
+  await openTaskDetails(page);
+  const tab = page.getByRole('tablist', { name: 'Task details' }).getByRole('tab', { name, exact: true });
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }

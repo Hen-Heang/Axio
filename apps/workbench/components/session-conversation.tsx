@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { ArrowDown } from 'lucide-react';
+import { useState } from 'react';
 import type { SessionEvent, SessionRecord } from '@ax-harness/core';
 import type { TurnHistory } from '@/lib/client/types';
 import { cn } from '@ax-harness/reference/lib/utils';
@@ -17,7 +16,8 @@ import { status as statusOf, type Status } from '@/lib/session-status';
  * fold into one line ("3 steps · Reads …/app.ts"), written as plain sentences, and only
  * the group still in progress stays open. A turn's state is a small dot (blue while
  * working, green done, red failed, grey stopped); amber is kept for what waits on you.
- * Copy and the raw output sit in a row that shows on hover or focus. Nothing here is
+ * Copy and the raw output sit in a row that shows on hover or focus (always, in the
+ * Detailed mode, where every tool step is open too). Nothing here is
  * invented: an empty turn says it recorded nothing.
  */
 
@@ -68,12 +68,13 @@ function StepMark({ result, live }: { result: ToolResult | undefined; live: bool
   return <span aria-hidden className="w-3 shrink-0 text-center text-muted-foreground">·</span>;
 }
 
-function ToolGroup({ uses, results, live }: { uses: ToolUse[]; results: Map<string, ToolResult>; live: boolean }) {
+function ToolGroup({ uses, results, live, detailed }: { uses: ToolUse[]; results: Map<string, ToolResult>; live: boolean; detailed: boolean }) {
   const failed = uses.filter(use => results.get(use.id)?.isError).length;
   const latest = uses.at(-1)!;
   return (
-    // Keyed by live, so a group that was open while working folds when the turn ends.
-    <details key={live ? 'live' : 'done'} open={live} className="group/steps text-xs text-muted-foreground">
+    // Keyed by live and mode, so a group that was open while working folds when the turn
+    // ends (in Compact), and switching mode opens or folds every group.
+    <details key={`${live ? 'live' : 'done'}:${detailed ? 'd' : 'c'}`} open={live || detailed} className="group/steps text-xs text-muted-foreground">
       <summary className="flex min-w-0 cursor-pointer select-none items-baseline gap-1.5 rounded py-0.5 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
         <span aria-hidden className="inline-block transition-transform group-open/steps:rotate-90 motion-reduce:transition-none">›</span>
         <span className="shrink-0 font-medium">{uses.length} {uses.length === 1 ? 'step' : 'steps'}</span>
@@ -179,40 +180,6 @@ const TURN_STATUS: Record<TurnStatus, { text: string; mark: Status; shown: boole
   cancelled: { text: 'Stopped', mark: statusOf('stopped', 'Stopped'), shown: true },
 };
 
-/**
- * While a turn streams and the end of the conversation is out of view, one button
- * scrolls to it. An IntersectionObserver decides, so nothing runs per frame or per event.
- */
-function JumpToLatest({ active }: { active: boolean }) {
-  const end = useRef<HTMLDivElement>(null);
-  const [away, setAway] = useState(false);
-  useEffect(() => {
-    const target = end.current;
-    if (!target || !active || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => setAway(!entry!.isIntersecting), { rootMargin: '0px 0px -96px 0px' });
-    observer.observe(target);
-    return () => {
-      observer.disconnect();
-      setAway(false);
-    };
-  }, [active]);
-  return (
-    <>
-      <div ref={end} aria-hidden className="h-px" />
-      {active && away ? (
-        <button
-          type="button"
-          onClick={() => end.current?.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
-          className="sticky bottom-28 z-20 mx-auto inline-flex h-7 items-center gap-1 justify-self-center rounded-full border bg-background px-3 text-xs shadow-sm hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 outline-none"
-        >
-          <ArrowDown className="size-3.5" aria-hidden />
-          Jump to latest
-        </button>
-      ) : null}
-    </>
-  );
-}
-
 /** What the turn is doing now: its latest step not yet answered, in plain words. */
 function nowDoing(events: readonly SessionEvent[]): string | null {
   const answered = new Set(events.filter((event): event is ToolResult => event.kind === 'tool-result').map(event => event.toolUseId));
@@ -242,7 +209,10 @@ export function Conversation({
   liveEvents,
   streaming,
   label = 'Conversation',
+  detailed = false,
 }: {
+  /** Detailed opens every tool step; Compact (the default) folds finished ones. */
+  detailed?: boolean;
   /** The list's accessible name; two conversations on one page need different ones. */
   label?: string;
   session: SessionRecord;
@@ -253,10 +223,8 @@ export function Conversation({
   const byTurn = new Map(history.map(item => [item.turn, item]));
   const assistant = session.provider === 'manual' ? 'Reply' : 'Claude';
   if (session.turns.length === 0) return <p className="text-sm text-muted-foreground">No turns yet.</p>;
-  const live = session.turns.some(turn => turn.status === 'running');
   return (
-    <>
-    <ol className="grid gap-4" aria-label={label}>
+    <ol className="grid gap-5" aria-label={label}>
       {session.turns.map(turn => {
         const running = turn.status === 'running';
         const events = running ? liveEvents : byTurn.get(turn.index)?.events ?? [];
@@ -283,7 +251,7 @@ export function Conversation({
                 block.type === 'text' ? (
                   <Markdown key={index} text={block.text} />
                 ) : block.type === 'tools' ? (
-                  <ToolGroup key={index} uses={block.uses} results={block.results} live={running && index === lastTools} />
+                  <ToolGroup key={index} uses={block.uses} results={block.results} live={running && index === lastTools} detailed={detailed} />
                 ) : (
                   <EventLine key={index} event={block.event} />
                 ))}
@@ -294,7 +262,7 @@ export function Conversation({
               {turn.error ? <p className="text-sm text-destructive">{turn.error}</p> : null}
               {!running && (reply || session.provider !== 'manual') ? (
                 // Quiet until wanted: shown on hover or keyboard focus, always on touch screens, and kept while raw output is open.
-                <div className="flex flex-wrap items-center gap-1 text-xs opacity-0 transition-opacity group-hover/turn:opacity-100 focus-within:opacity-100 has-[details[open]]:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
+                <div className={cn('flex flex-wrap items-center gap-1 text-xs transition-opacity motion-reduce:transition-none', !detailed && 'opacity-0 group-hover/turn:opacity-100 focus-within:opacity-100 has-[details[open]]:opacity-100 [@media(hover:none)]:opacity-100')}>
                   {reply ? <CopyButton value={reply} label={`Copy ${assistant === 'Claude' ? 'Claude’s reply' : 'the reply'}, turn ${turn.index}`} /> : null}
                   {session.provider !== 'manual' ? <RawOutput sessionId={session.id} turn={turn.index} /> : null}
                   {facts ? <span className="px-1.5 text-muted-foreground">{facts}</span> : null}
@@ -305,7 +273,5 @@ export function Conversation({
         );
       })}
     </ol>
-    <JumpToLatest active={live} />
-    </>
   );
 }

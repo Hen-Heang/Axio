@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { ChevronDown, RefreshCw } from 'lucide-react';
 import type { Finding, TaskReviewRecord } from '@ax-harness/core';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { AddFinding, announceReviewChange, FindingList, REVIEW_CHANGED } from '@/components/review-findings';
@@ -191,47 +191,62 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
             Read-only Git snapshot{snapshot?.branch ? ` · ${snapshot.branch}` : ''}{snapshot?.head ? ` · ${snapshot.head.slice(0, 8)}` : ''}
           </p>
         </div>
-        <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-md border px-3 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
-          <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
-          Refresh
-        </button>
+        <div className="flex shrink-0 items-start gap-2">
+          {/* The baseline is set up now and then, so its explanation and button wait behind one control. */}
+          <details className="group/baseline relative">
+            <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-md border px-3 text-sm outline-none select-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+              Baseline
+              <span className="text-xs text-muted-foreground">{snapshot?.baseline ? formatWhen(snapshot.baseline.capturedAt) : 'none'}</span>
+              <ChevronDown className="size-3.5 text-muted-foreground transition-transform group-open/baseline:rotate-180 motion-reduce:transition-none" aria-hidden />
+            </summary>
+            <div className="absolute right-0 z-30 mt-1 grid w-80 max-w-[calc(100vw-2rem)] gap-2 rounded-lg border bg-popover p-3 text-xs text-muted-foreground shadow-lg">
+              {snapshot?.baseline ? (
+                <>
+                  <p>Compared with the baseline recorded {formatWhen(snapshot.baseline.capturedAt)}. A baseline shows what changed after it, not who changed it.</p>
+                  {snapshot.baseline.uncompared ? <p>{snapshot.baseline.uncompared} secret-looking path{snapshot.baseline.uncompared === 1 ? ' is' : 's are'} never read, so not compared.</p> : null}
+                  {snapshot.baseline.truncated ? <p>More than 2000 paths changed; the comparison is incomplete.</p> : null}
+                </>
+              ) : (
+                <p>{hasBaseline ? 'The baseline could not be compared with the current tree.' : 'No baseline yet, so changes shown may predate this task.'} Approving an implementation session records one, or record it now.</p>
+              )}
+              <p>Axio only reads Git status and file contents; it never stages, switches, resets or edits files.</p>
+              <div>
+                <Button type="button" size="sm" variant="outline" onClick={() => void recordBaseline()} disabled={baselineBusy}>
+                  {baselineBusy ? 'Recording…' : hasBaseline ? 'Record a new baseline' : 'Record baseline now'}
+                </Button>
+              </div>
+            </div>
+          </details>
+          <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-md border px-3 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+            <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
+            Refresh
+          </button>
+        </div>
       </div>
 
-      {snapshot?.baseline ? (
-        <div className="grid gap-1 text-xs text-muted-foreground">
-          <p>Compared with the baseline recorded {formatWhen(snapshot.baseline.capturedAt)}. A baseline shows what changed after it, not who changed it.</p>
-          {snapshot.baseline.headMoved ? <p className="text-warning">HEAD has moved since the baseline. Committed changes no longer appear here.</p> : null}
-          {snapshot.baseline.uncompared ? <p>{snapshot.baseline.uncompared} secret-looking path{snapshot.baseline.uncompared === 1 ? ' is' : 's are'} never read, so not compared.</p> : null}
-          {snapshot.baseline.truncated ? <p>More than 2000 paths changed; the comparison is incomplete.</p> : null}
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">{hasBaseline ? 'The baseline could not be compared with the current tree.' : 'No baseline yet, so these changes may predate this task.'} Approving an implementation session records one, or record it now. Axio only reads Git status and file contents; it never stages, switches, resets or edits files.</p>
-      )}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" size="sm" variant="outline" onClick={() => void recordBaseline()} disabled={baselineBusy}>
-          {baselineBusy ? 'Recording…' : hasBaseline ? 'Record a new baseline' : 'Record baseline now'}
-        </Button>
-        {snapshot?.baseline ? (
-          <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={onlySinceBaseline} onChange={event => setOnlySinceBaseline(event.target.checked)} />
-            Only changes since the baseline
-          </label>
-        ) : null}
-      </div>
+      {snapshot?.baseline?.headMoved ? <p className="text-xs text-warning">HEAD has moved since the baseline. Committed changes no longer appear here.</p> : null}
+      {snapshot?.baseline && snapshot.changes.length > 0 ? (
+        <label className="flex w-fit items-center gap-2 text-xs">
+          <input type="checkbox" checked={onlySinceBaseline} onChange={event => setOnlySinceBaseline(event.target.checked)} />
+          Only changes since the baseline
+        </label>
+      ) : null}
       <FormError message={baselineError} />
       {error ? <p role="status" className="rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive">{error}</p> : null}
       {loading && !snapshot ? <p role="status" className="text-sm text-muted-foreground">Reading repository status…</p> : null}
 
-      {snapshot ? (
+      {snapshot && snapshot.changes.length === 0 ? (
+        <p role="status" className="rounded-lg border border-dashed px-4 py-6 text-sm text-muted-foreground">No changes in this workspace.</p>
+      ) : null}
+
+      {snapshot && snapshot.changes.length > 0 ? (
         <div className={main ? 'grid min-w-0 gap-4 @3xl:grid-cols-[minmax(15rem,22rem)_minmax(0,1fr)] @3xl:items-start' : 'contents'}>
           <div className="grid min-w-0 gap-3">
             <label className="grid gap-1 text-xs font-medium" htmlFor={`change-search-${taskId}`}>
               Find a changed file
               <input id={`change-search-${taskId}`} value={filter} onChange={event => setFilter(event.target.value)} placeholder="Filter paths" className="min-h-9 min-w-0 rounded-md border bg-background px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring" />
             </label>
-            {snapshot.changes.length === 0 ? (
-              <p className="rounded-lg border px-3 py-4 text-sm text-muted-foreground">No visible working-tree changes.</p>
-            ) : (
+            {(
               <ul aria-label="Changed files" className="grid min-w-0 gap-1 rounded-lg border p-1">
                 {visible.map(change => (
                   <li key={change.path} className="min-w-0">
@@ -279,7 +294,7 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
             </div>
           ) : main ? (
             <p role="status" className="rounded-lg border border-dashed px-4 py-6 text-sm text-muted-foreground">
-              {snapshot.changes.length === 0 ? 'Nothing to inspect: the working tree has no visible changes.' : 'Select a changed file to read its recorded diff. Diffs are read-only; edit in your own editor.'}
+              Select a changed file to read its diff. Read-only: edit in your own editor.
             </p>
           ) : null}
         </div>

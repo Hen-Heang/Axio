@@ -1,15 +1,14 @@
-import { CONTEXT_KEY, INSPECTOR_TAB_KEY, setPreference } from '@/components/shell/preferences';
+import { INSPECTOR_TAB_KEY, setPreference } from '@/components/shell/preferences';
+import { setDrawerOpen } from '@/lib/client/task-drawer';
 
 /**
- * Opens the task panel on one of its tabs (context, changes, evidence, handoff) and
- * moves focus to the tab, so a card's action lands the person where they act.
+ * Opens the task details drawer on one of its tabs and moves focus to the tab, so a
+ * card's action lands the person where they act. Below 1280 px the drawer opens as an
+ * overlay; above, as the column it always is.
  */
-export function openInspectorTab(tab: 'context' | 'changes' | 'evidence' | 'handoff') {
+export function openInspectorTab(tab: 'details' | 'context' | 'changes' | 'evidence' | 'handoff') {
   setPreference(INSPECTOR_TAB_KEY, tab);
-  setPreference(CONTEXT_KEY, 'open');
-  delete document.documentElement.dataset['context'];
-  const panel = document.getElementById('task-panel');
-  panel?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  setDrawerOpen(true);
   // Let the tab render, then put focus on it.
-  window.setTimeout(() => panel?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(), 50);
+  window.setTimeout(() => document.getElementById('task-panel')?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(), 50);
 }

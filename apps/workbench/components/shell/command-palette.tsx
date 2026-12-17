@@ -11,6 +11,7 @@ import { CONTEXT_KEY, setPreference, SIDEBAR_KEY } from './preferences';
 import { setTheme } from './theme-toggle';
 import { openSettings } from '@/components/settings/settings-dialog';
 import { goToView } from '@/lib/client/workspace-view';
+import { toggleDrawer } from '@/lib/client/task-drawer';
 
 /*
  * The command palette: ⌘K / Ctrl+K anywhere, or the Search button. It finds projects,
@@ -47,13 +48,7 @@ function run(entry: PaletteEntry, navigate: (href: string) => void) {
     case 'view-code': goToView('code'); return;
     case 'view-agent': goToView('agent'); return;
     case 'view-review': goToView('review'); return;
-    case 'toggle-task-panel': {
-      const closed = root.dataset['context'] === 'closed';
-      setPreference(CONTEXT_KEY, closed ? 'open' : 'closed');
-      if (closed) delete root.dataset['context'];
-      else root.dataset['context'] = 'closed';
-      return;
-    }
+    case 'toggle-task-panel': toggleDrawer(); return;
   }
   if (entry.href) navigate(entry.href);
 }
