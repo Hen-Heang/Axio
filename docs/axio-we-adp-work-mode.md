@@ -133,15 +133,20 @@ flowchart TB
 
 ## 4. Synchronisation rules
 
-- **Explicit only.** Refresh buttons; no polling, no fetch on page load, no detail
-  loading at startup.
+- **Bounded, never polling (V2.6).** Refresh buttons, plus two automatic read-only
+  calls: entering Work mode refreshes the list **once** when it is older than 15 minutes,
+  and opening a TRD whose details are missing or more than an hour old loads them once.
+  Concurrent requests for the same TRD share one call. Nothing runs on a timer. See
+  [the business workflow](axio-business-workflow.md).
 - **Never overwrites local work.** Notes, mapping, results, review notes and summaries
   survive every refresh (unit- and route-tested).
 - **List rows never erase detail.** A list refresh keeps criteria a detail refresh
   brought.
-- **Changed requirements are flagged.** If a criterion's text changes or a criterion is
-  added or removed, the TRD shows *The acceptance criteria changed*. Results recorded
-  against the old text become **Needs re-verification**, and their evidence is kept.
+- **Changed requirements are flagged.** If a criterion's text, given/expected or *how to
+  verify* changes, or a criterion is added or removed, the TRD shows *Requirement
+  changed. Verify again.* Results recorded for the earlier version become **Needs
+  re-verification**; their evidence is kept as history and never counts for the new
+  version (V2.6, see [verification](axio-verification.md)).
 - **Disappeared TRDs are kept**, marked *No longer assigned*, with their local work.
 - **Duplicates are impossible:** one file per identity, and refresh merges into it.
 - **Memory-only mode:** turn off *Keep TRD text on disk*, and the TRD text lives in memory
@@ -160,7 +165,9 @@ A criterion counts as **verified** only when it is
 
 States are Not tested, Running, Passed, Failed, Blocked (a reason is required),
 Needs re-verification (set by Axio only) and Not applicable (a reason is required).
-Evidence is listed with its kind, newest first, up to 20 per criterion.
+Evidence is listed with its kind, newest first, up to 30 per criterion; evidence for an
+earlier version of the requirement is labelled *Historical* and does not count
+([verification](axio-verification.md)).
 
 - An **AI suggestion** can be recorded, but it never makes a criterion pass. Passed with
   only AI evidence is refused by the server and shown as Not tested.
