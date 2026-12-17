@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ExternalLink, FolderGit2, GitBranch, Plus, RefreshCw } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { cn } from '@ax-harness/reference/lib/utils';
@@ -24,6 +24,9 @@ import { CopyText, TrdContextPanel } from './trd-context';
 import { TrdReview } from './trd-review';
 import { TrdSummary } from './trd-summary';
 import { CriterionText, TrdVerify } from './trd-verify';
+import { RepositoryPanel } from './repository-panel';
+import type { MatchResult } from '@/lib/work/matching';
+import { nextAction, viewFromParam, TRD_VIEWS, TRD_VIEW_LABEL, type TrdView } from '@/lib/work/next-action';
 
 interface ProjectRef { id: string; name: string; root: string }
 interface Repository { available: boolean; branch: string | null; changed: number; more: boolean; reason?: string }
@@ -43,6 +46,10 @@ export interface TrdWorkspaceProps {
   taskExists: boolean;
   sourceActive: boolean;
   sections: ContextSection[];
+  /** The repository match (lib/work/matching.ts). */
+  match: MatchResult;
+  /** The view asked for in the URL (?view=), including the names of the earlier tabs. */
+  initialView?: string | undefined;
 }
 
 const REPOSITORY_REASON: Record<string, string> = {
@@ -52,17 +59,9 @@ const REPOSITORY_REASON: Record<string, string> = {
   'status-unavailable': 'Git status could not be read',
 };
 
-const TABS = ['requirements', 'review', 'verify', 'summary', 'ai'] as const;
-type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { verify: 'Verify', requirements: 'Requirements', review: 'Review', summary: 'Summary', ai: 'AI context' };
-
-/**
- * The tab a TRD opens on: the review when it currently failed, else the requirement, so
- * the person reads what is asked before a large verification table.
- */
-function defaultTab(review: ReviewStatus): Tab {
-  return review.state === 'failed' ? 'review' : 'requirements';
-}
+const TABS = TRD_VIEWS;
+type Tab = TrdView;
+const TAB_LABEL = TRD_VIEW_LABEL;
 
 function Notice({ tone = 'warn', children }: { tone?: 'warn' | 'info'; children: ReactNode }) {
   return (
@@ -209,9 +208,12 @@ function MapRepository({ record, projects, personal, suggested, current, onDone 
 export function TrdWorkspace(props: TrdWorkspaceProps) {
   const { record, readiness, project, repository, taskExists, sourceActive, sections } = props;
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>(() => defaultTab(props.review));
+  const [tab, setTab] = useState<Tab>(() => viewFromParam(props.initialView));
   const [branchDetails, setBranchDetails] = useState(false);
   const [remapping, setRemapping] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const tablistRef = useRef<HTMLDivElement>(null);
+  const autoLoaded = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const tabsId = useId();
@@ -219,13 +221,55 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
   const criteria = remote?.acceptanceCriteria ?? [];
   const branch = branchSituation({ current: repository?.available ? repository.branch : null, expected: remote?.branch, externalId: record.externalId });
 
-  async function refresh() {
-    setBusy('refresh');
+  async function refresh(quiet = false) {
+    setBusy(quiet ? 'loading' : 'refresh');
     setError(null);
     const reply = await send('POST', `/api/work/trds/${record.key}`, {});
     setBusy(null);
-    if (!reply.ok) setError(reply.error);
+    // A quiet load that fails keeps the cached copy; the person can still refresh by hand.
+    if (!reply.ok) setError(quiet ? `Could not load the latest details: ${reply.error} Showing what Axio has.` : reply.error);
     router.refresh();
+  }
+
+  // Opening a TRD loads its requirement and review when only the list row is known, or the
+  // copy is older than an hour. Once per visit; the server joins concurrent requests.
+  const stale = !record.lastSyncedAt || Date.now() - Date.parse(record.lastSyncedAt) > 60 * 60 * 1000;
+  useEffect(() => {
+    if (autoLoaded.current || record.provider === 'manual' || !sourceActive || (record.detailed && !stale)) return;
+    autoLoaded.current = true;
+    void refresh(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record.key]);
+
+  const action = nextAction({
+    loading: busy === 'loading',
+    detailed: record.detailed || record.provider === 'manual',
+    match: props.match.state,
+    criteria: criteria.length,
+    taskExists,
+    reviewFailed: props.review.state === 'failed' && props.unresolvedReview > 0,
+    recorded: Object.keys(record.local.results).length,
+    ready: readiness.ready,
+  });
+
+  function show(view: Tab) {
+    setTab(view);
+    requestAnimationFrame(() => document.getElementById(`${tabsId}-${view}`)?.focus());
+  }
+
+  function runAction() {
+    switch (action.id) {
+      case 'connect': case 'confirm':
+        if (action.id === 'connect' && (props.match.state === 'not-connected')) setRemapping(true);
+        requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>('button, select, input')?.focus());
+        return;
+      case 'requirements': show('overview'); return;
+      case 'open': case 'resume': void openWorkspace(); return;
+      case 'feedback': show('overview'); return;
+      case 'verify': show('verify'); return;
+      case 'report': show('report'); return;
+      default:
+    }
   }
 
   async function openWorkspace() {
@@ -273,15 +317,18 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
               </a>
             ) : null}
             {record.provider !== 'manual' ? (
-              <Button type="button" size="sm" variant="outline" onClick={refresh} disabled={busy !== null || !sourceActive} aria-busy={busy === 'refresh'} title={sourceActive ? 'Read this TRD and its review from WE-ADP again. Your local work is kept.' : 'Its source is not the active one in Settings → Connections.'}>
+              <Button type="button" size="sm" variant="outline" onClick={() => refresh()} disabled={busy !== null || !sourceActive} aria-busy={busy === 'refresh'} title={sourceActive ? 'Read this TRD and its review from WE-ADP again. Your local work is kept.' : 'Its source is not the active one in Settings → Connections.'}>
                 <RefreshCw className={cn('size-4', busy === 'refresh' && 'motion-safe:animate-spin')} aria-hidden />{busy === 'refresh' ? 'Refreshing…' : 'Refresh'}
               </Button>
             ) : null}
-            {project ? (
-              <Button type="button" size="sm" onClick={openWorkspace} disabled={busy !== null}>
+            {project && action.id !== 'open' && action.id !== 'resume' ? (
+              <Button type="button" size="sm" variant="outline" onClick={openWorkspace} disabled={busy !== null}>
                 {taskExists ? 'Resume workspace' : 'Open workspace'}
               </Button>
             ) : null}
+            <Button type="button" size="sm" onClick={runAction} disabled={busy !== null && busy !== 'loading' || action.id === 'loading'} aria-busy={action.id === 'loading'} data-testid="next-action" title={action.hint}>
+              {action.label}
+            </Button>
           </div>
         </div>
         {project && !remapping ? (
@@ -303,7 +350,7 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
       {record.missingSince ? <Notice tone="info">WE-ADP no longer lists this TRD as assigned to you (since {formatWhen(record.missingSince)}). Axio keeps your local work.</Notice> : null}
       {record.requirementsChangedAt ? (
         <Notice>
-          The acceptance criteria changed in WE-ADP ({formatWhen(record.requirementsChangedAt)}). Results recorded against the old text show as Needs re-verification; their evidence is kept.{' '}
+          <span className="font-medium">Requirement changed. Verify again.</span> The acceptance criteria changed in {record.provider === 'manual' ? 'the imported TRD' : 'WE-ADP'} ({formatWhen(record.requirementsChangedAt)}). Results recorded for the earlier version need fresh evidence; the earlier evidence is kept as history. AI context copied before this change is out of date.{' '}
           <button type="button" onClick={acknowledge} className="font-medium underline underline-offset-4">Got it</button>
         </Notice>
       ) : null}
@@ -325,14 +372,21 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
           ) : null}
         </div>
       ) : null}
-      {!record.detailed && record.provider !== 'manual' ? <Notice tone="info">Only the list entry is loaded. Refresh to read the requirement, acceptance criteria and review.</Notice> : null}
-
-      {!project || remapping ? (
-        <MapRepository record={record} projects={props.projects} personal={props.personal} suggested={props.suggested} current={project} onDone={() => { setRemapping(false); router.refresh(); }} />
+      {!record.detailed && record.provider !== 'manual' ? (
+        <Notice tone="info">{busy === 'loading' ? 'Loading the requirement, acceptance criteria and review…' : sourceActive ? 'Only the list entry is loaded. Refresh to read the requirement, acceptance criteria and review.' : 'Only the list entry is cached, and its source is not the active one in Settings → Connections.'}</Notice>
       ) : null}
 
+      <div ref={panelRef} className="grid gap-3">
+        {remapping ? (
+          <MapRepository record={record} projects={props.projects} personal={props.personal} suggested={props.suggested} current={project} onDone={() => { setRemapping(false); router.refresh(); }} />
+        ) : !project || props.match.state === 'missing' || props.match.state === 'conflict' ? (
+          <RepositoryPanel recordKey={record.key} match={props.match} named={record.remote?.externalProjectName ?? record.remote?.repository ?? record.remote?.externalProjectId ?? null} onChoose={() => setRemapping(true)} onDone={() => router.refresh()} />
+        ) : null}
+        {remapping && !project ? <button type="button" onClick={() => setRemapping(false)} className="justify-self-start text-body-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">Back to suggestions</button> : null}
+      </div>
+
       <div>
-        <div role="tablist" aria-label="TRD" className="flex gap-1 overflow-x-auto border-b">
+        <div ref={tablistRef} role="tablist" aria-label="TRD" className="flex gap-1 overflow-x-auto border-b">
           {TABS.map(entry => (
             <button
               key={entry}
@@ -355,15 +409,16 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
             >
               {TAB_LABEL[entry]}
               {entry === 'verify' && criteria.length ? <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{readiness.verified}/{readiness.total}</span> : null}
-              {entry === 'review' && props.unresolvedReview ? <span className="ml-1.5 text-xs text-destructive tabular-nums">{props.unresolvedReview}</span> : null}
-              {entry === 'review' && !props.unresolvedReview && (props.review.state === 'unknown' || props.review.state === 'pending') ? <span className="ml-1.5 text-xs text-amber-700 dark:text-amber-300" title={props.review.reason}>{props.review.state === 'unknown' ? '?' : '…'}</span> : null}
+              {entry === 'overview' && props.unresolvedReview ? <span className="ml-1.5 text-xs text-destructive tabular-nums" title="Review items not addressed">{props.unresolvedReview}</span> : null}
+              {entry === 'overview' && !props.unresolvedReview && (props.review.state === 'unknown' || props.review.state === 'pending') ? <span className="ml-1.5 text-xs text-amber-700 dark:text-amber-300" title={props.review.reason}>{props.review.state === 'unknown' ? '?' : '…'}</span> : null}
             </button>
           ))}
         </div>
         <div id={`${tabsId}-${tab}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`} className="pt-4">
           {tab === 'verify' ? <TrdVerify record={record} readiness={readiness} /> : null}
-          {tab === 'requirements' ? (
-            <div className="grid gap-4">
+          {tab === 'overview' ? (
+            <div className="grid gap-6">
+              {props.review.state === 'failed' ? <TrdReview record={record} status={props.review} /> : null}
               {remote?.revisionReason ? <Notice>Revision reason (WE-ADP): {remote.revisionReason}</Notice> : null}
               <section aria-label="Requirement" className="grid gap-1">
                 <h2 className="text-sm font-semibold">Requirement <span className="font-normal text-muted-foreground">· from {record.provider === 'manual' ? 'manual import' : sourceLabel(record.provider)}</span></h2>
@@ -381,11 +436,16 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
                 {([...relatedDocuments(remote).map(document => [DOCUMENT_LABEL[document.kind], `${document.id}${document.title ? ` ${document.title}` : ''}`] as const), ['Plan status', remote?.planStatus], ['Repository', remote?.repository], ['Branch', remote?.branch], ['Project', remote?.externalProjectName ?? remote?.externalProjectId], ['Due', remote?.dueDate], ['Updated', remote?.updatedAt]] as const)
                   .filter(([, value]) => value).map(([label, value]) => <div key={label} className="contents"><dt className="text-muted-foreground">{label}</dt><dd className="break-words">{value}</dd></div>)}
               </dl>
+              {props.review.state !== 'failed' && props.review.state !== 'none' ? <TrdReview record={record} status={props.review} /> : null}
             </div>
           ) : null}
-          {tab === 'review' ? <TrdReview record={record} status={props.review} /> : null}
-          {tab === 'summary' ? <TrdSummary record={record} /> : null}
-          {tab === 'ai' ? <TrdContextPanel sections={sections} /> : null}
+          {tab === 'report' ? <TrdSummary record={record} /> : null}
+          {tab === 'workspace' ? (
+            <div className="grid gap-4">
+              {record.requirementsChangedAt ? <Notice>The requirement changed after context may have been copied. Copy it again before asking an assistant.</Notice> : null}
+              <TrdContextPanel sections={sections} />
+            </div>
+          ) : null}
         </div>
       </div>
       {!project ? null : !taskExists ? <p className="text-xs text-muted-foreground">Open workspace creates a task in {project.name} with this TRD&apos;s context and criteria. It starts no session and no terminal.</p> : <p className="text-xs text-muted-foreground"><Link href={`/tasks/${record.local.taskId}`} className="underline underline-offset-4">The workspace</Link> holds this TRD&apos;s conversation, terminals and changes.</p>}

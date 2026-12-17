@@ -63,6 +63,19 @@ export interface TrdRow {
   reviewReason: string;
   /** Axio's own activity on this TRD. */
   local: LocalActivity;
+  /** Where its local repository stands (lib/work/matching.ts), with the name to show. */
+  repository?: { state: RepositoryState; name: string | null; module: string | null; root: string | null };
+}
+
+/** The repository column: Connected, Suggested, Needs selection or Missing. */
+export type RepositoryState = 'connected' | 'suggested' | 'needs-selection' | 'missing';
+export const REPOSITORY_STATE_LABEL: Record<RepositoryState, string> = { connected: 'Connected', suggested: 'Suggested', 'needs-selection': 'Needs selection', missing: 'Missing' };
+
+export function repositoryState(match: 'confirmed' | 'suggested' | 'ambiguous' | 'not-connected' | 'missing' | 'conflict'): RepositoryState {
+  if (match === 'confirmed') return 'connected';
+  if (match === 'suggested') return 'suggested';
+  if (match === 'missing' || match === 'conflict') return 'missing';
+  return 'needs-selection';
 }
 
 /**
@@ -88,6 +101,7 @@ export const FILTERS = [
   { id: 'active', label: 'Active', hint: 'WE-ADP status WAIT or RUNNING' },
   { id: 'review', label: 'Review', hint: 'Review failed, pending or resolution unknown, or a revision round; overlaps Active and Completed' },
   { id: 'done', label: 'Completed', hint: 'WE-ADP status DONE' },
+  { id: 'repository', label: 'Needs repository', hint: 'Open TRDs without a confirmed local repository' },
   { id: 'all', label: 'All', hint: 'Every TRD' },
 ] as const;
 export type FilterId = (typeof FILTERS)[number]['id'];
@@ -109,6 +123,7 @@ export function matchesFilter(row: TrdRow, filter: FilterId): boolean {
     case 'active': return status !== 'DONE';
     case 'done': return status === 'DONE';
     case 'review': return reviewAttention(row);
+    case 'repository': return status !== 'DONE' && !!row.repository && row.repository.state !== 'connected';
   }
 }
 
@@ -120,9 +135,13 @@ export function matchesSearch(row: TrdRow, query: string): boolean {
 
 export type SortId = 'updated' | 'due' | 'id';
 
+/** Unfinished work first: a completed TRD never sorts above an open one, whatever the order. */
 export function sortRows(rows: TrdRow[], sort: SortId): TrdRow[] {
-  const copy = [...rows];
-  if (sort === 'id') return copy.sort((a, b) => b.externalId.localeCompare(a.externalId));
-  if (sort === 'due') return copy.sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'));
-  return copy.sort((a, b) => (b.updatedAt ?? b.lastSyncedAt ?? '').localeCompare(a.updatedAt ?? a.lastSyncedAt ?? ''));
+  const done = (row: TrdRow) => (row.status?.toUpperCase() === 'DONE' ? 1 : 0);
+  const order = sort === 'id'
+    ? (a: TrdRow, b: TrdRow) => b.externalId.localeCompare(a.externalId)
+    : sort === 'due'
+      ? (a: TrdRow, b: TrdRow) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999')
+      : (a: TrdRow, b: TrdRow) => (b.updatedAt ?? b.lastSyncedAt ?? '').localeCompare(a.updatedAt ?? a.lastSyncedAt ?? '');
+  return [...rows].sort((a, b) => done(a) - done(b) || order(a, b));
 }

@@ -3,7 +3,7 @@ import { FAKE_CLAUDE, FAKE_SHELL, HOME, ORIGIN, PORT, TOKEN } from './e2e/suppor
 
 const chrome = devices['Desktop Chrome'];
 const everyWidth = /(responsive|accessibility|drawer-layout)\.spec\.ts/;
-const once = /(access|activity|add-project|engineering|journey|keyboard|shell|sessions|settings|terminals|terminal-sessions|terminal-workspace|files|workspace-views|work|isolation)\.spec\.ts/;
+const once = /(access|activity|add-project|engineering|journey|keyboard|shell|sessions|settings|terminals|terminal-sessions|terminal-workspace|files|workspace-views|work|isolation|workflow-repositories)\.spec\.ts/;
 
 /**
  * Browser verification for the workbench.
@@ -47,6 +47,8 @@ export default defineConfig({
     env: {
       AX_WORKBENCH_TOKEN: TOKEN, AX_WORKBENCH_HOME: HOME, NEXT_TELEMETRY_DISABLED: '1',
       AX_WORKBENCH_TEST: '1', AX_WORKBENCH_CLAUDE_BIN: FAKE_CLAUDE, AX_WORKBENCH_TERMINAL_SHELL: FAKE_SHELL,
+      // Serve the build made with the same folder (see next.config.ts), never another process's.
+      ...(process.env['AX_WORKBENCH_DIST_DIR'] ? { AX_WORKBENCH_DIST_DIR: process.env['AX_WORKBENCH_DIST_DIR'] } : {}),
     },
   },
 });
