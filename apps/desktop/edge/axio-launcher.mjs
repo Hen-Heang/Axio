@@ -20,7 +20,7 @@ import { connect, createServer } from 'node:net';
 import { homedir, userInfo } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AXIO_REFUSAL, allDescendants, createHandoff, expandEnv, listenersFrom, mergePath, redact, regValue, tokenFrom } from './lib.mjs';
+import { AXIO_REFUSAL, allDescendants, createHandoff, progressFrom, expandEnv, listenersFrom, mergePath, redact, regValue, tokenFrom } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..', '..', '..');
@@ -152,7 +152,7 @@ function focus(pid) {
 
 // ── The resident launcher ───────────────────────────────────────────────────
 
-const state = { state: 'starting', message: 'Starting the local server', detail: '' };
+const state = { state: 'starting', message: 'Starting the local server…', percent: 4, building: false, detail: '' };
 let secret = null;
 let server = null; // the launch.mjs child
 let browser = null; // the Edge process for our profile, when we know it
@@ -314,7 +314,13 @@ async function becomeResident() {
       for (const line of lines) {
         const found = tokenFrom(line);
         if (found) { secret = found; continue; } // never logged
-        if (/Building /.test(line)) state.message = 'Building Axio (first start after an update)…';
+        const step = progressFrom(line);
+        if (step && state.state === 'starting') {
+          state.message = step.message;
+          // Progress only moves forward, so a late line never sends the bar back.
+          state.percent = Math.max(state.percent ?? 0, step.percent);
+          if ('building' in step) state.building = step.building;
+        }
         if (line.trim()) {
           log(`server: ${line}`);
           tail = [...tail, redact(line)].slice(-6);

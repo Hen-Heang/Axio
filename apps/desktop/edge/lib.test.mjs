@@ -69,7 +69,7 @@ test('a handoff code shows the loading page, then sets the cookie once, and only
     assert.equal(page.status, 200);
     assert.match(page.headers['content-security-policy'], /default-src 'none'/);
     assert.ok(!page.body.includes(SECRET));
-    assert.equal((await get(port, `/s/${code}`)).body, JSON.stringify({ state: 'starting', message: 'Starting', detail: '' }));
+    assert.equal((await get(port, `/s/${code}`)).body, JSON.stringify({ state: 'starting', message: 'Starting', percent: null, building: false, detail: '' }));
     assert.equal((await get(port, `/h/${code}`)).status, 409, 'no cookie before Axio is ready');
 
     status.state = 'ready';
@@ -96,6 +96,50 @@ test('the handoff refuses other host names, unknown and expired codes', async ()
     time += 100;
     assert.equal((await get(port, `/h/${code}`)).status, 404, 'an expired code is refused');
     assert.equal(handoff.pending, 0);
+  } finally {
+    await handoff.close();
+  }
+});
+
+test('build output becomes forward-moving loading steps', async () => {
+  const { progressFrom } = await import('./lib.mjs');
+  // Lines as the launcher log recorded them on 2026-12-17 (ANSI colour kept where Next.js prints it).
+  const lines = [
+    'Building @ax-harness/workbench…',
+    '> next build',
+    '▲ Next.js 16.4.6 (Turbopack)',
+    '  Creating an optimized production build ...',
+    '\u001b[32m✓\u001b[39m Compiled successfully in 5.5s',
+    '  Running TypeScript ...',
+    '  Collecting page data using 13 workers ...',
+    '  Generating static pages using 13 workers (0/20) ...',
+    '  Generating static pages using 13 workers (10/20) ',
+    '✓ Generating static pages using 13 workers (20/20) in 1116ms',
+    '▲ Next.js 16.4.6',
+    '✓ Ready in 188ms',
+  ];
+  const steps = lines.map(progressFrom).filter(Boolean);
+  assert.deepEqual(steps.map(step => step.percent), [12, 18, 50, 52, 70, 75, 83, 90, 92, 97]);
+  assert.ok(steps.slice(0, 8).every(step => step.building), 'build steps show the build hint');
+  assert.equal(steps[8].building, false, 'the server starting hides the build hint');
+  assert.equal(steps[7].message, 'Preparing pages (20/20)…');
+  assert.equal(progressFrom('Building @ax-harness/core…').percent, 8);
+  assert.deepEqual(progressFrom('Build is up to date.'), { message: 'Starting the local server…', percent: 85, building: false });
+  assert.equal(progressFrom('Found 4 warnings while optimizing generated CSS:'), null);
+  assert.equal(progressFrom(`  http://127.0.0.1:4317/unlock?token=${'ab'.repeat(32)}`), null, 'the secret line is never a step');
+});
+
+test('the status the loading page polls carries progress, and never the secret', async () => {
+  const status = { state: 'starting', message: 'Compiling Axio…', percent: 18, building: true };
+  const handoff = createHandoff({ status: () => status, secret: () => SECRET, target: 'http://127.0.0.1:4317' });
+  const port = await handoff.listen();
+  try {
+    const code = handoff.issue().split('/').pop();
+    const body = JSON.parse((await get(port, `/s/${code}`)).body);
+    assert.deepEqual(body, { state: 'starting', message: 'Compiling Axio…', percent: 18, building: true, detail: '' });
+    status.percent = undefined;
+    assert.equal(JSON.parse((await get(port, `/s/${code}`)).body).percent, null, 'unknown progress is null');
+    assert.ok(!(await get(port, '/a/loading.js')).body.includes(SECRET));
   } finally {
     await handoff.close();
   }
