@@ -106,6 +106,22 @@ export function announcedPorts(text: string): number[] {
   return ports;
 }
 
+/**
+ * The environment a project command starts with: the person's own, without Axio's token
+ * and API keys (clientEnvironment), and without what belongs to the Axio server process
+ * itself — its PORT and HOSTNAME, NODE_ENV, Next.js and npm lifecycle variables and
+ * Axio's own settings — so `next dev` does not try Axio's port or run as production.
+ */
+export function serviceEnvironment(source: Environment): Record<string, string | undefined> {
+  const env = clientEnvironment(source);
+  for (const name of Object.keys(env)) {
+    const upper = name.toUpperCase();
+    if (['PORT', 'HOSTNAME', 'NODE_ENV', 'NODE_OPTIONS', 'SERVER_PORT', 'FORCE_COLOR', 'INIT_CWD'].includes(upper)
+      || /^(__NEXT|NEXT_|TURBOPACK|NPM_|AX_WORKBENCH_)/.test(upper)) delete env[name];
+  }
+  return env;
+}
+
 export class ServiceManager {
   private readonly entries = new Map<string, Entry>();
   private readonly approvals: ApprovalStore;
@@ -212,7 +228,7 @@ export class ServiceManager {
   }
 
   private launch(entry: Entry, launch: Launch, cwd: string, port: number | null): void {
-    const env: Record<string, string | undefined> = { ...clientEnvironment(this.env), FORCE_COLOR: '0', NO_COLOR: '1' };
+    const env: Record<string, string | undefined> = { ...serviceEnvironment(this.env), NO_COLOR: '1' };
     if (port !== null && entry.info.service) {
       env['PORT'] = String(port);
       env['SERVER_PORT'] = String(port);

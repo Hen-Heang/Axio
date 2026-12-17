@@ -216,3 +216,13 @@ test('a URL in output is read as a port only for loopback addresses', () => {
   assert.deepEqual(announcedPorts('Tomcat started on port(s): 8081 (http)'), [8081]);
   assert.deepEqual(announcedPorts('see https://example.com:8443/docs and port 22'), []);
 });
+
+test('a service never inherits the Axio server\'s port, mode, token, keys or npm lifecycle', async () => {
+  const { serviceEnvironment } = await import('../lib/server/services');
+  const env = serviceEnvironment({
+    PATH: '/usr/bin', HOME: '/home/me', LANG: 'en_US.UTF-8', JAVA_HOME: '/opt/jdk',
+    PORT: '4317', HOSTNAME: '127.0.0.1', NODE_ENV: 'production', NODE_OPTIONS: '--inspect', __NEXT_PRIVATE_ORIGIN: 'x', NEXT_RUNTIME: 'nodejs',
+    npm_lifecycle_event: 'axio', npm_config_prefix: '/x', AX_WORKBENCH_TOKEN: 'secret', AX_WORKBENCH_HOME: '/data', ANTHROPIC_API_KEY: 'sk-x', OPENAI_API_KEY: 'sk-y',
+  });
+  assert.deepEqual(env, { PATH: '/usr/bin', HOME: '/home/me', LANG: 'en_US.UTF-8', JAVA_HOME: '/opt/jdk' });
+});

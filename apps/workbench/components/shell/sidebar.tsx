@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Suspense, type MouseEvent } from 'react';
-import { ClipboardList, FolderGit2, History, House, Plus, Search, Settings, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { Activity, ClipboardList, FolderGit2, History, House, Plus, Search, Settings, SquareTerminal, type LucideIcon } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { openSettings } from '@/components/settings/settings-dialog';
 import { terminalHref } from '@/lib/terminal-session';
@@ -11,6 +11,8 @@ import { openPalette } from './command-palette';
 import { ModeSwitch, useMode } from './mode-switch';
 import { NEW_SESSION } from './global-shortcuts';
 import { ProjectTree } from './project-tree';
+import { useServices } from '@/components/use-services';
+import { isLive } from '@/lib/services-view';
 
 interface Item {
   label: string;
@@ -22,8 +24,9 @@ interface Item {
 }
 
 /*
- * The sidebar, top to bottom: New session and Search; Home and Terminal (the terminal
- * workspace, reopening the task you were on); then Projects, with an Add project
+ * The sidebar, top to bottom: New session and Search; Home, Running (services and
+ * commands Axio started) and Terminal (the terminal workspace, reopening the task you
+ * were on); then Projects, with an Add project
  * button beside the heading and a menu on each project, and with each
  * project's tasks and, under each task, its AI sessions and running terminals, so every
  * session appears in one place; then terminals that stopped recently. At the bottom:
@@ -36,6 +39,7 @@ interface Item {
  */
 const MAIN: Item[] = [
   { label: 'Home', Icon: House, href: '/', match: path => path === '/' },
+  { label: 'Running', Icon: Activity, href: '/running', match: path => path === '/running', title: 'Running: services and commands Axio started' },
   { label: 'Terminal', Icon: SquareTerminal, href: '/terminals', match: path => path === '/terminals', title: 'Terminal: the terminals of the task you are on' },
 ];
 
@@ -47,7 +51,7 @@ const SETTINGS: Item = { label: 'Settings', Icon: Settings, href: '/settings', m
 
 const ITEM = 'relative flex h-nav items-center gap-2.5 rounded-md px-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring collapsed:justify-center collapsed:px-0';
 
-function NavItem({ item, pathname, onClick }: { item: Item; pathname: string; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void }) {
+function NavItem({ item, pathname, onClick, count }: { item: Item; pathname: string; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void; count?: number }) {
   const { label, Icon, href, match, title } = item;
   const active = match ? match(pathname) : pathname === href;
   return (
@@ -66,6 +70,7 @@ function NavItem({ item, pathname, onClick }: { item: Item; pathname: string; on
       >
         <Icon className="size-4 shrink-0" aria-hidden />
         <span className="truncate collapsed:sr-only">{label}</span>
+        {count ? <span className="ml-auto rounded-full bg-sidebar-accent px-1.5 text-[10px] tabular-nums text-muted-foreground collapsed:hidden">{count}<span className="sr-only"> running</span></span> : null}
       </Link>
     </li>
   );
@@ -85,6 +90,8 @@ function openSettingsDialog(event: MouseEvent<HTMLAnchorElement>) {
 export function SidebarNav() {
   const pathname = usePathname();
   const mode = useMode();
+  const { services } = useServices();
+  const runningCount = services?.filter(service => isLive(service.state)).length ?? 0;
   // Work mode's Home is My TRDs; a new session there starts from a TRD, not a blank composer.
   const main = mode === 'work'
     ? [{ ...MAIN[0]!, label: 'My TRDs', Icon: ClipboardList, title: 'My TRDs: your assigned WE-ADP tasks', match: (path: string) => path === '/' || path.startsWith('/work/') }, ...MAIN.slice(1)]
@@ -124,7 +131,7 @@ export function SidebarNav() {
         <ul className="mb-4 grid grid-cols-1 gap-0.5">
           {main.map(item => (
             // Workspace keeps the task (or project) of the page it is clicked from, else the last one used.
-            <NavItem key={item.label} item={item.href === '/terminals' ? { ...item, href: terminalHref(pathname) } : item} pathname={pathname} />
+            <NavItem key={item.label} item={item.href === '/terminals' ? { ...item, href: terminalHref(pathname) } : item} pathname={pathname} {...(item.href === '/running' ? { count: runningCount } : {})} />
           ))}
         </ul>
         <Suspense fallback={null}>

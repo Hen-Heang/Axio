@@ -17,3 +17,10 @@ test('the suggested name is the folder name, on either platform', () => {
   assert.equal(suggestProjectName('C:\\'), '');
   assert.equal(suggestProjectName(''), '');
 });
+
+test('the example folder follows the computer: no drive letter on a Mac', async () => {
+  const { browserPlatform, exampleFolder } = await import('../lib/add-project');
+  assert.equal(exampleFolder(browserPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36')), '~/Documents/Projects/my-project');
+  assert.equal(exampleFolder(browserPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')), 'D:\\Projects\\my-project');
+  assert.equal(exampleFolder(browserPlatform('Mozilla/5.0 (X11; Linux x86_64)')), '~/projects/my-project');
+});

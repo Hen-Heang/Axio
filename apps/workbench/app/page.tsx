@@ -15,6 +15,7 @@ import { providerStatus, templateSummaries } from '@/lib/server/workspace';
 import { trdRow } from '@/lib/server/work/rows';
 import { pageFilter } from '@/lib/server/work/scope';
 import { MyTrds } from '@/components/work/my-trds';
+import { HomeRunning } from '@/components/running-list';
 
 export const dynamic = 'force-dynamic';
 
@@ -158,6 +159,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 <p className="text-sm text-muted-foreground">{feed.attention.length > 0 ? 'Nothing else open.' : 'No open tasks. Describe one above to start.'}</p>
               )}
             </Section>
+
+            <HomeRunning />
           </>
         )}
       </PageBody>

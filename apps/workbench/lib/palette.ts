@@ -47,6 +47,7 @@ export function paletteEntries(index: PaletteIndex | null, engineering: readonly
     { id: 'cmd:new-session', group: 'Commands', label: 'New session', detail: 'Describe a task on Home and start it (Alt+N)', keywords: 'start create compose task new task', action: 'new-session', href: '/?new=1' },
     { id: 'cmd:add-project', group: 'Commands', label: 'Add project', detail: 'A local folder, by its path', keywords: 'register new repository folder directory open', action: 'add-project' },
     { id: 'cmd:home', group: 'Commands', label: 'Go to Home', href: '/' },
+    { id: 'cmd:running', group: 'Commands', label: 'Go to Running', detail: 'Services and commands Axio started', keywords: 'services dev server stop logs preview port processes', href: '/running' },
     { id: 'cmd:terminals', group: 'Commands', label: 'Open Terminal', detail: 'Full-size terminals for a task (Ctrl+`)', keywords: 'terminal shell powershell console sessions workspace', href: '/terminals' },
     { id: 'cmd:tasks', group: 'Commands', label: 'Go to Tasks', detail: 'Every task, in all projects', keywords: 'list all', href: '/tasks' },
     { id: 'cmd:projects', group: 'Commands', label: 'Go to Projects', detail: 'Manage projects', keywords: 'repositories switch', href: '/projects' },
@@ -77,7 +78,11 @@ export function paletteEntries(index: PaletteIndex | null, engineering: readonly
     })),
   ];
   if (!index) return entries;
-  for (const project of index.projects) entries.push({ id: `project:${project.id}`, group: 'Projects', label: project.name, detail: 'Switch project', keywords: 'switch open', href: `/projects/${project.id}` });
+  for (const project of index.projects) {
+    entries.push({ id: `project:${project.id}`, group: 'Projects', label: project.name, detail: 'Switch project', keywords: 'switch open', href: `/projects/${project.id}` });
+    // Opens the project's actions, where the exact command is shown and confirmed; nothing runs from here.
+    entries.push({ id: `project-run:${project.id}`, group: 'Projects', label: `Run or test ${project.name}`, detail: 'Project actions', keywords: 'run start dev server test build lint preview stop', href: `/projects/${project.id}#actions` });
+  }
   for (const task of index.tasks) {
     entries.push({
       id: `task:${task.id}`, group: 'Tasks', label: task.title,

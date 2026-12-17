@@ -26,3 +26,17 @@ export function suggestProjectName(input: string): string {
   // "C:" alone is a drive, not a folder name.
   return /^[A-Za-z]:$/.test(last) ? '' : last.slice(0, 120);
 }
+
+/** An example folder in the form of the person's own computer, never another platform's. */
+export function exampleFolder(platform: 'windows' | 'mac' | 'linux'): string {
+  if (platform === 'windows') return 'D:\\Projects\\my-project';
+  if (platform === 'mac') return '~/Documents/Projects/my-project';
+  return '~/projects/my-project';
+}
+
+/** The platform a browser reports, for examples only. */
+export function browserPlatform(userAgent: string): 'windows' | 'mac' | 'linux' {
+  if (/Windows/i.test(userAgent)) return 'windows';
+  if (/Mac OS X|Macintosh/i.test(userAgent)) return 'mac';
+  return 'linux';
+}

@@ -14,6 +14,7 @@ import { pageAccess, store, work } from '@/lib/server/context';
 import { OtherMode } from '@/components/other-mode';
 import { pageOtherMode } from '@/lib/server/work/scope';
 import { ProjectScope } from '@/components/work/project-scope';
+import { ProjectActions } from '@/components/project-actions';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Project' };
@@ -41,6 +42,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
               <CopyButton value={project.root} label="Copy repository path" />
             </p>
           </div>
+
+          <ProjectActions projectId={project.id} />
 
           <Section title="Tasks" id="tasks-heading">
             <Unreadable records={unreadable} />

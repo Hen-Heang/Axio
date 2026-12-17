@@ -28,7 +28,7 @@ for (const scheme of ['light', 'dark'] as const) {
     });
 
     // The task page comes last: the editor check below continues on it.
-    for (const path of ['/', '/tasks', '/projects', '/sessions', '/prompts', '/settings', `/projects/${project.id}`, `/tasks/${task!.id}`]) {
+    for (const path of ['/', '/tasks', '/projects', '/running', '/sessions', '/prompts', '/settings', `/projects/${project.id}`, `/tasks/${task!.id}`]) {
       await page.goto(path);
       await page.waitForLoadState('networkidle');
       expect(await violations(page), `${path} (${scheme})`).toEqual([]);
