@@ -554,6 +554,11 @@ The pure logic is in `harness/core/tasks/task.ts`; storage and HTTP are in the a
 - **Origin check**: a request with a foreign `Origin` is refused, and a write without
   any `Origin` is refused.
 - **Cookie**: `HttpOnly`, `SameSite=Strict`. Responses are `no-store`, framing denied.
+- **Project actions and services** (V2.7): only commands suggested from a project's
+  metadata and approved by the person, with no shell, in the registered root, as their
+  own process group; Axio stops only what it started. See
+  [axio-running-services.md](axio-running-services.md) and, for the daily flow and what
+  is still planned, [axio-personal-workflow.md](axio-personal-workflow.md).
 - **Defence in depth**: `proxy.ts` gates every route, and every route handler and page
   that reads records checks again; a test asserts each one does.
 - **Project roots**: absolute, existing, local directories only. Network shares,

@@ -47,7 +47,7 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   each time. See `docs/showcase.md`.
 - The workbench starts the person's own `claude` only on their click, with a fixed
   read-only argument vector, the prompt on stdin, and API keys withheld. Never add
-  shell execution (beyond the task terminals below), request-supplied arguments, `bypassPermissions`/`acceptEdits`,
+  shell execution (beyond the task terminals and approved project actions below), request-supplied arguments, `bypassPermissions`/`acceptEdits`,
   automatic or looping turns, or reads of a client's credential or transcript files.
   An implementation session is therefore always manual: the person approves it, the
   workbench records a working-tree baseline, and the person's own client edits.
@@ -89,6 +89,23 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   computer. Matching a TRD to a repository is deterministic (no AI) and only suggests;
   the person confirms every new mapping. Work and Personal scan folders are kept apart.
   See `docs/axio-repository-matching.md`.
+- **Project actions and services** run, by the person's decision of 2026-12-17 (V2.7),
+  only on a click and only after the person approved the exact command once for that
+  project. Commands are suggested from the project's own metadata, read as data
+  (package.json scripts and lockfiles; Gradle and Maven build files and wrappers), and
+  only fixed names are offered (dev/start/serve, test, build, lint, typecheck, bootRun,
+  spring-boot:run, Maven test/package) — never install, migrate, deploy or publish, nor a
+  script whose body does. An approval keeps a digest of what the command depends on; a
+  change asks again. The command runs in the registered root checked again, with no
+  shell (on Windows a .cmd/.bat runs through `cmd /d /s /c` with validated tokens only),
+  with the token, API keys and the Axio server's own variables withheld, as its own
+  process group. Axio stops only processes it started, never frees a port another
+  program holds, keeps output in memory only, and ends everything when it stops. A
+  service is "running" only once its port answers. A test run here is not verification
+  evidence. See `docs/axio-running-services.md`.
+- **Open in app**: by the same decision, a registered project folder can be opened on a
+  click in Finder or File Explorer, VS Code or IntelliJ IDEA, found only at their usual
+  install locations and started with the folder as the one variable argument, no shell.
 - **WE-ADP TRDs** (Work mode) are readable, by the person's decision of 2026-12-17,
   read-only and off by default: the person picks the source in Settings → Connections
   and enters the endpoint, which is kept in the data home, never in the repository. The
