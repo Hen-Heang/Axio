@@ -37,7 +37,7 @@ export function branchSituation(input: { current: string | null | undefined; exp
   const own = input.externalId.toUpperCase();
   const named = [...new Set((current.match(TRD_NUMBER) ?? []).map(id => id.toUpperCase()))];
   if (named.length > 0 && !named.includes(own)) {
-    return { ...base, kind: 'other-task', otherTasks: named, message: `Current branch belongs to another task (${named.join(', ')}).` };
+    return { ...base, kind: 'other-task', otherTasks: named, message: `Current branch may belong to another task (${named.join(', ')}).` };
   }
   if (BASE.test(current)) {
     return {

@@ -172,10 +172,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 async function WorkHome() {
   const [{ records, unreadable }, status, { projects }] = await Promise.all([work().listRecords(), work().status(), store().listProjects()]);
   const byId = new Map(projects.map(project => [project.id, project]));
+  const matches = await work().matchAll(records);
   return (
     <MyTrds
       unreadable={unreadable}
-      rows={records.map(record => trdRow(record, byId))}
+      rows={records.map(record => trdRow(record, byId, matches.get(record.key)))}
       state={status.state}
       message={status.message}
       demo={status.demo || status.source === 'demo'}

@@ -78,6 +78,17 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   drives. Never files, never file contents (only whether a folder holds `.git`), never
   hidden or system folders, links, junctions, network shares or device paths. It runs no
   program: there is no native folder picker. Adding still records the path only.
+- **Local repositories** can be discovered and matched to TRDs, by the person's decision
+  of 2026-12-17 (V2.6), read-only and only on a click: Projects → Discover walks the scan
+  folders the person added for the current mode (never a drive root or the home folder
+  itself, never through a link or junction, bounded in depth, folders, repositories and
+  time, cancellable) looking for `.git` entries, then reads only Git metadata (HEAD,
+  branch names, the remote reduced to host/path with credentials removed) and module names
+  from settings.gradle, pom.xml and package.json, as data. It runs no git, build tool or
+  repository script, reads no source file, and keeps the index in the data home on this
+  computer. Matching a TRD to a repository is deterministic (no AI) and only suggests;
+  the person confirms every new mapping. Work and Personal scan folders are kept apart.
+  See `docs/axio-repository-matching.md`.
 - **WE-ADP TRDs** (Work mode) are readable, by the person's decision of 2026-12-17,
   read-only and off by default: the person picks the source in Settings → Connections
   and enters the endpoint, which is kept in the data home, never in the repository. The

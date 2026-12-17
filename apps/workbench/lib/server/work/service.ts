@@ -2,10 +2,13 @@ import { readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { isIdentifier } from '@ax-harness/core';
 import { applyResult, readiness, type ResultInput } from '@/lib/work/verification';
+import { revisionSince } from '@/lib/work/revisions';
 import { summaryDraft, type SummaryFormat, type SummaryLanguage } from '@/lib/work/summary';
 import { assembleContext, CONTEXT_PRESETS, contextSections } from '@/lib/work/context';
 import { isFailing, REVIEW_STATE_LABEL, reviewStatus, type ReviewStatus } from '@/lib/work/review-state';
 import type { WorkbenchStore } from '../store';
+import type { RepositoryService } from '../repos/repositories';
+import { matchRepository, type MatchResult, type RepoCandidate } from '@/lib/work/matching';
 import { isExternalId, ProviderError, type ConnectionStatus, type ExternalTask, type ExternalTaskProvider } from './external-task';
 import { McpRelay, validEndpoint } from './mcp-relay';
 import { DemoProvider, WeAdpProvider } from './providers';
@@ -42,6 +45,8 @@ export class WorkService {
   private listing: Promise<WorkResult<{ count: number }>> | null = null;
   private listController: AbortController | null = null;
   private readonly detailing = new Map<string, Promise<WorkResult<WorkRecord>>>();
+  /** The local repository index, for matching and for connecting a discovered repository. */
+  repositories: RepositoryService | null = null;
 
   constructor(readonly work: WorkStore, readonly records: WorkbenchStore, private readonly makeRelay: (endpoint: { url: string; http: boolean }) => McpRelay = endpoint => new McpRelay({ endpoint })) {}
 
@@ -286,26 +291,44 @@ export class WorkService {
    * true) also keeps the choice for every TRD of the same WE-ADP project; false makes it
    * an override for this TRD only. A module must be an existing folder inside the root.
    */
-  async map(key: string, input: { projectId?: unknown; module?: unknown; remember?: unknown; reclassify?: unknown }): Promise<WorkResult<WorkRecord>> {
-    if (typeof input.projectId !== 'string' || !isIdentifier(input.projectId)) return fail(400, 'Choose a registered project.');
-    const project = await this.records.getProject(input.projectId);
-    if (!project) return fail(404, 'That project is not registered.');
+  async map(key: string, input: { projectId?: unknown; repositoryId?: unknown; module?: unknown; remember?: unknown; reclassify?: unknown }): Promise<WorkResult<WorkRecord>> {
     const moduleName = cleanText(input.module, 120) ?? null;
     // A module is a label for a folder inside the root; segments may not start with a dot, so `..` is impossible.
     if (moduleName !== null && !/^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/.test(moduleName)) return fail(400, 'A module is a folder name such as olv-api.');
-    if (!(await this.workProjects()).has(project.id) && input.reclassify !== true) {
+    // A repository discovered in a Work scan folder is registered first; it is Work by where it was found.
+    // Everything that can be refused is checked before it is registered, and it is marked Work at once,
+    // so a refused request never leaves it behind as a Personal project.
+    let discovered = false;
+    if (input.projectId === undefined && input.repositoryId !== undefined) {
+      if (!this.repositories) return fail(409, 'Repository discovery is not available.');
+      const indexed = await this.repositories.indexed(input.repositoryId, 'work');
+      if (!indexed) return fail(404, 'That repository is not in this mode’s index. Discover again.');
+      if (moduleName !== null && !(await moduleFolder(indexed.root, moduleName))) return fail(400, `No folder named ${moduleName} in ${indexed.name}.`);
+      const work = await this.workProjects();
+      const connected = await this.repositories.connect(input.repositoryId, 'work', id => work.has(id));
+      if (!connected.ok) return connected;
+      const marked = await this.setProjectScope(connected.value.id, true);
+      if (!marked.ok) return marked;
+      input = { ...input, projectId: connected.value.id };
+      discovered = true;
+    }
+    if (typeof input.projectId !== 'string' || !isIdentifier(input.projectId)) return fail(400, 'Choose a registered project.');
+    const project = await this.records.getProject(input.projectId);
+    if (!project) return fail(404, 'That project is not registered.');
+    if (!discovered && !(await this.workProjects()).has(project.id) && input.reclassify !== true) {
       return fail(409, `${project.name} is a Personal repository. Choose a Work repository, or move this one to Work explicitly.`);
     }
     if (moduleName !== null && !(await moduleFolder(project.root, moduleName))) return fail(400, `No folder named ${moduleName} in ${project.name}.`);
+    const identity = this.repositories ? await this.repositories.identityOfRoot(project.root) : null;
     const connection = await this.work.getConnection();
     return this.work.exclusive(async () => {
       const record = await this.work.get(key);
       if (!record) return fail(404, 'No such TRD in Axio.');
-      const next = { ...record, local: { ...record.local, projectId: project.id, module: moduleName } };
+      const next = { ...record, local: { ...record.local, projectId: project.id, module: moduleName, repositoryIdentity: identity } };
       await this.work.save(next, connection.cacheRemote);
       const mappings = await this.work.getMappings();
       const mapKey = this.mappingKey(record);
-      if (mapKey && input.remember !== false) mappings.mappings[mapKey] = { projectId: project.id, module: moduleName, confirmedAt: this.work.timestamp() };
+      if (mapKey && input.remember !== false) mappings.mappings[mapKey] = { projectId: project.id, module: moduleName, confirmedAt: this.work.timestamp(), ...(identity ? { identity } : {}) };
       if (!mappings.workProjects.includes(project.id)) mappings.workProjects.push(project.id);
       await this.work.saveMappings(mappings);
       return { ok: true as const, value: next };
@@ -321,7 +344,7 @@ export class WorkService {
     return this.work.exclusive(async () => {
       const record = await this.work.get(key);
       if (!record) return fail(404, 'No such TRD in Axio.');
-      const next = { ...record, local: { ...record.local, projectId: null, module: null } };
+      const next = { ...record, local: { ...record.local, projectId: null, module: null, repositoryIdentity: null } };
       await this.work.save(next, connection.cacheRemote);
       const mapKey = this.mappingKey(record);
       if (forget && mapKey) {
@@ -364,6 +387,49 @@ export class WorkService {
     const mapping = (await this.work.getMappings()).mappings[key];
     if (!mapping || !await this.records.getProject(mapping.projectId)) return null;
     return { projectId: mapping.projectId, module: mapping.module };
+  }
+
+  /**
+   * The repository match for a TRD (lib/work/matching.ts): its confirmed mapping when it
+   * is still valid, else ranked suggestions from Work repositories only. Never applied.
+   */
+  async match(record: WorkRecord): Promise<MatchResult> {
+    return (await this.matchAll([record])).get(record.key)!;
+  }
+
+  /** Matches for many TRDs at once: the candidates are gathered (and their metadata read) once. */
+  async matchAll(records: readonly WorkRecord[]): Promise<Map<string, MatchResult>> {
+    const workProjects = await this.workProjects();
+    const candidates = this.repositories ? (await this.repositories.rows('work', id => workProjects.has(id))).candidates : [];
+    const { mappings } = await this.work.getMappings();
+    return new Map(records.map(record => [record.key, this.matchWith(record, candidates, mappings)]));
+  }
+
+  private matchWith(record: WorkRecord, candidates: RepoCandidate[], mappings: Record<string, { projectId: string; module: string | null; identity?: string }>): MatchResult {
+    const mapKey = this.mappingKey(record);
+    const projectMapping = mapKey ? mappings[mapKey] ?? null : null;
+    return matchRepository({
+      externalId: record.externalId,
+      project: { id: record.remote?.externalProjectId, name: record.remote?.externalProjectName, repository: record.remote?.repository },
+      confirmed: record.local.projectId ? { projectId: record.local.projectId, module: record.local.module, identity: record.local.repositoryIdentity ?? null } : null,
+      projectMapping: projectMapping ? { projectId: projectMapping.projectId, module: projectMapping.module, identity: projectMapping.identity ?? null } : null,
+      rejected: record.local.rejectedRepositories ?? [],
+      candidates,
+    });
+  }
+
+  /** The person turned a suggested repository down for this TRD; it is not suggested again. */
+  async rejectSuggestion(key: string, candidateKey: unknown): Promise<WorkResult<WorkRecord>> {
+    if (typeof candidateKey !== 'string' || !/^(project|repo):[A-Za-z0-9_-]{1,80}$/.test(candidateKey)) return fail(400, 'Choose a suggestion.');
+    const connection = await this.work.getConnection();
+    return this.work.exclusive(async () => {
+      const record = await this.work.get(key);
+      if (!record) return fail(404, 'No such TRD in Axio.');
+      const rejected = [...new Set([...(record.local.rejectedRepositories ?? []), candidateKey])].slice(-20);
+      const next = { ...record, local: { ...record.local, rejectedRepositories: rejected } };
+      await this.work.save(next, connection.cacheRemote);
+      return { ok: true as const, value: next };
+    });
   }
 
   async workProjects(): Promise<Set<string>> {
@@ -421,7 +487,8 @@ export class WorkService {
       if (!record) return fail(404, 'No such TRD in Axio.');
       const criterion = record.remote?.acceptanceCriteria.find(entry => entry.id === criterionId);
       if (!criterion) return fail(404, 'No such acceptance criterion. Refresh the TRD first.');
-      const result = applyResult(record.local.results[criterion.id], input, criterion.text, this.work.timestamp());
+      // The same rules as every other path: evidence must belong to the criterion as it is now.
+      const result = applyResult(record.local.results[criterion.id], input, criterion, this.work.timestamp(), revisionSince(record)[criterion.id]);
       if (!result.ok) return fail(400, result.error);
       const next = { ...record, local: { ...record.local, results: { ...record.local.results, [criterion.id]: result.value } } };
       await this.work.save(next, connection.cacheRemote);
@@ -452,7 +519,8 @@ export class WorkService {
         if (!summary || (summary.language !== 'ko' && summary.language !== 'en') || typeof summary.text !== 'string' || summary.text.length > 8000) return fail(400, 'A summary is text up to 8000 characters in ko or en.');
         local.summary = { language: summary.language, text: summary.text, savedAt: this.work.timestamp() };
       }
-      next = { ...record, local, ...(input.acknowledgeChanges === true ? { requirementsChangedAt: null } : {}) };
+      // Acknowledging keeps when each criterion changed, so earlier evidence still does not count afterwards.
+      next = { ...record, local, ...(input.acknowledgeChanges === true ? { requirementsChangedAt: null, criteriaSince: revisionSince(record) } : {}) };
       await this.work.save(next, connection.cacheRemote);
       return { ok: true as const, value: next };
     });
@@ -465,6 +533,7 @@ export class WorkService {
       title: record.remote?.title ?? record.externalId,
       criteria: record.remote?.acceptanceCriteria ?? [],
       results: record.local.results,
+      since: revisionSince(record),
       notes: record.local.notes,
       unresolvedReview: unresolvedReview(record),
       ...(changedFiles === undefined ? {} : { changedFiles }),
@@ -496,7 +565,7 @@ export function unresolvedReview(record: WorkRecord): number {
 export { isFailing };
 
 export function recordReadiness(record: WorkRecord) {
-  return readiness(record.remote?.acceptanceCriteria ?? [], record.local.results, unresolvedReview(record));
+  return readiness(record.remote?.acceptanceCriteria ?? [], record.local.results, unresolvedReview(record), revisionSince(record));
 }
 
 /**

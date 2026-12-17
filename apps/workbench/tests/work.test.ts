@@ -222,7 +222,7 @@ test('refresh never overwrites local work; a changed criterion needs re-verifica
   const changed = mergeRemote(record, { ...record.remote!, acceptanceCriteria: [{ id: 'AC-01', text: 'Login and 2FA are required' }, record.remote!.acceptanceCriteria[1]!] }, true, new Date().toISOString());
   assert.ok(changed.requirementsChangedAt);
   assert.equal(changed.local.notes, 'my notes');
-  assert.equal(effectiveState(changed.local.results['AC-01'], 'Login and 2FA are required'), 'needs-reverify');
+  assert.equal(effectiveState(changed.local.results['AC-01'], { id: 'AC-01', text: 'Login and 2FA are required' }, changed.criteriaSince?.['AC-01']), 'needs-reverify');
   assert.equal(changed.local.results['AC-01']!.evidence.length, 1, 'the earlier evidence is kept');
 
   // A TRD missing from a later list is marked, never deleted.
@@ -420,8 +420,9 @@ test('connection settings refuse bad input and never return the endpoint', async
 
 const AC = [{ id: 'AC-01', text: 'Authentication required' }, { id: 'AC-02', text: 'Server validation' }, { id: 'AC-03', text: 'Session expiration' }, { id: 'AC-04', text: 'Excel download' }, { id: 'AC-05', text: 'Client validation' }];
 const now = '2026-12-17T00:00:00.000Z';
+const X = { id: 'X', text: 'x' };
 function result(id: string, input: Parameters<typeof applyResult>[1], results: ResultMap) {
-  const applied = applyResult(results[id], input, AC.find(entry => entry.id === id)!.text, now);
+  const applied = applyResult(results[id], input, AC.find(entry => entry.id === id)!, now);
   assert.ok(applied.ok, applied.ok ? '' : applied.error);
   results[id] = applied.value;
 }
@@ -445,15 +446,15 @@ test('a passing build is not acceptance; an AI statement never passes a criterio
   // "BUILD SUCCESSFUL" recorded against one criterion as tool evidence verifies only that one.
   result('AC-01', { state: 'passed', evidence: { kind: 'tool', text: 'BUILD SUCCESSFUL' } }, results);
   assert.equal(readiness(AC, results).ready, false);
-  const ai = applyResult(undefined, { state: 'passed', evidence: { kind: 'ai', text: 'Claude says it works' } }, 'x', now);
+  const ai = applyResult(undefined, { state: 'passed', evidence: { kind: 'ai', text: 'Claude says it works' } }, X, now);
   assert.equal(ai.ok, false);
-  assert.equal(effectiveState({ state: 'passed', evidence: [{ kind: 'ai', text: 'x', at: now }] }, 'x'), 'not-tested');
+  assert.equal(effectiveState({ state: 'passed', evidence: [{ kind: 'ai', text: 'x', at: now }] }, X), 'not-tested');
 });
 
 test('blocked and not applicable need a reason; all resolved is ready; open review items block readiness', () => {
-  assert.equal(applyResult(undefined, { state: 'blocked' }, 'x', now).ok, false);
-  assert.equal(applyResult(undefined, { state: 'not-applicable' }, 'x', now).ok, false);
-  assert.equal(applyResult(undefined, { state: 'needs-reverify' }, 'x', now).ok, false);
+  assert.equal(applyResult(undefined, { state: 'blocked' }, X, now).ok, false);
+  assert.equal(applyResult(undefined, { state: 'not-applicable' }, X, now).ok, false);
+  assert.equal(applyResult(undefined, { state: 'needs-reverify' }, X, now).ok, false);
   const results: ResultMap = {};
   for (const criterion of AC.slice(0, 4)) result(criterion.id, { state: 'passed', evidence: { kind: 'human', text: 'checked' } }, results);
   result('AC-05', { state: 'not-applicable', note: 'No client form in this module' }, results);

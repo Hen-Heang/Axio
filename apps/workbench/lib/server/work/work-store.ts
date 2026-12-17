@@ -4,7 +4,8 @@ import { readBounded, writeAtomic } from '../store';
 import type { ExternalReview, ExternalTask, WorkLocal, WorkRecord } from '@/lib/work/types';
 export type { ReviewNote, WorkLocal, WorkRecord } from '@/lib/work/types';
 import { isExternalId } from './external-task';
-import { textHash, type ResultMap } from '@/lib/work/verification';
+import { criterionRevision, textHash, type ResultMap } from '@/lib/work/verification';
+import { compareCriteria, type PreviousCriterion } from '@/lib/work/revisions';
 
 /**
  * Work-mode records, kept apart from the personal records under `<home>/work/`:
@@ -45,6 +46,8 @@ export interface Mapping {
   projectId: string;
   module: string | null;
   confirmedAt: string;
+  /** The repository identity when confirmed (lib/server/repos/repositories.ts identityOf). */
+  identity?: string;
 }
 
 export interface MappingsFile {
@@ -82,7 +85,7 @@ function validRecord(value: unknown, key: string): value is WorkRecord {
 
 export class WorkStore {
   /** Remote snapshots when they are not cached on disk. Lost when Axio stops, by design. */
-  private readonly memory = new Map<string, { remote: ExternalTask | null; review: ExternalReview | null }>();
+  private readonly memory = new Map<string, { remote: ExternalTask | null; review: ExternalReview | null; previousCriteria?: Record<string, PreviousCriterion> }>();
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(readonly home: string, private readonly now: () => Date = () => new Date()) {}
@@ -170,7 +173,7 @@ export class WorkStore {
     const value = await this.readJson(this.trdFile(key));
     if (!validRecord(value, key)) return null;
     const held = this.memory.get(key);
-    if (value.remote === null && held) return { ...value, remote: held.remote, review: held.review };
+    if (value.remote === null && held) return { ...value, remote: held.remote, review: held.review, ...(held.previousCriteria ? { previousCriteria: held.previousCriteria } : {}) };
     return value;
   }
 
@@ -198,8 +201,11 @@ export class WorkStore {
       await this.write(this.trdFile(record.key), record);
       return;
     }
-    this.memory.set(record.key, { remote: record.remote, review: record.review });
-    await this.write(this.trdFile(record.key), { ...record, remote: null, review: null });
+    this.memory.set(record.key, { remote: record.remote, review: record.review, ...(record.previousCriteria ? { previousCriteria: record.previousCriteria } : {}) });
+    // The previous requirement text is WE-ADP's text too: kept in memory only, like `remote`.
+    const { previousCriteria: _previous, ...rest } = record;
+    void _previous;
+    await this.write(this.trdFile(record.key), { ...rest, remote: null, review: null });
   }
 
   /**
@@ -225,6 +231,8 @@ export class WorkStore {
       schemaVersion: 1, key: recordKey(provider, task.externalId), provider, scope, externalId: task.externalId,
       remote: task, review: null, detailed,
       criteriaHashes: Object.fromEntries(task.acceptanceCriteria.map(criterion => [criterion.id, textHash(criterion.text)])),
+      criteriaRevisions: Object.fromEntries(task.acceptanceCriteria.map(criterion => [criterion.id, criterionRevision(criterion)])),
+      criteriaSince: {},
       requirementsChangedAt: null, firstSeenAt: now, lastSyncedAt: now, missingSince: null, local: emptyLocal(),
     };
   }
@@ -244,29 +252,18 @@ export function mergeRemote(record: WorkRecord, task: ExternalTask, detailed: bo
     // A detail lacks some list-only fields (the design-view link); keep the last known value.
     : { ...task, ...(task.originalUrl === undefined && record.remote?.originalUrl ? { originalUrl: record.remote.originalUrl } : {}) };
   let changed = false;
-  const hashes = { ...record.criteriaHashes };
+  let criteria: Pick<WorkRecord, 'criteriaHashes' | 'criteriaRevisions' | 'criteriaSince' | 'previousCriteria'> = record;
   if (detailed) {
-    const seen = new Set<string>();
-    for (const criterion of task.acceptanceCriteria) {
-      seen.add(criterion.id);
-      const hash = textHash(criterion.text);
-      if (hashes[criterion.id] !== undefined && hashes[criterion.id] !== hash) changed = true;
-      if (hashes[criterion.id] === undefined && record.detailed) changed = true;
-      hashes[criterion.id] = hash;
-    }
-    for (const id of Object.keys(hashes)) {
-      if (!seen.has(id)) {
-        changed = true;
-        delete hashes[id];
-      }
-    }
+    const comparison = compareCriteria(record, task.acceptanceCriteria, now);
+    changed = comparison.changed.length > 0;
+    criteria = { criteriaHashes: comparison.hashes, criteriaRevisions: comparison.revisions, criteriaSince: comparison.since, previousCriteria: comparison.previous };
   }
   return {
     ...record,
+    ...criteria,
     remote,
     review: review === undefined ? record.review : review,
     detailed: record.detailed || detailed,
-    criteriaHashes: hashes,
     requirementsChangedAt: changed ? now : record.requirementsChangedAt,
     lastSyncedAt: now,
     missingSince: null,

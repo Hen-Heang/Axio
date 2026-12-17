@@ -7,6 +7,7 @@ import { WorkbenchStore } from './store';
 import { TerminalManager } from './terminals';
 import { WorkService } from './work/service';
 import { WorkStore } from './work/work-store';
+import { RepositoryService } from './repos/repositories';
 
 /*
  * One store and one session manager per server process, so the write queue and the
@@ -14,7 +15,7 @@ import { WorkStore } from './work/work-store';
  * development server reloads modules; a second manager would lose track of a running
  * client process.
  */
-const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager; __axWorkbenchTerminals?: TerminalManager; __axWorkbenchWork?: WorkService };
+const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager; __axWorkbenchTerminals?: TerminalManager; __axWorkbenchWork?: WorkService; __axWorkbenchRepositories?: RepositoryService };
 
 export function store(): WorkbenchStore {
   shared.__axWorkbenchStore ??= new WorkbenchStore(workbenchHome());
@@ -40,10 +41,17 @@ export function terminals(): TerminalManager {
 export function work(): WorkService {
   if (!shared.__axWorkbenchWork) {
     const service = new WorkService(new WorkStore(workbenchHome()), store());
+    service.repositories = repositories();
     shared.__axWorkbenchWork = service;
     process.once('exit', () => service.stop());
   }
   return shared.__axWorkbenchWork;
+}
+
+/** The local repository index (scan folders, discovered repositories). Local only. */
+export function repositories(): RepositoryService {
+  shared.__axWorkbenchRepositories ??= new RepositoryService(workbenchHome(), store());
+  return shared.__axWorkbenchRepositories;
 }
 
 /**

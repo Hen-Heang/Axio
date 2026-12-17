@@ -2,7 +2,8 @@ import { DOCUMENT_LABEL, relatedDocuments } from './documents';
 import { isFailing, REVIEW_STATE_LABEL, type ReviewStatus } from './review-state';
 import type { WorkRecord } from './types';
 import type { Readiness } from './verification';
-import { VERIFY_LABEL, effectiveState } from './verification';
+import { VERIFY_LABEL, currentEvidence, effectiveState } from './verification';
+import { revisionSince } from './revisions';
 
 /**
  * The context an AI session for a TRD starts from, as named sections the person can
@@ -93,7 +94,10 @@ export function contextSections(input: ContextInput): ContextSection[] {
       `Local verification: ${input.readiness.verified} of ${input.readiness.total} verified (recorded in Axio; not WE-ADP's status).`,
       ...remote.acceptanceCriteria.map(criterion => {
         const result = record.local.results[criterion.id];
-        return `- ${criterion.id}: ${VERIFY_LABEL[effectiveState(result, criterion.text)]}${result?.evidence.at(-1) ? ` — ${result.evidence.at(-1)!.text}` : ''}`;
+        const since = revisionSince(record)[criterion.id];
+        // Evidence for an earlier version of the requirement is never offered as current.
+        const evidence = currentEvidence(result, criterion, since).at(-1);
+        return `- ${criterion.id}: ${VERIFY_LABEL[effectiveState(result, criterion, since)]}${evidence ? ` — ${evidence.text}` : ''}`;
       }),
     ]);
   }

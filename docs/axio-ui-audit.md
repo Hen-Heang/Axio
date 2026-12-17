@@ -164,3 +164,37 @@ after closing them (no shell processes left); 205 MB after 80 view switches and 
 switches, unchanged after the browser closed. The task page made no requests in 30 idle
 seconds. Browser: listeners 387 → 400 after 80 view switches (+13, far fewer than one per switch; growth per round not measured), back to
 387 after a reload. No orphaned node or shell processes after the server stopped.
+
+## V2.6 — simplified business workflow and repository matching (2026-12-17)
+
+Problems found:
+
+- A TRD needed two manual refreshes (the list, then the TRD) before its criteria showed.
+- Five tabs (Requirements, Review, Verify, Summary, AI context) with no hint of what to
+  do next.
+- Connecting a repository meant knowing which local folder a TRD belonged to; the form was
+  shown in full by default.
+- My TRDs did not show which TRDs still had no repository.
+- After a requirement change, saving *Passed* again re-used the old evidence (a business
+  logic bug, fixed in [verification](axio-verification.md)).
+
+What changed:
+
+- One contextual primary button on the TRD page (Connect / Confirm repository, Review
+  requirements, Open / Resume workspace, Review feedback, Verify changes, Generate review
+  summary). No new stepper.
+- Four views: Overview, Workspace, Verify, Report. Old tab names still work in `?view=`;
+  the last view per TRD is remembered in the browser.
+- A compact repository panel with a suggestion and its reasons; the full form is one click
+  away. Projects became repository management (Connected, Available, Needs attention,
+  Discover). No new sidebar item.
+- My TRDs: a small folder mark per row (Connected, Suggested, Needs selection, Missing),
+  a *Needs repository* view, and unfinished work always above completed work.
+- Details load on their own when a TRD is opened; the list refreshes once in the
+  background on entering Work mode when it is stale.
+- Branch notice wording: *Current branch may belong to another task.*
+
+Verified at 1920×1080, 1920×855, 1440×900, 1366×768, 1170×900, 1024×768 and 958×800 (no
+horizontal scroll on the TRD page and Projects; `e2e/workflow-repositories.spec.ts`).
+Screenshots are written by the E2E run to its scratch folder and are not committed: the
+Discover panel shows the tester's local folder paths.

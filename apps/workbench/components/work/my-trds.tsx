@@ -2,13 +2,13 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Download, RefreshCw, Search, Settings2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Download, Folder, FolderCheck, FolderSearch, FolderX, RefreshCw, Search, Settings2 } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { DropdownMenuItem } from '@ax-harness/reference/components/ui/dropdown-menu';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { send } from '@/lib/client/api';
-import { FILTERS, LOCAL_ACTIVITY_LABEL, matchesFilter, matchesSearch, reviewAttention, sortRows, OFFICIAL_STATUS, type FilterId, type SortId, type TrdRow } from '@/lib/work/view';
+import { FILTERS, LOCAL_ACTIVITY_LABEL, matchesFilter, matchesSearch, reviewAttention, sortRows, OFFICIAL_STATUS, REPOSITORY_STATE_LABEL, type FilterId, type SortId, type TrdRow } from '@/lib/work/view';
 import { REVIEW_STATE_LABEL } from '@/lib/work/review-state';
 import { openSettings } from '@/components/settings/settings-dialog';
 import { EmptyState, ErrorState, PageBody, PageHeader, StatusIndicator, Toolbar, type StatusTone } from '@/components/page';
@@ -66,7 +66,26 @@ function LocalProgress({ row }: { row: TrdRow }) {
   );
 }
 
+/** The repository as a small folder icon and a word; the full path is in the tooltip. */
+function RepositoryMark({ row }: { row: TrdRow }) {
+  const repository = row.repository;
+  if (!repository) return null;
+  const Icon = repository.state === 'connected' ? FolderCheck : repository.state === 'suggested' ? FolderSearch : repository.state === 'missing' ? FolderX : Folder;
+  const label = REPOSITORY_STATE_LABEL[repository.state];
+  const name = repository.name ? `${repository.name}${repository.module ? ` / ${repository.module}` : ''}` : null;
+  const title = [`Repository: ${label}`, name, repository.root].filter(Boolean).join('\n');
+  return (
+    <span className={cn('inline-flex min-w-0 items-center gap-1 text-meta', repository.state === 'connected' ? 'text-muted-foreground' : repository.state === 'missing' ? 'text-destructive' : 'text-warning')} title={title} data-repository-state={repository.state}>
+      <Icon className="size-3.5 shrink-0" aria-hidden />
+      <span className="truncate">{repository.state === 'connected' && name ? name : repository.state === 'suggested' && name ? `${label}: ${name}` : label}</span>
+    </span>
+  );
+}
+
 const RECENT_COMPLETED = 5;
+/** Refresh in the background when entering Work mode, at most this often. */
+const BACKGROUND_REFRESH_MS = 15 * 60 * 1000;
+const BACKGROUND_KEY = 'axio-work-background-refresh';
 
 /** Up and Down move between TRD titles, like a list. */
 function moveFocus(event: KeyboardEvent<HTMLTableSectionElement>) {
@@ -115,6 +134,23 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setImporting(true);
   }
+
+  // Entering Work mode shows what Axio has at once, then refreshes the list once in the
+  // background when it is older than 15 minutes. One bounded, read-only request; no polling.
+  const autoRefreshed = useRef(false);
+  useEffect(() => {
+    if (autoRefreshed.current || !configured || state === 'not-configured') return;
+    const last = Math.max(lastSyncedAt ? Date.parse(lastSyncedAt) : 0, Number(sessionStorage.getItem(BACKGROUND_KEY) ?? 0));
+    if (Date.now() - last < BACKGROUND_REFRESH_MS) return;
+    const timer = window.setTimeout(() => {
+      if (autoRefreshed.current) return;
+      autoRefreshed.current = true;
+      sessionStorage.setItem(BACKGROUND_KEY, String(Date.now()));
+      void refresh();
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configured, state, lastSyncedAt]);
 
   const importDialog = <ImportTrdDialog open={importing} onClose={() => { setImporting(false); returnFocus.current?.focus(); }} />;
   const facts = { state, message, demo, configured, lastSyncedAt, syncError, refreshing };
@@ -214,7 +250,7 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
               <tr>
                 <th scope="col" className="w-34 py-2 pr-3 pl-2 font-medium">TRD</th>
                 <th scope="col" className="py-2 pr-3 font-medium">Title</th>
-                <th scope="col" className="hidden w-44 py-2 pr-3 font-medium xl:table-cell">Project</th>
+                <th scope="col" className="hidden w-52 py-2 pr-3 font-medium xl:table-cell">Project / repository</th>
                 <th scope="col" className="w-36 py-2 pr-3 font-medium">Official status</th>
                 <th scope="col" className="hidden w-28 py-2 pr-3 font-medium 2xl:table-cell">Due</th>
                 <th scope="col" className="hidden w-48 py-2 pr-2 font-medium xl:table-cell">Local progress</th>
@@ -243,13 +279,17 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
                         <ReviewNote row={row} />
                         {/* What the hidden columns hold, on narrower windows. */}
                         {project ? <span className="xl:hidden">{project}</span> : null}
+                        <span className="xl:hidden"><RepositoryMark row={row} /></span>
                         {row.local !== 'not-started' ? <span className="xl:hidden">{LOCAL_ACTIVITY_LABEL[row.local]}{row.total ? ` ${row.verified}/${row.total}` : ''}</span> : null}
                         {row.dueDate ? <span className="tabular-nums 2xl:hidden">Due {row.dueDate}</span> : null}
                         {row.requirementsChanged ? <span className="text-warning">Requirements changed</span> : null}
                         {row.missing ? <span>No longer assigned</span> : null}
                       </span>
                     </td>
-                    <td className="hidden truncate py-3 pr-3 align-top text-body-sm text-muted-foreground xl:table-cell" title={project ?? undefined}>{project ?? '—'}</td>
+                    <td className="hidden py-3 pr-3 align-top text-body-sm text-muted-foreground xl:table-cell">
+                      <span className="block truncate" title={project ?? undefined}>{project ?? '—'}</span>
+                      <RepositoryMark row={row} />
+                    </td>
                     <td className="py-3 pr-3 align-top"><OfficialStatus status={row.status} /></td>
                     <td className="hidden py-3 pr-3 align-top text-body-sm text-muted-foreground tabular-nums 2xl:table-cell">{row.dueDate ?? '—'}</td>
                     <td className="hidden py-3 pr-2 align-top xl:table-cell"><LocalProgress row={row} /></td>

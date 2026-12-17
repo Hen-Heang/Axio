@@ -82,12 +82,16 @@ test('Work mode: connect demo, My TRDs, import, map, verify, open workspace, swi
 
   // Open a TRD, read its detail, map the repository.
   await table.getByRole('link', { name: 'DEMO-000000-001' }).click();
+  // Opening a TRD that has only its list row loads its details by itself (read-only).
+  await expect(page.getByRole('region', { name: 'Acceptance criteria' })).toBeVisible();
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-  // A TRD opens on its requirement, rendered as text, with its criteria.
-  await expect(page.getByRole('tab', { name: 'Requirements' })).toHaveAttribute('aria-selected', 'true');
+  // A TRD opens on its overview: the requirement, rendered as text, with its criteria.
+  await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+  // No Work repository yet: the one primary action is to connect one.
+  await expect(page.getByTestId('next-action')).toHaveText('Connect repository');
   await expect(page.getByRole('region', { name: 'Acceptance criteria' }).getByRole('listitem')).toHaveCount(5);
   // AI context: Standard preset by default, copy only, five actions.
-  await page.getByRole('tab', { name: 'AI context' }).click();
+  await page.getByRole('tab', { name: 'Workspace' }).click();
   await expect(page.getByRole('button', { name: /^Standard/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText(/Axio sends nothing/)).toBeVisible();
   for (const action of ['Understand', 'Plan', 'Implement', 'Verify', 'Summarize']) {
@@ -97,7 +101,10 @@ test('Work mode: connect demo, My TRDs, import, map, verify, open workspace, swi
   await expect(page.getByLabel('Context preview')).not.toContainText('Acceptance criteria');
   await page.getByRole('tab', { name: 'Verify' }).click();
   await expect(page.getByRole('list', { name: 'Acceptance criteria' }).getByRole('listitem')).toHaveCount(5);
-  // Connect repository: only Work repositories are offered; there are none yet.
+  // Connect repository: nothing matches, so the compact panel offers to find one.
+  await expect(page.getByTestId('repository-panel')).toContainText('No repository connected.');
+  await page.getByTestId('repository-panel').getByRole('button', { name: 'Find repository' }).click();
+  // Only Work repositories are offered; there are none yet.
   const connect = page.getByTestId('connect-repository');
   await expect(connect.getByRole('combobox', { name: 'Local repository' })).toBeDisabled();
   await expect(connect.getByRole('option', { name: /olv-root/ })).toHaveCount(0);
@@ -138,7 +145,7 @@ test('Work mode: connect demo, My TRDs, import, map, verify, open workspace, swi
   await axe(page, 'TRD page');
 
   // Summary in Korean from recorded evidence only.
-  await page.getByRole('tab', { name: 'Summary' }).click();
+  await page.getByRole('tab', { name: 'Report' }).click();
   await expect(page.getByLabel('Format')).toHaveValue('quick');
   await page.getByRole('button', { name: 'Generate draft' }).click();
   await expect(page.getByLabel('Summary draft')).toHaveValue(/완료 조건 5건 중 1건 확인했습니다/);

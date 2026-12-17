@@ -1,63 +1,58 @@
-import Link from 'next/link';
 import type { Metadata } from 'next';
-import { AddProjectButton } from '@/components/add-project-dialog';
-import { CopyButton } from '@/components/copy-button';
 import { Denied } from '@/components/denied';
-import { EmptyState, PageBody, PageHeader, PageTitle } from '@/components/page';
+import { PageBody, PageHeader, PageTitle } from '@/components/page';
+import { RepositoryManager, type ManagedRepository } from '@/components/repository-manager';
 import { isActive } from '@/components/task-summary';
 import { Unreadable } from '@/components/unreadable';
-import { shortPath } from '@/lib/format';
-import { pageAccess, store } from '@/lib/server/context';
+import { pageAccess, repositories, store, work } from '@/lib/server/context';
 import { pageFilter } from '@/lib/server/work/scope';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Projects' };
 
-export default async function ProjectsPage() {
+/**
+ * Projects: the repositories of the current mode. Connected ones are in use (Work: a TRD
+ * is connected to them; Personal: registered), Available ones can be used, and Needs
+ * attention lists missing folders and look-alikes. Discover searches only the folders the
+ * person adds, on their click.
+ */
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const access = await pageAccess();
   if (!access.ok) return <Denied reason={access.reason} />;
 
-  const [{ projects: all, unreadable }, { tasks, unreadable: unreadableTasks }, { keep }] = await Promise.all([
+  const [{ unreadable }, { tasks, unreadable: unreadableTasks }, { mode, keep }] = await Promise.all([
     store().listProjects(),
     store().listTasks(),
     pageFilter(),
   ]);
-  const projects = all.filter(project => keep(project.id));
-  const openCount = (projectId: string) => tasks.filter(task => task.projectId === projectId && isActive(task)).length;
+  const service = repositories();
+  const [{ rows }, index] = await Promise.all([service.rows(mode, keep), service.read()]);
+  let inUse = new Set<string>();
+  if (mode === 'work') {
+    const [{ records }, mappings] = await Promise.all([work().listRecords(), work().work.getMappings()]);
+    inUse = new Set([...records.map(record => record.local.projectId), ...Object.values(mappings.mappings).map(mapping => mapping.projectId)].filter((id): id is string => !!id));
+  }
+  const managed: ManagedRepository[] = rows.map(row => ({
+    ...row,
+    connected: !!row.projectId && (mode === 'personal' || inUse.has(row.projectId)),
+    openTasks: row.projectId ? tasks.filter(task => task.projectId === row.projectId && isActive(task)).length : 0,
+  }));
+  const lastScan = index.lastScan[mode] ?? null;
 
   return (
     <>
       <PageHeader current="Projects" />
       <PageBody className="grid grid-cols-1 max-w-5xl gap-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <PageTitle description="Local folders your tasks belong to. Adding one saves its path only.">
-            Projects
-          </PageTitle>
-          <AddProjectButton />
-        </div>
+        <PageTitle description={mode === 'work' ? 'Work repositories on this computer. Connect one to a TRD from the TRD itself.' : 'Local folders your tasks belong to. Adding one saves its path only.'}>
+          Projects
+        </PageTitle>
         <Unreadable records={[...unreadable, ...unreadableTasks]} />
-
-        {projects.length === 0 ? (
-          <EmptyState title="No projects yet">Add a local folder to start tasks in it.</EmptyState>
-        ) : (
-          <ul aria-label="Registered projects" className="divide-y rounded-lg border">
-            {projects.map(project => (
-              <li key={project.id} className="flex min-w-0 items-center gap-2 pr-2">
-                <Link
-                  href={`/projects/${project.id}`}
-                  className="grid grid-cols-1 min-w-0 flex-1 gap-0.5 px-3 py-2.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                >
-                  <span className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate font-medium">{project.name}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{openCount(project.id)} open</span>
-                  </span>
-                  <span className="truncate font-mono text-xs text-muted-foreground" title={project.root}>{shortPath(project.root)}</span>
-                </Link>
-                <CopyButton value={project.root} label={`Copy path of ${project.name}`} />
-              </li>
-            ))}
-          </ul>
-        )}
+        <RepositoryManager
+          mode={mode}
+          rows={managed}
+          initialDiscover={(await searchParams).view === 'discover'}
+          scan={{ folders: index.scanFolders.filter(folder => folder.mode === mode).map(({ path, addedAt }) => ({ path, addedAt })), lastScan, running: service.isRunning(mode) }}
+        />
       </PageBody>
     </>
   );

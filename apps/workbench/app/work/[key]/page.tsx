@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
  * mapped to, and Axio's own verification. Opening its workspace creates an ordinary
  * task, so the conversation, terminals and changes are the ones every task has.
  */
-export default async function TrdPage({ params }: { params: Promise<{ key: string }> }) {
+export default async function TrdPage({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ view?: string }> }) {
   const access = await pageAccess();
   if (!access.ok) return <Denied reason={access.reason} />;
   if ((await pageMode()) !== 'work') return <OtherMode owner="work" what="This TRD" />;
@@ -24,7 +24,7 @@ export default async function TrdPage({ params }: { params: Promise<{ key: strin
   const record = await service.get((await params).key);
   if (!record) notFound();
 
-  const [{ projects }, suggested, status, workProjects] = await Promise.all([store().listProjects(), service.suggestedMapping(record), service.status(), service.workProjects()]);
+  const [{ projects }, suggested, status, workProjects, match] = await Promise.all([store().listProjects(), service.suggestedMapping(record), service.status(), service.workProjects(), service.match(record)]);
   const project = record.local.projectId ? projects.find(entry => entry.id === record.local.projectId) ?? null : null;
   const changes = project ? await taskChanges(project, store().home) : null;
   const repository = project
@@ -50,6 +50,8 @@ export default async function TrdPage({ params }: { params: Promise<{ key: strin
           repository={repository}
           taskExists={taskExists}
           sourceActive={record.provider === 'manual' || (status.source === record.provider)}
+          match={match}
+          initialView={(await searchParams).view}
           sections={contextSections({ record, projectName: project?.name ?? null, branch: repository?.branch ?? null, changed: repository?.available ? repository.changed : null, review: recordReview(record), readiness: recordReadiness(record) })}
         />
       </PageBody>

@@ -70,8 +70,13 @@ and validating agent harnesses, MCP, evaluation, and delivery practices.
   imported by hand. Each TRD maps to a registered repository, opens as an ordinary
   Axio task, and has an acceptance-criteria verification table (tool, human and AI
   evidence kept apart; an AI statement never counts) and a Korean or English progress
-  draft built only from recorded evidence. Tested with synthetic data only; the live
-  connection has not been tested. See [Work mode](docs/axio-we-adp-work-mode.md).
+  draft built only from recorded evidence. Evidence is bound to the requirement version
+  it was recorded for, so a changed criterion needs fresh evidence. V2.6 adds local
+  repository discovery in folders you choose and deterministic, reason-based repository
+  suggestions for each TRD (you confirm every mapping), and one contextual next step per
+  TRD. Tested with synthetic data only; the live connection has not been tested. See
+  [Work mode](docs/axio-we-adp-work-mode.md), [the business workflow](docs/axio-business-workflow.md)
+  and [repository matching](docs/axio-repository-matching.md).
 
 The harness **runs the quality gates a project declares** through
 `ax quality --execute`, and **carries out Git, pull request and deployment plans** a

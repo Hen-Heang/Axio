@@ -11,9 +11,10 @@ import { send } from '@/lib/client/api';
 import { formatWhen } from '@/lib/format';
 import type { AcceptanceCriterion, WorkRecord } from '@/lib/work/types';
 import {
-  EVIDENCE_CATEGORIES, EVIDENCE_CATEGORY_LABEL, EVIDENCE_LABEL, VERIFY_LABEL, countsAsEvidence, effectiveState,
-  type EvidenceCategory, type EvidenceKind, type Readiness, type VerifyState,
+  EVIDENCE_CATEGORIES, EVIDENCE_CATEGORY_LABEL, EVIDENCE_LABEL, STALE_EVIDENCE_ERROR, VERIFY_LABEL, countsAsEvidence, currentEvidence, effectiveState,
+  evidenceIsCurrent, type EvidenceCategory, type EvidenceKind, type Readiness, type VerifyState,
 } from '@/lib/work/verification';
+import { revisionSince } from '@/lib/work/revisions';
 import { JunitImport } from './junit-import';
 
 const STATE_ICON: Record<VerifyState, { Icon: LucideIcon; className: string }> = {
@@ -49,10 +50,40 @@ function headline(criterion: AcceptanceCriterion): string {
   return criterion.expected ?? criterion.text;
 }
 
+/**
+ * A criterion whose requirement changed since it was verified: the notice, and the
+ * earlier text when Axio kept it, so the person can see what changed before verifying again.
+ */
+function ChangedRequirement({ record, criterion }: { record: WorkRecord; criterion: AcceptanceCriterion }) {
+  const [showPrevious, setShowPrevious] = useState(false);
+  const previous = record.previousCriteria?.[criterion.id];
+  return (
+    <div className="grid gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm" data-testid="requirement-changed">
+      <p className="flex items-start gap-2 font-medium"><RotateCcw className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />Requirement changed. Verify again.</p>
+      <p className="text-body-sm text-muted-foreground">Earlier evidence is kept below as history and does not count. Attach new evidence for the current requirement.</p>
+      {previous ? (
+        <div className="grid gap-1">
+          <button type="button" aria-expanded={showPrevious} onClick={() => setShowPrevious(value => !value)} className="justify-self-start text-body-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {showPrevious ? 'Hide previous requirement' : 'View previous requirement'}
+          </button>
+          {showPrevious ? (
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-body-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
+              <dt className="text-muted-foreground">Previous</dt><dd className="text-ko break-words line-through decoration-muted-foreground/60">{previous.expected ?? previous.text}</dd>
+              {previous.verifyMethod ? <><dt className="text-muted-foreground">Previous check</dt><dd className="text-ko break-words">{previous.verifyMethod}</dd></> : null}
+              <dt className="text-muted-foreground">Replaced</dt><dd>{formatWhen(previous.replacedAt)}</dd>
+            </dl>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 const SETTABLE: VerifyState[] = ['not-tested', 'running', 'passed', 'failed', 'blocked', 'not-applicable'];
 
-function EditResult({ record, id, onDone }: { record: WorkRecord; id: string; onDone: () => void }) {
+function EditResult({ record, criterion, since, onDone }: { record: WorkRecord; criterion: AcceptanceCriterion; since?: string | undefined; onDone: () => void }) {
   const router = useRouter();
+  const id = criterion.id;
   const ids = { state: useId(), kind: useId(), category: useId(), evidence: useId(), note: useId() };
   const previous = record.local.results[id];
   const [state, setState] = useState<VerifyState>(previous && previous.state !== 'needs-reverify' ? previous.state : 'passed');
@@ -62,6 +93,10 @@ function EditResult({ record, id, onDone }: { record: WorkRecord; id: string; on
   const [note, setNote] = useState(previous?.note ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Passed needs evidence for the requirement as it is now: what is already recorded for it, or new evidence here.
+  const hasCurrent = currentEvidence(previous, criterion, since).length > 0;
+  const needsNew = state === 'passed' && !hasCurrent && !evidence.trim();
+  const stale = needsNew && !!previous?.evidence.some(countsAsEvidence);
 
   async function save() {
     setBusy(true);
@@ -109,11 +144,12 @@ function EditResult({ record, id, onDone }: { record: WorkRecord; id: string; on
           <TextArea id={ids.note} value={note} onChange={event => setNote(event.target.value)} className="min-h-16 text-foreground" />
         </label>
       ) : null}
+      {stale ? <p className="text-meta text-warning" role="note">{STALE_EVIDENCE_ERROR}</p> : null}
       {state === 'passed' && kind === 'ai' ? <p className="text-meta text-warning">An AI statement is kept as a suggestion and does not count as evidence. Passed needs tool-observed or human-confirmed evidence.</p> : null}
       {state === 'passed' && (category === 'gradle-build' || category === 'maven-build') ? <p className="text-meta text-warning">A successful build shows the code compiles, not that this criterion is met. Add a test result or a check you made.</p> : null}
       <FormError message={error} />
       <div className="flex gap-2">
-        <Button type="button" size="sm" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save result'}</Button>
+        <Button type="button" size="sm" onClick={save} disabled={busy || needsNew} title={needsNew ? 'Passed needs evidence for the current requirement.' : undefined}>{busy ? 'Saving…' : 'Save result'}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
       </div>
     </div>
@@ -137,7 +173,8 @@ type ViewId = (typeof VIEWS)[number]['id'];
  */
 export function TrdVerify({ record, readiness }: { record: WorkRecord; readiness: Readiness }) {
   const criteria = useMemo(() => record.remote?.acceptanceCriteria ?? [], [record.remote]);
-  const states = useMemo(() => new Map(criteria.map(criterion => [criterion.id, effectiveState(record.local.results[criterion.id], criterion.text)])), [criteria, record.local.results]);
+  const since = useMemo(() => revisionSince(record), [record]);
+  const states = useMemo(() => new Map(criteria.map(criterion => [criterion.id, effectiveState(record.local.results[criterion.id], criterion, since[criterion.id])])), [criteria, record.local.results, since]);
   const [view, setView] = useState<ViewId>('all');
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -218,6 +255,7 @@ export function TrdVerify({ record, readiness }: { record: WorkRecord; readiness
                 <div id={panel} hidden={!expanded} className="grid gap-3 px-2 pt-1 pb-4 sm:pl-[calc(1rem+4.5rem+1.5rem+0.5rem)]">
                   {expanded ? (
                     <>
+                      {state === 'needs-reverify' ? <ChangedRequirement record={record} criterion={criterion} /> : null}
                       <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
                         {criterion.given ? <><dt className="text-muted-foreground">Given</dt><dd className="text-ko">{criterion.given}</dd></> : null}
                         <dt className="text-muted-foreground">{criterion.expected ? 'Expected result' : 'Criterion'}</dt><dd className="text-ko">{criterion.expected ?? criterion.text}</dd>
@@ -226,13 +264,17 @@ export function TrdVerify({ record, readiness }: { record: WorkRecord; readiness
                         <dd>
                           {result?.evidence.length ? (
                             <ul className="grid gap-1">
-                              {[...result.evidence].reverse().map((entry, index) => (
-                                <li key={index} className="break-words">
+                              {[...result.evidence].reverse().map((entry, index) => {
+                                const historical = !evidenceIsCurrent(entry, result, criterion, since[criterion.id]);
+                                return (
+                                <li key={index} className={cn('break-words', historical && 'text-muted-foreground')} data-historical={historical || undefined}>
+                                  {historical ? <span className="mr-1.5 rounded border px-1.5 py-0.5 text-meta" title="Recorded for an earlier version of this requirement. Kept, but it does not count now.">Historical</span> : null}
                                   <span className={cn('mr-1.5 rounded px-1.5 py-0.5 text-meta', countsAsEvidence(entry) ? 'bg-muted' : 'bg-warning/15 text-warning')}>{EVIDENCE_LABEL[entry.kind]}{entry.category ? ` · ${EVIDENCE_CATEGORY_LABEL[entry.category]}` : ''}</span>
                                   {entry.text}
                                   <span className="ml-1.5 text-meta text-muted-foreground">{formatWhen(entry.at)}</span>
                                 </li>
-                              ))}
+                                );
+                              })}
                             </ul>
                           ) : <span className="text-muted-foreground">None recorded</span>}
                         </dd>
@@ -240,7 +282,7 @@ export function TrdVerify({ record, readiness }: { record: WorkRecord; readiness
                         <dt className="text-muted-foreground">Last verified</dt><dd>{result?.at ? formatWhen(result.at) : '—'}</dd>
                       </dl>
                       {editing === criterion.id ? (
-                        <EditResult record={record} id={criterion.id} onDone={() => setEditing(null)} />
+                        <EditResult record={record} criterion={criterion} since={since[criterion.id]} onDone={() => setEditing(null)} />
                       ) : (
                         <Button type="button" size="sm" variant="outline" className="justify-self-start" aria-label={`Record result for ${criterion.id}`} onClick={() => setEditing(criterion.id)}>Attach evidence</Button>
                       )}
