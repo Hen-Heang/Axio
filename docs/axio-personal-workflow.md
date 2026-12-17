@@ -38,7 +38,10 @@ flowchart LR
 | Task terminals in the project root | Implemented (earlier) | `axio-phase-3-terminal.md` |
 | Git changes of a task | Implemented (earlier) | Changes view |
 | Verification only from a recorded run; stale evidence rejected | Implemented (earlier) | `axio-verification.md` (`tests/verification-revisions.test.ts` case 8) |
-| Resume summary with branch, last test result and remaining work | **Planned** (V2.7 remainder) | see below |
+| Continue card on a project page: last conversation, branch, uncommitted files, check result, next step, stale-branch warning | Implemented (V2.8) | `lib/resume.ts`, `components/resume-card.tsx` |
+| Quiet task page: conversation state only in the bar, history menu, New conversation, "Ask anything about this project..." with a Send icon, details drawer put away in Personal | Implemented (V2.8) | see "The task page" below |
+| Honest states: a reply (even "hi") is *Response ready* in grey, never *Completed*, never verification | Implemented (V2.8) | `lib/session-status.ts` (`conversationState`) |
+| A summary of the remaining work kept per task | **Planned** | memory, V2.9 |
 | A terminal for a project without a task | **Planned** | today a terminal belongs to a task |
 | Multi-repository workspaces (frontend + API + local infra) | **Planned** (V2.8) | see below |
 | Service dependencies and start order | **Planned** (V2.8) | |
@@ -49,12 +52,63 @@ flowchart LR
 | Explain changes (English, Khmer, Korean) | **Planned** (V2.9) | |
 | Orchestrated workflows | **Planned** (V3) | `axio-orchestration-roadmap.md` |
 
+## The task page (V2.8)
+
+- **Header:** project, branch, conversation title, the task's own status and More. The
+  views read **Agent, Changes, Verify, Terminal**; each keeps its shortcut (Alt+1 Agent,
+  Alt+3 Changes, Alt+4 Verify, Alt+2 Terminal).
+- **Bar above the conversation:** only the conversation's state (Ready, Running, Waiting for
+  your reply, Reconnecting, Response ready, Last turn failed, Stopped), a **history** menu of
+  the task's conversations, **New conversation** and More.
+- **Composer:** "Ask anything about this project..." with a Send icon (its accessible name
+  says what it does), the assistant and its mode at the left, Stop while Claude Code runs.
+  The assistant chosen last (here or on Home) is remembered in this browser, only among
+  those connected and turned on; one that is not shows why and a **Settings** button.
+  Codex is not supported, so it is not offered.
+- **Details drawer:** put away by default in Personal and open in Work, until the person
+  opens or closes it once; that choice is kept.
+- **Four separate states:** the conversation (the bar), tool steps (the collapsible activity
+  groups in each reply), verification (Verify: *Project checks*, only from a recorded run,
+  stale when the tree changed) and the task (the header). None is derived from another,
+  and none from what a reply says.
+
+### Direct Claude Code
+
+A Personal conversation uses **Manual** (copy the prompt to your own assistant) until the
+person turns Claude Code on in **Settings → AI Providers**; Axio never turns it on by
+itself. Once on, the composer offers it, the choice is remembered, and the reply streams
+with its tool steps (read-only: the fixed argument vector, no edits). **Stop** ends the
+turn; a turn that failed offers **Retry**, which sends the same message again in the same
+conversation; a later message resumes it. Nothing restarts on its own. Manual stays
+available.
+
+A manual conversation can **Continue with Claude Code…** (More). The new conversation
+starts with the earlier one attached as context — at most its last 6 turns and 6,000
+characters, shown before sending and removable — marked as context only, never verified.
+The manual conversation stays as it was in the history.
+
+### Verify, simplified
+
+Personal tasks show by default: **Project checks** (each with its own **Run** / **Run
+again**, command, state, exit code, duration, time and output), the latest recorded run
+and whether it matches the working tree, the changed files, and one **next action**.
+Review, acceptance, attaching an AX CLI run and handoff are under **Advanced**, unchanged.
+Work and TRD tasks keep the full layout.
+
+- **Run one check** runs only that command, through the same reviewed plan digest, and
+  records every other check as *not run (not selected)*. A run that ran one check is never
+  a pass: it is *incomplete* at best, so acceptance still needs every required check.
+- **Run all project checks…** is unchanged.
+- **Ask AI to fix** puts the failure (check, command, exit code, folder, branch, output tail)
+  into the composer and asks for the smallest fix without changing files. Nothing is sent
+  until the person sends it, and no file is edited after a failure.
+- Output is shown once on the page and not stored, as before.
+
 ## Planned, in order
 
-**V2.7 remainder: resume.** Per project, remember the last task, session, draft, view and
-the branch and revision seen last time; show "Last work / Remaining / Changes" only from
-recorded facts, and warn when the branch or revision changed outside Axio. Nothing reruns
-on reopening.
+**Resume, remainder.** The Continue card compares the branch with the one recorded at
+approval only; a session does not yet record the branch and revision it saw, so a branch
+change before approval is not detected. Recording them per session is the next step.
 
 **V2.8: workspaces.** A workspace groups registered repositories without changing their
 Git boundaries (`Workspace { id, name, context, repositoryIds, services, startupPreferences }`).

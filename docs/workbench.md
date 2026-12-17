@@ -134,7 +134,10 @@ development server through the same launcher.
    selected file, **Add finding for this file** records a finding with a severity
    (*blocking*, *should fix*, *note*) and an optional line.
 8. **Verify.** The **Verification** section lists the applicable gates with their
-   exact commands and working directory. **Run quality gates…** asks once (count,
+   exact commands and working directory (a Personal task calls it **Project checks**, each
+   with its own **Run**, which runs that one command and records the others as not
+   selected, so the run is never a pass; see `axio-personal-workflow.md`).
+   **Run all project checks…** (the quality gates) asks once (count,
    per-command timeout, environment, where the record goes) and **Run now** runs
    exactly the plan shown: the request carries its digest and the server refuses if
    the declaration changed. The run uses AX Core's executor as `ax quality --execute`
