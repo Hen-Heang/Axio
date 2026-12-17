@@ -8,6 +8,7 @@ import { TerminalManager } from './terminals';
 import { WorkService } from './work/service';
 import { WorkStore } from './work/work-store';
 import { RepositoryService } from './repos/repositories';
+import { ServiceManager } from './services';
 
 /*
  * One store and one session manager per server process, so the write queue and the
@@ -15,7 +16,7 @@ import { RepositoryService } from './repos/repositories';
  * development server reloads modules; a second manager would lose track of a running
  * client process.
  */
-const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager; __axWorkbenchTerminals?: TerminalManager; __axWorkbenchWork?: WorkService; __axWorkbenchRepositories?: RepositoryService };
+const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager; __axWorkbenchTerminals?: TerminalManager; __axWorkbenchWork?: WorkService; __axWorkbenchRepositories?: RepositoryService; __axWorkbenchServices?: ServiceManager };
 
 export function store(): WorkbenchStore {
   shared.__axWorkbenchStore ??= new WorkbenchStore(workbenchHome());
@@ -35,6 +36,16 @@ export function terminals(): TerminalManager {
     process.once('exit', () => manager.closeAll());
   }
   return shared.__axWorkbenchTerminals;
+}
+
+/** Project services and commands Axio started. Every one of them ends when this process does. */
+export function services(): ServiceManager {
+  if (!shared.__axWorkbenchServices) {
+    const manager = new ServiceManager(store());
+    shared.__axWorkbenchServices = manager;
+    process.once('exit', () => manager.stopAll());
+  }
+  return shared.__axWorkbenchServices;
 }
 
 /** Work mode (WE-ADP TRDs). Its relay, when one runs, stops when this process does. */
