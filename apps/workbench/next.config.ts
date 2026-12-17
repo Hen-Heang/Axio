@@ -9,8 +9,16 @@ import type { NextConfig } from 'next';
  */
 const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url));
 
+/**
+ * The build output folder. `.next` unless AX_WORKBENCH_DIST_DIR names another `.next-<name>`
+ * folder, so a test build never replaces the files a running Axio is serving (a
+ * replaced build makes an open window fail to load its chunks).
+ */
+const distDir = /^\.next-[a-z0-9-]{1,32}$/.test(process.env['AX_WORKBENCH_DIST_DIR'] ?? '') ? process.env['AX_WORKBENCH_DIST_DIR']! : '.next';
+
 const config: NextConfig = {
   reactStrictMode: true,
+  distDir,
   // The shared reference package ships TypeScript source, compiled with this app.
   transpilePackages: ['@ax-harness/reference'],
   poweredByHeader: false,
