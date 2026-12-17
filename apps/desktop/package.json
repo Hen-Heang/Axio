@@ -9,7 +9,7 @@
     "dev": "node scripts/run.mjs dev",
     "build": "node scripts/run.mjs build",
     "icon": "node scripts/make-icon.mjs && tauri icon src-tauri/app-icon.png",
-    "test": "node --test scripts/*.test.mjs edge/*.test.mjs"
+    "test": "node --test scripts/*.test.mjs edge/*.test.mjs mac/*.test.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"
