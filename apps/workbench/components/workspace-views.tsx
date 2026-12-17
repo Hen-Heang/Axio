@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useSyncExternalStore, type KeyboardEven
 import { useSearchParams } from 'next/navigation';
 import { ClipboardCheck, FileDiff, MessagesSquare, PanelBottom, PanelRight, SquareTerminal } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
-import { CONTEXT_KEY, INSPECTOR_TAB_KEY, setPreference, usePreference } from '@/components/shell/preferences';
+import { CONTEXT_KEY, detailsOpen, INSPECTOR_TAB_KEY, setPreference, usePreference } from '@/components/shell/preferences';
+import { useMode } from '@/components/shell/mode-switch';
 import { TaskInspector, type InspectorPanel } from '@/components/task-inspector';
 import { goToView } from '@/lib/client/workspace-view';
 import { t } from '@/lib/i18n';
@@ -92,7 +93,7 @@ function useViewShortcuts(current: WorkspaceView) {
   }, [current]);
 }
 
-/** The Agent / Terminal / Changes / Verify switcher in the workspace header, as ARIA tabs. */
+/** The Agent / Changes / Verify / Terminal switcher in the workspace header, as ARIA tabs. */
 export function ViewSwitcher() {
   const view = useView();
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -150,7 +151,7 @@ const ICON_BUTTON = 'inline-grid size-control-compact shrink-0 place-items-cente
 
 /** Opens and closes the details drawer: a remembered column from 1280 px, an overlay below. */
 export function DetailsToggle() {
-  const wideOpen = usePreference(CONTEXT_KEY) !== 'closed';
+  const wideOpen = detailsOpen(usePreference(CONTEXT_KEY), useMode());
   const narrow = useNarrowDrawer();
   const wide = useSyncExternalStore(
     listener => { const query = window.matchMedia(WIDE); query.addEventListener('change', listener); return () => query.removeEventListener('change', listener); },
@@ -158,6 +159,11 @@ export function DetailsToggle() {
     () => true,
   );
   const open = wide ? wideOpen : narrow;
+  // The drawer follows the same answer as this toggle, also after a mode switch without a reload.
+  useEffect(() => {
+    if (wideOpen) delete document.documentElement.dataset['context'];
+    else document.documentElement.dataset['context'] = 'closed';
+  }, [wideOpen]);
 
   function toggle() {
     if (wide) {

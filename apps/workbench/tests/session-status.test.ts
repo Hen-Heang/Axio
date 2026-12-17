@@ -31,3 +31,17 @@ test('a running shell is a live process, not an agent at work', () => {
   assert.equal(terminalStatus('exited', { exitCode: null, stopped: true }).label, 'Stopped');
   assert.equal(terminalStatus('disconnected').kind, 'disconnected');
 });
+
+test('the conversation state is about the conversation only, and never green for a reply', async () => {
+  const { conversationState } = await import('../lib/session-status');
+  assert.deepEqual(conversationState({ provider: 'claude-code', status: 'idle', turns: 0 }), { label: 'Ready', tone: 'neutral' });
+  assert.deepEqual(conversationState({ provider: 'claude-code', status: 'running', turns: 1 }), { label: 'Running', tone: 'running' });
+  assert.deepEqual(conversationState({ provider: 'claude-code', status: 'running', turns: 1 }, 'lost'), { label: 'Reconnecting…', tone: 'warning' });
+  assert.deepEqual(conversationState({ provider: 'manual', status: 'running', turns: 1 }), { label: 'Waiting for your reply', tone: 'warning' });
+  assert.deepEqual(conversationState({ provider: 'manual', status: 'idle', turns: 1 }), { label: 'Response ready', tone: 'neutral' });
+  assert.deepEqual(conversationState({ provider: 'claude-code', status: 'failed', turns: 1 }), { label: 'Last turn failed', tone: 'danger' });
+  assert.deepEqual(conversationState({ provider: 'claude-code', status: 'cancelled', turns: 1 }), { label: 'Stopped', tone: 'neutral' });
+  for (const status of ['idle', 'running', 'failed', 'cancelled'] as const) {
+    assert.notEqual(conversationState({ provider: 'manual', status, turns: 1 }).tone, 'success');
+  }
+});

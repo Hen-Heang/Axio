@@ -54,7 +54,7 @@ test('every screen fits the viewport', async ({ page }, info) => {
     ['/', 'button', 'Advanced options', null],
     ['/projects', 'button', 'Add project', null],
     [`/projects/${project.id}`, 'button', 'New task', null],
-    [`/tasks/${task!.id}`, 'textbox', /^(First prompt|Message Claude)$/, null],
+    [`/tasks/${task!.id}`, 'textbox', /^Ask anything about this project$/, null],
     [`/tasks/${task!.id}`, 'button', 'Load task context', 'Context'],
     [`/tasks/${task!.id}`, 'button', 'Edit task', 'Overview'],
   ] as const) {

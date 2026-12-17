@@ -33,7 +33,8 @@ function Mark({ kind }: { kind: StatusKind }) {
         </>
       );
     case 'finished':
-      return <Check className="size-3 text-status-success" strokeWidth={3} />;
+      // A response being ready is not success: green is kept for checks that passed.
+      return <Check className="size-3 text-muted-foreground" strokeWidth={3} />;
     case 'failed':
       return <X className="size-3 text-status-error" strokeWidth={3} />;
     case 'disconnected':

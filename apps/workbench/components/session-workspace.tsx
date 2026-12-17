@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, Bot, Plus, X } from 'lucide-react';
+import { ArrowDown, Check, History, Plus, RotateCw, SendHorizontal, Square, X } from 'lucide-react';
 import type { SessionEvent, SessionRecord, TaskRecord } from '@ax-harness/core';
 import { Button } from '@ax-harness/reference/components/ui/button';
-import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@ax-harness/reference/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@ax-harness/reference/components/ui/dropdown-menu';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { Conversation } from '@/components/session-conversation';
 import { ConversationSearch } from '@/components/conversation-search';
@@ -22,7 +22,13 @@ import { useDraft } from '@/lib/client/drafts';
 import type { ProviderStatus, RenderedTemplate, SessionDetail, TemplateSummary } from '@/lib/client/types';
 import { withView } from '@/lib/workspace-view';
 import { formatWhen } from '@/lib/format';
+import { conversationState } from '@/lib/session-status';
 import { openDetails } from '@/components/workspace-views';
+import { openSettings } from '@/components/settings/settings-dialog';
+import { setPreference, usePreference } from '@/components/shell/preferences';
+import { LAST_PROVIDER_KEY } from '@/lib/add-project';
+import { ASK_ASSISTANT } from '@/lib/client/ask-assistant';
+import { earlierConversation, earlierSession } from '@/lib/earlier-conversation';
 
 /**
  * The Agent view for one task: the conversation first. A slim toolbar names the
@@ -39,33 +45,16 @@ import { openDetails } from '@/components/workspace-views';
  *   Implement phase only, and runs in their own client.
  */
 
-type Status = SessionRecord['status'];
-
-const STATUS: Record<Status, { label: string; tone: 'running' | 'success' | 'danger' | 'neutral' | 'warning' }> = {
-  running: { label: 'Running', tone: 'running' },
-  idle: { label: 'Ready', tone: 'success' },
-  failed: { label: 'Last turn failed', tone: 'danger' },
-  cancelled: { label: 'Stopped', tone: 'neutral' },
-};
-
-function activity(session: SessionRecord, connection: 'open' | 'lost'): { label: string; tone: 'running' | 'success' | 'danger' | 'neutral' | 'warning' } {
-  if (session.status === 'running' && session.provider === 'manual') return { label: 'Waiting for your reply', tone: 'warning' };
-  if (session.status === 'running' && connection === 'lost') return { label: 'Reconnecting…', tone: 'warning' };
-  if (session.status === 'idle' && session.turns.length > 0) return { label: 'Response ready', tone: 'success' };
-  return STATUS[session.status];
+function activity(session: SessionRecord, connection: 'open' | 'lost') {
+  return conversationState(session, connection);
 }
 
 function assistantName(session: SessionRecord): string {
   return session.provider === 'manual' ? 'Manual' : 'Claude Code';
 }
 
-function modeName(session: SessionRecord): string {
-  if (session.approval) return 'Implementation · approved';
-  return session.provider === 'manual' ? 'Copy and paste' : 'Read-only';
-}
-
 function sessionLabel(session: SessionRecord): string {
-  return `${assistantName(session)} · ${formatWhen(session.createdAt)} · ${STATUS[session.status].label}`;
+  return `${assistantName(session)} · ${formatWhen(session.createdAt)} · ${conversationState(session).label}`;
 }
 
 /** ⌘/Ctrl+Enter sends from a composer field, as in most chat and code tools. */
@@ -94,6 +83,10 @@ const SUGGESTIONS = [
 type Suggestion = (typeof SUGGESTIONS)[number];
 
 const COMPOSER = 'mx-auto w-full max-w-[880px] rounded-xl border bg-surface shadow-xs transition-colors focus-within:border-ring/70 focus-within:ring-2 focus-within:ring-ring/30';
+/** The composer's accessible name and its placeholder, for every assistant. */
+const ASK_LABEL = 'Ask anything about this project';
+const ASK_PLACEHOLDER = 'Ask anything about this project...';
+
 const FIELD = 'block max-h-60 min-h-[3.25rem] w-full resize-none border-0 bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed shadow-none outline-none [field-sizing:content] focus-visible:ring-0 placeholder:text-muted-foreground';
 
 export function SessionWorkspace({
@@ -161,6 +154,18 @@ export function SessionWorkspace({
   const [message, setMessage] = useDraft(`${draftKey}:message`);
   const [reply, setReply] = useDraft(`${draftKey}:reply`);
   const [pastedResult, setPastedResult] = useDraft(`${draftKey}:result`);
+  // "Ask AI to fix" on a failed check: its text becomes this pane's draft, never a sent message.
+  useEffect(() => {
+    if (besideMode) return;
+    function onAsk(event: Event) {
+      const text = (event as CustomEvent<{ text?: unknown }>).detail?.text;
+      if (typeof text !== 'string' || !text.trim()) return;
+      setMessage(text);
+      window.requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer="main"] textarea')?.focus());
+    }
+    window.addEventListener(ASK_ASSISTANT, onAsk);
+    return () => window.removeEventListener(ASK_ASSISTANT, onAsk);
+  }, [besideMode, setMessage]);
   const [pasting, setPasting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -278,38 +283,47 @@ export function SessionWorkspace({
       {/* Toolbar: who, how, and what it is doing; the session; new; more. */}
       <div className="flex h-11 shrink-0 items-center gap-2 border-b px-4 text-[13px] lg:px-6">
         <h2 id={`${uid}-sessions`} className="sr-only">{besideMode ? `Beside: ${task.title}` : 'AI sessions'}</h2>
-        <Bot className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         {session && state ? (
+          // The conversation's own state only; the assistant and its mode sit in the composer.
           <p className="flex min-w-0 items-center gap-1.5" title={session.template ? `Template ${session.template.id}${session.template.edited ? ' (edited)' : ''} · started ${formatWhen(session.createdAt)}` : `Started ${formatWhen(session.createdAt)}`}>
-            <span className="font-medium">{assistantName(session)}</span>
-            <span className="text-muted-foreground" aria-hidden>·</span>
-            <span className="text-muted-foreground">{modeName(session)}</span>
-            <span className="text-muted-foreground" aria-hidden>·</span>
             <StatusIndicator tone={state.tone}>{state.label}</StatusIndicator>
+            {/* An approved implementation is the one mode worth naming here: edits are allowed. */}
+            {session.approval ? <span className="truncate text-xs text-muted-foreground">Implementation · approved</span> : null}
           </p>
         ) : (
-          <p className="min-w-0 truncate font-medium">{besideMode ? `Beside: ${task.title}` : 'New session'}</p>
+          <p className="min-w-0 truncate font-medium">{besideMode ? `Beside: ${task.title}` : 'New conversation'}</p>
         )}
         {besideMode && otherProject ? <span className="shrink-0 text-xs text-warning">Different project</span> : null}
         <span className="flex-1" />
+        {session && session.provider === 'claude-code' && session.status === 'failed' && session.providerSessionId !== null && lastTurn && !starting ? (
+          // Sends the failed turn's message again, in the same conversation; only on this click.
+          <Button type="button" size="sm" variant="outline" className="h-7" disabled={busy || clientRunning} onClick={() => void act('messages', { text: lastTurn.prompt })}>
+            <RotateCw aria-hidden />Retry
+          </Button>
+        ) : null}
         {!besideMode && sessions.length > 0 ? (
-          <>
-            <label htmlFor={`${uid}-picker`} className="sr-only">Open session</label>
-            <select
-              id={`${uid}-picker`}
-              value={starting ? '' : session?.id ?? ''}
-              onChange={event => { if (event.target.value) choose(event.target.value); }}
-              className="h-control-compact max-w-56 min-w-0 truncate rounded-md border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {starting ? <option value="" disabled>New session</option> : null}
-              {sessions.map(item => <option key={item.id} value={item.id}>{sessionLabel(item)}</option>)}
-            </select>
-          </>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton label={`Conversation history (${sessions.length})`} compact><History aria-hidden /></IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-w-80">
+              <DropdownMenuLabel>Conversations in this task</DropdownMenuLabel>
+              {sessions.map(item => {
+                const current = !starting && item.id === session?.id;
+                return (
+                  <DropdownMenuItem key={item.id} onSelect={() => choose(item.id)} aria-current={current ? 'true' : undefined}>
+                    <Check className={cn('size-3.5', !current && 'invisible')} aria-hidden />
+                    <span className="truncate">{sessionLabel(item)}</span>
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
         ) : null}
         {besideMode && beside ? (
           <IconButton label="Close this session" compact onClick={() => router.replace(mainHref(beside.mainSession, null), { scroll: false })}><X aria-hidden /></IconButton>
         ) : (
-          <IconButton label="New session" compact onClick={() => { setError(null); setStarting(true); }} disabled={starting || clientRunning}><Plus aria-hidden /></IconButton>
+          <IconButton label="New conversation" compact onClick={() => { setError(null); setStarting(true); }} disabled={starting || clientRunning}><Plus aria-hidden /></IconButton>
         )}
         {session ? (
           <MoreMenu label="More session actions" compact>
@@ -318,6 +332,14 @@ export function SessionWorkspace({
             ) : null}
             {session.provider === 'manual' && !running && session.status !== 'cancelled' ? (
               <DropdownMenuItem onSelect={() => setPasting(true)}>Paste a structured result…</DropdownMenuItem>
+            ) : null}
+            {session.provider === 'manual' && !besideMode ? (
+              <DropdownMenuItem onSelect={() => {
+                // A new conversation in this task, with Claude Code chosen and this one attached as context.
+                setPreference(LAST_PROVIDER_KEY, 'claude-code');
+                setError(null);
+                setStarting(true);
+              }}>Continue with Claude Code…</DropdownMenuItem>
             ) : null}
             {session.provider === 'manual' && running && lastTurn ? (
               <DropdownMenuItem onSelect={() => void act('stop', {})}>Abandon turn</DropdownMenuItem>
@@ -368,7 +390,7 @@ export function SessionWorkspace({
       </div>
 
       {/* The composer, always at the foot. Every send acts on this pane's session only. */}
-      <div className="shrink-0 px-4 pt-2 pb-4 lg:px-6">
+      <div className="shrink-0 px-4 pt-2 pb-4 lg:px-6" data-composer={besideMode ? 'beside' : 'main'}>
         <div className="mx-auto mb-1.5 grid max-w-[880px] gap-1.5">
           <FormError message={error} />
           {note ? <p role="status" className="text-xs text-muted-foreground">{note}</p> : null}
@@ -376,6 +398,7 @@ export function SessionWorkspace({
         {starting || !session ? (
           besideMode ? null : (
             <StartComposer
+              earlier={earlierSession(sessions)}
               task={task}
               templates={templates}
               providers={providers}
@@ -425,7 +448,7 @@ export function SessionWorkspace({
               />
             ) : session.status === 'cancelled' ? null : clientRunning ? (
               <Composer
-                label="Message Claude"
+                label={ASK_LABEL}
                 id={`${uid}-message`}
                 value={message}
                 onChange={setMessage}
@@ -433,17 +456,17 @@ export function SessionWorkspace({
                 busy
                 target={target}
                 left={<ModeChips assistant="Claude Code" mode="Read-only" />}
-                stop={<Button type="button" size="sm" variant="outline" className="text-destructive" onClick={() => act('stop', {})} disabled={busy}>Stop</Button>}
+                stop={<Button type="button" size="sm" variant="outline" className="text-destructive" onClick={() => act('stop', {})} disabled={busy}><Square className="size-3 fill-current" aria-hidden />Stop</Button>}
                 submitLabel="Send"
                 onSubmit={() => undefined}
               />
             ) : session.provider === 'claude-code' ? (
               <Composer
-                label="Message Claude"
+                label={ASK_LABEL}
                 id={`${uid}-message`}
                 value={message}
                 onChange={setMessage}
-                placeholder={session.providerSessionId === null ? 'This conversation cannot be continued. Start a new session.' : 'Message Claude…'}
+                placeholder={session.providerSessionId === null ? 'This conversation cannot be continued. Start a new conversation.' : ASK_PLACEHOLDER}
                 disabled={session.providerSessionId === null}
                 busy={busy}
                 target={target}
@@ -453,15 +476,15 @@ export function SessionWorkspace({
               />
             ) : (
               <Composer
-                label="Next prompt"
+                label={ASK_LABEL}
                 id={`${uid}-message`}
                 value={message}
                 onChange={setMessage}
-                placeholder="Write the next prompt; you copy it to your assistant."
+                placeholder={ASK_PLACEHOLDER}
                 busy={busy}
                 target={target}
-                left={<ModeChips assistant="Manual" mode={session.approval ? 'Implementation · approved' : 'Copy and paste'} />}
-                submitLabel="Add prompt"
+                left={<ModeChips assistant="Manual" mode="You copy it to your assistant" />}
+                submitLabel="Add to the conversation"
                 onSubmit={() => act('messages', { text: message }, () => setMessage(''))}
               />
             )}
@@ -524,7 +547,9 @@ function Composer({ label, id, value, onChange, placeholder, onSubmit, busy, dis
         <span className="flex-1" />
         <span className="text-xs text-muted-foreground max-sm:hidden">Ctrl+Enter</span>
         {stop ?? (
-          <Button type="submit" size="sm" disabled={!ready} aria-busy={busy}>{submitLabel}</Button>
+          <Button type="submit" size="icon" className="size-8" disabled={!ready} aria-busy={busy} aria-label={submitLabel} title={`${submitLabel} (Ctrl+Enter)`}>
+            <SendHorizontal className="size-4" aria-hidden />
+          </Button>
         )}
       </div>
     </form>
@@ -550,8 +575,10 @@ function StartIntro({ task, besideMode, hasSessions, onBack }: { task: TaskRecor
  * context is shown above the field, can be previewed and removed, and is sent before
  * the person's own words. With no action, only what was typed is sent.
  */
-function StartComposer({ task, templates, providers, message, setMessage, suggestion, setSuggestion, target, onStarted }: {
+function StartComposer({ task, templates, providers, message, setMessage, suggestion, setSuggestion, target, onStarted, earlier }: {
   task: TaskRecord;
+  /** The task's latest conversation, offered as context for the new one. */
+  earlier: SessionRecord | null;
   templates: TemplateSummary[];
   providers: ProviderStatus;
   message: string;
@@ -563,13 +590,20 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
 }) {
   const uid = useId();
   const claudeUsable = providers.claudeCode.available && providers.claudeCode.enabled;
-  const [chosenProvider, setProvider] = useState<'claude-code' | 'manual'>(claudeUsable ? 'claude-code' : 'manual');
+  // The assistant last chosen here or on Home, shared per browser. It only chooses between
+  // what is connected and enabled; it never turns a provider on.
+  const storedProvider = usePreference(LAST_PROVIDER_KEY);
+  const [pickedProvider, setProvider] = useState<'claude-code' | 'manual' | null>(null);
+  const chosenProvider = pickedProvider ?? (storedProvider === 'manual' || !claudeUsable ? 'manual' : 'claude-code');
   const [rendered, setRendered] = useState<RenderedTemplate | null>(null);
   const [inputs, setInputs] = useState<InputValues>({});
   const [showContext, setShowContext] = useState(false);
   const [approved, setApproved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [carry, setCarry] = useState(true);
+  const [showEarlier, setShowEarlier] = useState(false);
+  const earlierText = earlier ? earlierConversation(earlier) : null;
 
   const available = SUGGESTIONS.filter(item => templates.some(template => template.id === item.template));
   const templateId = suggestion?.template ?? null;
@@ -597,8 +631,8 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
     return () => { current = false; window.clearTimeout(timer); };
   }, [templateId, task.id, inputsKey]);
 
-  const prompt = [templateId && rendered?.template.id === templateId ? rendered.text : '', message.trim()].filter(Boolean).join('\n\n');
-  const canSend = !busy && !loading && !implementBlocked && missing.length === 0 && prompt.trim() !== ''
+  const prompt = [carry && earlierText ? earlierText : '', templateId && rendered?.template.id === templateId ? rendered.text : '', message.trim()].filter(Boolean).join('\n\n');
+  const canSend = !busy && !loading && !implementBlocked && missing.length === 0 && (message.trim() !== '' || Boolean(templateId))
     && (provider !== 'claude-code' || claudeUsable) && (!implementing || approved);
 
   async function start() {
@@ -645,6 +679,30 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
       ) : null}
       <FormError message={error} />
       <form className={COMPOSER} onSubmit={event => { event.preventDefault(); void start(); }}>
+        {earlier && earlierText ? (
+          <div className="grid gap-2 border-b px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              {carry ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1">
+                  <span className="text-muted-foreground">Context:</span>
+                  <span className="font-medium">Earlier conversation</span>
+                  <span className="text-muted-foreground">· {earlier.provider === 'manual' ? 'Manual' : 'Claude Code'} · {earlier.turns.length} turn{earlier.turns.length === 1 ? '' : 's'}</span>
+                  <button type="button" onClick={() => { setCarry(false); setShowEarlier(false); }} aria-label="Leave out the earlier conversation" className="ml-0.5 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3.5" aria-hidden /></button>
+                </span>
+              ) : (
+                <button type="button" onClick={() => setCarry(true)} className="rounded-sm text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">Include the earlier conversation</button>
+              )}
+              {carry ? (
+                <button type="button" aria-expanded={showEarlier} aria-controls={`${uid}-earlier`} onClick={() => setShowEarlier(value => !value)} className="rounded-sm text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                  {showEarlier ? 'Hide' : 'Preview'}
+                </button>
+              ) : null}
+            </div>
+            {carry && showEarlier ? (
+              <pre id={`${uid}-earlier`} aria-label="Earlier conversation sent with your message" className="max-h-56 overflow-auto rounded-md bg-background p-2 font-mono whitespace-pre-wrap text-muted-foreground">{earlierText}</pre>
+            ) : null}
+          </div>
+        ) : null}
         {suggestion ? (
           <div className="grid gap-2 border-b px-3 py-2">
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -675,13 +733,13 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
             ) : null}
           </div>
         ) : null}
-        <label htmlFor={`${uid}-first`} className="sr-only">{provider === 'manual' ? 'First prompt' : 'Message Claude'}</label>
+        <label htmlFor={`${uid}-first`} className="sr-only">{ASK_LABEL}</label>
         <textarea
           id={`${uid}-first`}
           value={message}
           onChange={event => setMessage(event.target.value)}
           onKeyDown={event => submitOnModEnter(event, () => void start())}
-          placeholder={suggestion ? 'Add your own words (optional)…' : provider === 'manual' ? 'Write the first prompt; you copy it to your assistant…' : 'Message Claude…'}
+          placeholder={suggestion ? 'Add your own words (optional)…' : ASK_PLACEHOLDER}
           aria-describedby={`${uid}-target`}
           className={FIELD}
         />
@@ -691,17 +749,28 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
             id={`${uid}-assistant`}
             value={provider}
             disabled={implementing}
-            onChange={event => setProvider(event.target.value as 'claude-code' | 'manual')}
+            onChange={event => {
+              const value = event.target.value as 'claude-code' | 'manual';
+              setProvider(value);
+              setPreference(LAST_PROVIDER_KEY, value);
+            }}
             className="h-7 rounded-md border-0 bg-muted px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="claude-code" disabled={!claudeUsable}>Claude Code</option>
             <option value="manual">Manual</option>
           </select>
           <span className="text-xs text-muted-foreground" title={provider === 'claude-code' ? 'Claude Code runs in the project folder as you, with only Read, Grep and Glob and no MCP servers. It cannot run commands or change anything.' : 'Copy the prompt to any assistant and paste its reply back. Nothing is started.'}>
-            {implementing ? 'Implementation · needs approval' : provider === 'claude-code' ? 'Read-only' : 'Copy and paste'}
+            {implementing ? 'Implementation · needs approval' : provider === 'claude-code' ? 'Read-only' : 'You copy it to your assistant'}
           </span>
           {/* Why Claude Code is not offered stays visible even with Manual chosen. */}
-          {claudeNote && (provider === 'claude-code' || !claudeUsable) ? <span className="text-xs text-warning">{claudeNote}</span> : null}
+          {claudeNote && (provider === 'claude-code' || !claudeUsable) ? (
+            <span className="flex min-w-0 items-center gap-1.5 text-xs text-warning">
+              <span className="truncate">{claudeNote}</span>
+              {!providers.running ? (
+                <button type="button" onClick={() => openSettings('providers')} className="shrink-0 rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">Settings</button>
+              ) : null}
+            </span>
+          ) : null}
           <span id={`${uid}-target`} className="sr-only">To {target}</span>
           <span className="flex-1" />
           <span className="text-xs text-muted-foreground max-sm:hidden">Ctrl+Enter</span>

@@ -71,7 +71,8 @@ function GeneralSection({ home }: { home: string | null }) {
     for (const key of LAYOUT_KEYS) clearPreference(key);
     const root = document.documentElement;
     delete root.dataset['sidebar'];
-    delete root.dataset['context'];
+    if (document.cookie.includes('axio_mode=work')) delete root.dataset['context'];
+    else root.dataset['context'] = 'closed';
     root.style.removeProperty('--inspector-width');
     setReset(true);
   }

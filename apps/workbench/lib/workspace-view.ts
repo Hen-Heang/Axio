@@ -1,5 +1,5 @@
 /*
- * The task workspace's four views: Agent, Terminal, Changes and Verify. A view is a layout over
+ * The task workspace's four views: Agent, Changes, Verify and Terminal. A view is a layout over
  * the same task, project and sessions; it is never a record. It lives in the `view`
  * query parameter so a link, reload or Back restores it, and every other parameter
  * (session, beside) is kept as it is. Pure, so the page, the switcher, the palette and
@@ -8,7 +8,8 @@
 
 import { t } from './i18n';
 
-export const WORKSPACE_VIEWS = ['agent', 'terminal', 'changes', 'verify'] as const;
+// The order of the switcher: the conversation, then its result (changes, checks), then the shell.
+export const WORKSPACE_VIEWS = ['agent', 'changes', 'verify', 'terminal'] as const;
 export type WorkspaceView = (typeof WORKSPACE_VIEWS)[number];
 
 /** Agent is the default: old links, a missing value and an invalid one all land there. */
@@ -32,8 +33,9 @@ export const VIEW_DESCRIPTION: Record<WorkspaceView, string> = {
 const RENAMED: Record<string, WorkspaceView> = { code: 'changes', review: 'verify' };
 
 /**
- * Alt+1 to Alt+4 (Option on a Mac) choose Agent, Terminal, Changes and Verify, in the
- * switcher's order. Checked against the shortcuts this could shadow:
+ * Alt+1 to Alt+4 (Option on a Mac) choose Agent, Terminal, Changes and Verify. Each view
+ * keeps the key it had before the switcher was reordered (V2.8), so muscle memory and
+ * documented shortcuts still hold; every tab shows its key in its tooltip. Checked against the shortcuts this could shadow:
  * - The workbench binds no other Alt chord.
  * - Chrome and Edge use Ctrl+1–9 (Cmd on a Mac) for tabs, not Alt; Firefox on Linux
  *   uses Alt+1–9 for tabs, and the page takes the chord only while the task page has

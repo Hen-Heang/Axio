@@ -35,7 +35,14 @@ export async function setClaude(page: Page, enabled: boolean): Promise<void> {
 export async function unlock(page: Page): Promise<void> {
   await page.goto(`/unlock?token=${TOKEN}`);
   await expect(page).toHaveURL(`${ORIGIN}/`);
+  // Most specs were written with the task details open. Personal now starts with them put
+  // away (personal-conversation.spec covers that default), so open them here the way a
+  // person would, by saving the choice, unless a spec chose otherwise.
+  await page.evaluate(key => { if (localStorage.getItem(key) === null) localStorage.setItem(key, 'open'); }, DETAILS_KEY);
 }
+
+/** The saved choice for the task details drawer; see components/shell/pre-paint.ts. */
+export const DETAILS_KEY = 'ax-workbench-context-panel';
 
 /** A fresh synthetic Spring Boot repository, so every test registers its own root. */
 export async function freshRepo(label: string): Promise<string> {
@@ -134,4 +141,11 @@ export async function chooseTheme(page: Page, theme: 'System' | 'Light' | 'Dark'
   await dialog.getByRole('group', { name: 'Theme' }).getByRole('button', { name: theme }).click();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+}
+
+/** Opens a Personal task's Advanced section on Verify (review, acceptance, CLI runs, handoff). */
+export async function openAdvanced(page: Page): Promise<void> {
+  const advanced = page.getByTestId('verify-advanced');
+  if ((await advanced.getAttribute('open')) === null) await advanced.locator('summary').click();
+  await expect(advanced).toHaveAttribute('open', '');
 }

@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
  * lasts for this page view only), and the page renders correctly without them.
  * Client components only; the server layout uses `pre-paint.ts`.
  */
-export { CONTEXT_KEY, INSPECTOR_TAB_KEY, INSPECTOR_WIDTH, INSPECTOR_WIDTH_KEY, SIDEBAR_KEY, THEME_KEY, TREE_KEY } from './pre-paint';
+export { CONTEXT_KEY, detailsOpen, INSPECTOR_TAB_KEY, INSPECTOR_WIDTH, INSPECTOR_WIDTH_KEY, SIDEBAR_KEY, THEME_KEY, TREE_KEY } from './pre-paint';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 

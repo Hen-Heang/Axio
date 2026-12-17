@@ -9,7 +9,7 @@ import { ORIGIN, seed, unlock } from './support';
 
 async function measure(page: Page) {
   return page.evaluate(() => {
-    const send = [...document.querySelectorAll('button')].find(button => /^(Add prompt|Send|Start manual session)$/.test(button.textContent?.trim() ?? '') && button.offsetParent !== null);
+    const send = [...document.querySelectorAll('button')].find(button => /^(Add to the conversation|Send|Start manual session)$/.test((button.getAttribute('aria-label') ?? button.textContent ?? '').trim()) && button.offsetParent !== null);
     return {
       viewport: window.innerHeight,
       document: document.documentElement.scrollHeight,

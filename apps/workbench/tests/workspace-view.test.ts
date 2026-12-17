@@ -3,7 +3,7 @@ import test from 'node:test';
 import { DEFAULT_VIEW, parseView, viewSearch, withView, WORKSPACE_VIEWS, viewForShortcut, type ShortcutKey } from '../lib/workspace-view';
 
 test('the four views parse, old names map to their successors, anything else is Agent', () => {
-  assert.deepEqual([...WORKSPACE_VIEWS], ['agent', 'terminal', 'changes', 'verify']);
+  assert.deepEqual([...WORKSPACE_VIEWS], ['agent', 'changes', 'verify', 'terminal']);
   assert.equal(DEFAULT_VIEW, 'agent');
   for (const view of WORKSPACE_VIEWS) assert.equal(parseView(view), view);
   // Links written before V2.3 still open the view that took the old one's place.
