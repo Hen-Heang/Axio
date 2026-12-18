@@ -24,6 +24,7 @@ export type GitQuery =
   | { op: 'remote-head'; remote: string }
   | { op: 'remote-mirror'; remote: string }
   | { op: 'status' }
+  | { op: 'status-branch' }
   | { op: 'staged' }
   | { op: 'diff'; path: string; cached?: boolean }
   | { op: 'diff-untracked'; path: string }
@@ -95,6 +96,8 @@ export function gitArgv(operation: GitOperation): string[] {
     case 'remote-mirror':
       return [...GLOBAL, 'config', '--get', `remote.${remote(operation.remote)}.mirror`];
     case 'status': return [...GLOBAL, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'];
+    // Branch, upstream, ahead/behind and each path's index and work-tree state, read-only.
+    case 'status-branch': return [...GLOBAL, 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--no-renames'];
     case 'staged': return [...GLOBAL, 'diff', '--cached', '--name-only', '-z', '--no-renames'];
     case 'diff': return [
       ...GLOBAL, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--unified=3',
