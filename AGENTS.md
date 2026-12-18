@@ -125,6 +125,13 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   changed. Work and Personal records are listed apart, and only the person marks a
   project as Work. Tests and docs use synthetic data only. See
   `docs/axio-we-adp-work-mode.md`.
+- **Work issues and evidence environments**: by the person's decision of 2026-12-18, a
+  TRD's acceptance criteria can be grouped into local issues the person confirms (never
+  sent to WE-ADP; criteria ids and wording unchanged; issue progress is not
+  verification). Evidence records where it was checked; a criterion that asks for
+  production counts only production evidence, and a local check is stamped by the server
+  with the working tree it ran against and stops counting once the code changes. See
+  `docs/axio-we-adp-work-mode.md` §8b.
 - The workbench runs a project's declared quality gates only on a click that carries
   the digest of the exact plan the person reviewed, through AX Core's executor as the
   `human-workbench` actor (`read_code`, `read_docs`, `run_tests` only), with API keys

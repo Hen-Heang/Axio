@@ -102,11 +102,17 @@ export async function captureWorktree(git: GitClient): Promise<SnapshotRead> {
 
   const changes = state.changes.filter(change => !isHarnessRecord(change.path));
   const kept = changes.slice(0, MAX_SNAPSHOT_FILES);
-  const files: WorktreeFile[] = [];
-  for (const change of kept) {
-    const digest = change.kind === 'deleted' ? 'deleted' : await digestOf(state.root, change.path);
-    files.push({ path: change.path, kind: change.kind, digest });
-  }
+  // Hashed a few at a time, in the order Git listed them.
+  const files: WorktreeFile[] = new Array(kept.length);
+  let next = 0;
+  const worker = async () => {
+    for (let index = next++; index < kept.length; index = next++) {
+      const change = kept[index]!;
+      const digest = change.kind === 'deleted' ? 'deleted' : await digestOf(state.root, change.path);
+      files[index] = { path: change.path, kind: change.kind, digest };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(8, kept.length) }, worker));
   return {
     ok: true,
     snapshot: {

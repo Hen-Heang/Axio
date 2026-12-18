@@ -91,11 +91,16 @@ test('summary formats: quick update is short; review request asks for review; no
   assert.match(quick, /1건은 진행하지 못했습니다 \(dev DB unreachable\)/);
   assert.doesNotMatch(quick, /추가 메모/);
 
+  // The Korean review request: TRD ID, 변경 내용, 수정 파일, 테스트 결과, 미검증 항목, 확인 필요 사항, 리뷰 요청.
   const review = summaryDraft(SUMMARY, 'ko', 'review');
-  assert.match(review, /리뷰 요청드립니다/);
-  assert.match(review, /모듈 demo-api, 변경 파일 4건/);
+  const headings = [...review.matchAll(/^■ (.+)$/gm)].map(match => match[1]);
+  assert.deepEqual(headings, ['TRD ID', '변경 내용', '수정 파일', '테스트 결과', '미검증 항목', '확인 필요 사항', '리뷰 요청']);
+  assert.match(review, /TRD-000000-001 \(모듈 demo-api\)/);
+  assert.match(review, /변경 파일 4건 \(Git 기준\)/);
   assert.match(review, /AC-01: JUnit DemoTest\.one passed/);
-  assert.match(review, /진행 불가 1건, 미확인 1건/);
+  assert.match(review, /AC-02 \(진행 불가: dev DB unreachable\) two/);
+  assert.match(review, /AC-03 \(미확인\) three/);
+  assert.match(review, /완료 조건 3건 중 1건 확인/);
   assert.match(review, /검토 부탁드립니다\.$/);
 
   const english = summaryDraft({ ...SUMMARY, notes: '', results: {} }, 'en', 'quick');

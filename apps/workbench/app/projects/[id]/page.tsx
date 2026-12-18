@@ -91,7 +91,7 @@ async function resumeFor(projectId: string, open: { id: string }[]) {
     .filter(session => session.projectId === projectId && openIds.has(session.taskId))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
   if (!latest) return null;
-  const state = await reviewState(store(), latest.taskId);
+  const state = await reviewState(store(), latest.taskId, { display: true });
   if (!state.ok) return null;
   const { task, worktree, run, review } = state.value;
   return resumeView({

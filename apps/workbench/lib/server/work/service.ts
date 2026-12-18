@@ -2,6 +2,8 @@ import { readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { isIdentifier } from '@ax-harness/core';
 import { applyResult, readiness, type ResultInput } from '@/lib/work/verification';
+import { validateIssues } from '@/lib/work/issues';
+import { readWorktree } from '../task-review';
 import { revisionSince } from '@/lib/work/revisions';
 import { summaryDraft, type SummaryFormat, type SummaryLanguage } from '@/lib/work/summary';
 import { assembleContext, CONTEXT_PRESETS, contextSections } from '@/lib/work/context';
@@ -512,13 +514,16 @@ export class WorkService {
 
   async setResult(key: string, criterionId: unknown, input: ResultInput): Promise<WorkResult<WorkRecord>> {
     const connection = await this.work.getConnection();
+    // A local check is stamped with the code it ran against, read fresh here, never sent by the browser.
+    const environment = (input.evidence as { environment?: unknown } | null | undefined)?.environment;
+    const stamp = environment === 'local' ? await this.worktreeStamp(key) : null;
     return this.work.exclusive(async () => {
       const record = await this.work.get(key);
       if (!record) return fail(404, 'No such TRD in Axio.');
       const criterion = record.remote?.acceptanceCriteria.find(entry => entry.id === criterionId);
       if (!criterion) return fail(404, 'No such acceptance criterion. Refresh the TRD first.');
       // The same rules as every other path: evidence must belong to the criterion as it is now.
-      const result = applyResult(record.local.results[criterion.id], input, criterion, this.work.timestamp(), revisionSince(record)[criterion.id]);
+      const result = applyResult(record.local.results[criterion.id], input, criterion, this.work.timestamp(), revisionSince(record)[criterion.id], stamp);
       if (!result.ok) return fail(400, result.error);
       const next = { ...record, local: { ...record.local, results: { ...record.local.results, [criterion.id]: result.value } } };
       await this.work.save(next, connection.cacheRemote);
@@ -526,7 +531,16 @@ export class WorkService {
     });
   }
 
-  async updateLocal(key: string, input: { notes?: unknown; reviewNote?: unknown; acknowledgeChanges?: unknown; summary?: unknown }): Promise<WorkResult<WorkRecord>> {
+  /** The working tree of the TRD's connected project, for stamping a local check. */
+  private async worktreeStamp(key: string): Promise<{ head: string | null; fingerprint: string } | null> {
+    const record = await this.work.get(key);
+    const project = record?.local.projectId ? await this.records.getProject(record.local.projectId) : null;
+    if (!project) return null;
+    const read = await readWorktree(project, this.records.home);
+    return read.ok ? { head: read.snapshot.head, fingerprint: read.snapshot.fingerprint } : null;
+  }
+
+  async updateLocal(key: string, input: { notes?: unknown; reviewNote?: unknown; acknowledgeChanges?: unknown; summary?: unknown; issues?: unknown; issueProgress?: unknown; currentIssue?: unknown }): Promise<WorkResult<WorkRecord>> {
     const connection = await this.work.getConnection();
     return this.work.exclusive(async () => {
       const record = await this.work.get(key);
@@ -549,6 +563,25 @@ export class WorkService {
         if (!summary || (summary.language !== 'ko' && summary.language !== 'en') || typeof summary.text !== 'string' || summary.text.length > 8000) return fail(400, 'A summary is text up to 8000 characters in ko or en.');
         local.summary = { language: summary.language, text: summary.text, savedAt: this.work.timestamp() };
       }
+      if (input.issues !== undefined) {
+        // null removes the grouping; the criteria and their results are untouched either way.
+        if (input.issues === null) local.issues = null;
+        else {
+          const checked = validateIssues(input.issues, record.remote?.acceptanceCriteria ?? [], this.work.timestamp());
+          if (!checked.ok) return fail(400, checked.message);
+          local.issues = checked.value;
+        }
+      }
+      if (input.currentIssue !== undefined) {
+        if (!local.issues) return fail(400, 'Group the criteria into issues first.');
+        if (input.currentIssue !== null && !local.issues.issues.some(issue => issue.id === input.currentIssue)) return fail(400, 'No such issue.');
+        local.issues = { ...local.issues, current: input.currentIssue as string | null };
+      }
+      if (input.issueProgress !== undefined) {
+        const change = input.issueProgress as { id?: unknown; progress?: unknown } | null;
+        if (!local.issues || !change || !local.issues.issues.some(issue => issue.id === change.id) || !['todo', 'in-progress', 'done'].includes(change.progress as string)) return fail(400, 'Choose an issue and its progress.');
+        local.issues = { ...local.issues, issues: local.issues.issues.map(issue => issue.id === change.id ? { ...issue, progress: change.progress as 'todo' | 'in-progress' | 'done' } : issue) };
+      }
       // Acknowledging keeps when each criterion changed, so earlier evidence still does not count afterwards.
       next = { ...record, local, ...(input.acknowledgeChanges === true ? { requirementsChangedAt: null, criteriaSince: revisionSince(record) } : {}) };
       await this.work.save(next, connection.cacheRemote);
@@ -556,7 +589,7 @@ export class WorkService {
     });
   }
 
-  draftSummary(record: WorkRecord, language: SummaryLanguage, changedFiles?: number, format: SummaryFormat = 'detailed'): string {
+  draftSummary(record: WorkRecord, language: SummaryLanguage, changedFiles?: number, format: SummaryFormat = 'detailed', git?: { paths: string[]; worktree: string | null }): string {
     return summaryDraft({
       module: record.local.module,
       externalId: record.externalId,
@@ -567,6 +600,7 @@ export class WorkService {
       notes: record.local.notes,
       unresolvedReview: unresolvedReview(record),
       ...(changedFiles === undefined ? {} : { changedFiles }),
+      ...(git ? { changedPaths: git.paths, worktree: git.worktree } : {}),
     }, language, format);
   }
 }
@@ -594,8 +628,9 @@ export function unresolvedReview(record: WorkRecord): number {
 
 export { isFailing };
 
-export function recordReadiness(record: WorkRecord) {
-  return readiness(record.remote?.acceptanceCriteria ?? [], record.local.results, unresolvedReview(record), revisionSince(record));
+/** `worktree`: the connected project's current fingerprint, when the caller read it; local checks of older code then stop counting. */
+export function recordReadiness(record: WorkRecord, worktree?: string | null) {
+  return readiness(record.remote?.acceptanceCriteria ?? [], record.local.results, unresolvedReview(record), revisionSince(record), worktree);
 }
 
 /**

@@ -3,14 +3,32 @@ import type { TrdRow } from '@/lib/work/view';
 import { relatedDocuments } from '@/lib/work/documents';
 import { localActivity, repositoryState } from '@/lib/work/view';
 import { repositoryLabel, type MatchResult } from '@/lib/work/matching';
+import { nextAction } from '@/lib/work/next-action';
 import { recordReadiness, recordReview, unresolvedReview } from './service';
 import type { WorkRecord } from './work-store';
 
-export function trdRow(record: WorkRecord, projects: ReadonlyMap<string, WorkbenchProject>, match?: MatchResult): TrdRow {
+/**
+ * One My TRDs row. `taskProjects` maps existing task ids to their project, so a row resumes
+ * its workspace in one click only when that task really exists in the TRD's repository.
+ */
+export function trdRow(record: WorkRecord, projects: ReadonlyMap<string, WorkbenchProject>, match?: MatchResult, taskProjects?: ReadonlyMap<string, string>): TrdRow {
   const best = match?.candidates[0];
   const remote = record.remote;
   const status = recordReadiness(record);
   const review = recordReview(record);
+  const taskId = record.local.taskId;
+  const workspace = taskId && record.local.projectId && taskProjects?.get(taskId) === record.local.projectId ? taskId : null;
+  const done = remote?.status?.toUpperCase() === 'DONE';
+  const next = match && !done ? nextAction({
+    loading: false,
+    detailed: record.detailed || record.provider === 'manual',
+    match: match.state,
+    criteria: status.total,
+    taskExists: workspace !== null,
+    reviewFailed: review.state === 'failed' && unresolvedReview(record) > 0,
+    recorded: Object.keys(record.local.results).length,
+    ready: status.ready,
+  }) : null;
   return {
     key: record.key,
     externalId: record.externalId,
@@ -27,6 +45,8 @@ export function trdRow(record: WorkRecord, projects: ReadonlyMap<string, Workben
     missing: record.missingSince !== null,
     requirementsChanged: record.requirementsChangedAt !== null,
     taskId: record.local.taskId,
+    workspace,
+    next: next ? { id: next.id, label: next.label } : null,
     verified: status.verified,
     total: status.total,
     failed: status.counts.failed,

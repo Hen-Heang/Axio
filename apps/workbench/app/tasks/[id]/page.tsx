@@ -39,6 +39,10 @@ import { TrdContextPanel } from '@/components/work/trd-context';
 import { TaskWorkspaceViews } from '@/components/workspace-views';
 import { WorkspaceHeader } from '@/components/workspace-header';
 import { RecordedOutput, ReviewSummary } from '@/components/workspace-summaries';
+import { TrdChecksPanel, TrdTaskPanel, type DrawerCriterion } from '@/components/work/task-drawer';
+import { resumeIssue, storedIssues } from '@/lib/work/issues';
+import { effectiveState, isResolved } from '@/lib/work/verification';
+import { revisionSince } from '@/lib/work/revisions';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Task' };
@@ -136,7 +140,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
 
   // The review state: the attached run, the working tree, acceptance and findings. It
   // reads Git once; the decision and the evidence both draw on it.
-  const review = project ? await reviewState(store(), task.id) : null;
+  const review = project ? await reviewState(store(), task.id, { display: true }) : null;
   const decisions = decisionCards({
     task,
     projectName: project?.name ?? task.projectId,
@@ -189,7 +193,24 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   // with the checks and keeps the formal review, acceptance and handoff under Advanced.
   const personal = !trd && Boolean(project) && !(await work().workProjects()).has(project!.id);
   const trdReview = trd ? recordReview(trd) : null;
-  const trdReadiness = trd ? recordReadiness(trd) : null;
+  // Local checks of code that changed since stop counting (lib/work/verification.ts).
+  const fingerprint = state?.worktree?.fingerprint ?? null;
+  const trdReadiness = trd ? recordReadiness(trd, fingerprint) : null;
+  const issues = trd ? storedIssues(trd.local.issues) : null;
+  const currentIssue = issues ? resumeIssue(issues) : null;
+  const trdCriteria = trd?.remote?.acceptanceCriteria ?? [];
+  const since = trd ? revisionSince(trd) : {};
+  const drawerCriteria: DrawerCriterion[] = trd ? trdCriteria
+    .filter(criterion => !currentIssue || currentIssue.criteria.includes(criterion.id))
+    .map(criterion => {
+      const result = trd.local.results[criterion.id];
+      return { criterion, state: effectiveState(result, criterion, since[criterion.id], fingerprint), verified: isResolved(result, criterion, since[criterion.id], fingerprint) };
+    }) : [];
+  // The current issue, prepared for a new conversation; the person can preview or leave it out.
+  const focus = currentIssue ? {
+    title: currentIssue.title,
+    text: trdCriteria.filter(criterion => currentIssue.criteria.includes(criterion.id)).map(criterion => `- ${criterion.id}: ${criterion.text}`).join('\n'),
+  } : null;
   const situation = trd ? branchSituation({ current: branch, expected: trd.remote?.branch ?? null, externalId: trd.externalId }) : null;
   const sections = trd && trdReview && trdReadiness
     ? contextSections({ record: trd, projectName: project?.name ?? null, branch, changed: state?.worktree ? changedFiles.length : null, review: trdReview, readiness: trdReadiness })
@@ -238,6 +259,8 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           decisions={decisions}
           beside={besideProps}
           projectName={project?.name ?? task.projectId}
+          focus={focus}
+          work={Boolean(trd)}
         />
       </div>
       {besidePane ? (
@@ -306,7 +329,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   // Verify: the acceptance checklist and its evidence, the declared checks, the handoff.
   const verify = personalVerify ?? (
     <div className="mx-auto grid w-full max-w-4xl min-w-0 gap-8">
-      {trd && trdReadiness ? <TrdVerify record={trd} readiness={trdReadiness} /> : (
+      {trd && trdReadiness ? <TrdVerify record={trd} readiness={trdReadiness} worktree={fingerprint} issue={currentIssue ? { title: currentIssue.title, criteria: currentIssue.criteria } : null} /> : (
         <>
           <ReviewSummary facts={reviewFacts} />
           {project ? <TaskAcceptance taskId={task.id} gates={gates} /> : null}
@@ -330,27 +353,15 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   const overview = (
     <TaskDetails task={task} phaseOptions={phaseOptions} next={false}>
       {trd ? (
-        <div className="grid gap-5">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
-            <dt className="text-muted-foreground">TRD</dt><dd className="font-mono">{trd.externalId}</dd>
-            <dt className="text-muted-foreground">Source</dt><dd>{sourceLabel(trd.provider)}</dd>
-            {officialStatusLabel(trd.provider, trd.remote?.status) ? <><dt className="text-muted-foreground">Status</dt><dd>{officialStatusLabel(trd.provider, trd.remote?.status)}</dd></> : null}
-            <dt className="text-muted-foreground">Criteria</dt><dd className="tabular-nums">{trdReadiness?.verified ?? 0} of {trdReadiness?.total ?? 0} verified</dd>
-          </dl>
-          <section aria-label="Requirement text" className="grid gap-2">
-            {trd.remote?.description ? <RequirementText text={trd.remote.description} /> : <p className="text-sm text-muted-foreground">No requirement text was loaded.</p>}
-          </section>
-          {trd.remote?.acceptanceCriteria.length ? (
-            <section aria-label="Acceptance criteria" className="grid gap-2">
-              <h3 className="text-sm font-semibold">Acceptance criteria</h3>
-              <ul className="grid gap-2 text-sm">
-                {trd.remote.acceptanceCriteria.map(criterion => (
-                  <li key={criterion.id} className="grid grid-cols-[3.5rem_1fr] gap-2 text-ko"><span className="font-mono text-xs text-muted-foreground">{criterion.id}</span><CriterionText criterion={criterion} /></li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </div>
+        <TrdTaskPanel
+          trd={trd}
+          officialStatus={officialStatusLabel(trd.provider, trd.remote?.status)}
+          issue={currentIssue}
+          related={drawerCriteria}
+          all={trdCriteria}
+          verifyHref={`/tasks/${task.id}?view=verify`}
+          trdHref={`/work/${trd.key}`}
+        />
       ) : (
         <div className="grid gap-5">
           {task.description ? (
@@ -376,9 +387,13 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       )}
     </TaskDetails>
   );
-  const reviewPanel = (
+  const reviewPanel = trd ? (
+    <TrdChecksPanel related={drawerCriteria} issue={currentIssue} verifyHref={`/tasks/${task.id}?view=verify`}>
+      {trdReview ? <TrdReview record={trd} status={trdReview} /> : null}
+      <EvidenceCards cards={evidenceList} />
+    </TrdChecksPanel>
+  ) : (
     <div className="grid gap-6">
-      {trd && trdReview ? <TrdReview record={trd} status={trdReview} /> : null}
       <EvidenceCards cards={evidenceList} />
     </div>
   );
@@ -388,7 +403,13 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
         <p className="text-xs text-muted-foreground" data-testid="lifecycle">Lifecycle: <span className="font-medium text-foreground" data-testid="lifecycle-state">{phaseTitle(task.phase)}</span> · step {position + 1} of {ids.length}</p>
         <NextAction task={task} options={phaseOptions.filter(option => option.id !== task.phase)} compact />
       </section>
-      {trd ? <TrdContextPanel sections={sections} /> : null}
+      {project ? <p className="text-xs text-muted-foreground" data-testid="drawer-where"><span className="font-medium text-foreground">{project.name}</span> · {branch ?? 'branch unknown'}{trd ? <> · {sourceLabel(trd.provider)} <span className="font-mono">{trd.externalId}</span></> : null}</p> : null}
+      {trd ? (
+        <details className="group rounded-md border px-3 py-2" data-testid="drawer-context">
+          <summary className="cursor-pointer text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">Technical context for an assistant</summary>
+          <div className="mt-3"><TrdContextPanel sections={sections} /></div>
+        </details>
+      ) : null}
       <TaskContext task={task} project={project} evidence={evidence} lifecycle={lifecycle} />
     </div>
   );
@@ -401,9 +422,11 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       verify={verify}
       terminal={project ? <TerminalPanel taskId={task.id} root={project.root} branch={branch} /> : null}
       panels={[
-        { id: 'overview', label: 'Overview', content: overview },
-        { id: 'review', label: 'Review', content: reviewPanel },
-        { id: 'context', label: 'Context', content: contextPanel },
+        // A TRD task (Work) reads as Task / Checks / Details; other tasks keep their tabs.
+        // The ids stay the same either way, so stored choices and links still work.
+        { id: 'overview', label: trd ? 'Task' : 'Overview', content: overview },
+        { id: 'review', label: trd ? 'Checks' : 'Review', content: reviewPanel },
+        { id: 'context', label: trd ? 'Details' : 'Context', content: contextPanel },
       ]}
     />
   );

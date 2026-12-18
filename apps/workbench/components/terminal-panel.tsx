@@ -39,7 +39,13 @@ export function TerminalPanel({ taskId, root, branch = null }: { taskId: string;
   const { list, connection, starting, error, router, create: start, close } = useTaskTerminals(taskId);
   const chosenLayout: Layout = LAYOUTS.includes(storedLayout as Layout) ? storedLayout as Layout : 'single';
   const layout: Layout = list.length > 1 ? chosenLayout : 'single';
-  const [chosen, setActive] = useState<string | null>(null);
+  // The terminal last chosen for this task, kept in this browser, so returning to the task
+  // (or reloading) shows the same one. Choosing never starts or stops anything.
+  const activeKey = `axio-terminal-active:${taskId}`;
+  const remembered = usePreference(activeKey);
+  const [picked, setPicked] = useState<string | null>(null);
+  const chosen = picked ?? remembered;
+  const setActive = (id: string) => { setPicked(id); setPreference(activeKey, id); };
   const active = list.some(item => item.id === chosen) ? chosen : list[0]?.id ?? null;
   const activeItem = list.find(item => item.id === active) ?? null;
   const full = view === 'terminal';

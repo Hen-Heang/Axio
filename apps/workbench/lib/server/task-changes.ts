@@ -5,6 +5,7 @@ import {
 } from '@ax-harness/core';
 import type { WorkbenchProject } from '@ax-harness/core';
 import { checkProjectRoot } from './roots';
+import { displayGitClient } from './git-reads';
 
 export const MAX_TASK_CHANGE_FILES = 200;
 
@@ -40,8 +41,10 @@ export async function taskChanges(
   const checked = await checkProjectRoot(project.root, workbenchHome);
   if (!checked.ok || checked.root !== project.root) return { ok: false, reason: 'root-unavailable' };
 
+  // Shown only: the status is shared with other reads made within a moment. A diff and a
+  // baseline comparison read fresh.
   const git = gitClient(checked.root, { timeoutSeconds: 10 });
-  const repository = await readRepositoryState(git);
+  const repository = await readRepositoryState(displayGitClient(checked.root));
   if (repository.kind !== 'repository') return { ok: false, reason: 'not-a-repository' };
   if (!repository.matchesProjectRoot) return { ok: false, reason: 'repository-root-mismatch' };
   if (!repository.statusRead) return { ok: false, reason: 'status-unavailable' };

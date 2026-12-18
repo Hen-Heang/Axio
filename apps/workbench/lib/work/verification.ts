@@ -60,6 +60,14 @@ export const EVIDENCE_CATEGORY_LABEL: Record<EvidenceCategory, string> = {
 
 const BUILD_ONLY: ReadonlySet<EvidenceCategory> = new Set(['gradle-build', 'maven-build']);
 
+/**
+ * Where a check was made. A local check says nothing about a deployed environment, so a
+ * criterion that asks for production is satisfied only by evidence marked production.
+ */
+export const EVIDENCE_ENVIRONMENTS = ['local', 'dev', 'staging', 'production'] as const;
+export type EvidenceEnvironment = (typeof EVIDENCE_ENVIRONMENTS)[number];
+export const ENVIRONMENT_LABEL: Record<EvidenceEnvironment, string> = { local: 'Local', dev: 'Dev server', staging: 'Staging', production: 'Production' };
+
 /** How many evidence entries a result keeps. Trimming never drops the entries that justify the current result. */
 export const EVIDENCE_LIMIT = 30;
 
@@ -75,6 +83,11 @@ export interface Evidence {
    * evidence recorded before revisions existed; such evidence is judged by its result.
    */
   revision?: string;
+  /** Where the check was made. Absent on evidence recorded before environments existed. */
+  environment?: EvidenceEnvironment;
+  /** Stamped by Axio, never by the browser: the commit and working tree a local check ran against. */
+  head?: string | null;
+  fingerprint?: string;
 }
 
 export interface CriterionResult {
@@ -157,27 +170,54 @@ export function evidenceIsCurrent(evidence: Evidence, result: CriterionResult, c
   return !since || evidence.at >= since;
 }
 
+const PRODUCTION = /운영\s*(환경|서버|반영|배포|db|데이터)|\bproduction\b|\bprod\b|\blive\s+environment\b/i;
+
+/** The environment a criterion explicitly asks to be verified in, from its own wording. */
+export function requiredEnvironment(criterion: Pick<CriterionRef, 'text' | 'expected' | 'verifyMethod'>): EvidenceEnvironment | null {
+  return [criterion.text, criterion.expected, criterion.verifyMethod].some(part => part && PRODUCTION.test(part)) ? 'production' : null;
+}
+
+/** Evidence made where the criterion asks: anything, unless it asks for production. */
+export function satisfiesEnvironment(evidence: Evidence, criterion: Pick<CriterionRef, 'text' | 'expected' | 'verifyMethod'>): boolean {
+  return requiredEnvironment(criterion) !== 'production' || evidence.environment === 'production';
+}
+
+/**
+ * A local check is tied to the working tree it ran against. When `worktree` (the current
+ * fingerprint) is known and differs, the code changed afterwards and the check no longer
+ * counts. Evidence from a deployed environment, or without a fingerprint, is not judged here.
+ */
+export function codeUnchanged(evidence: Evidence, worktree?: string | null): boolean {
+  return !worktree || evidence.environment !== 'local' || !evidence.fingerprint || evidence.fingerprint === worktree;
+}
+
 /** Evidence that counts for the criterion as it is now. */
-export function currentEvidence(result: CriterionResult | undefined, criterion: CriterionRef, since?: string): Evidence[] {
+export function currentEvidence(result: CriterionResult | undefined, criterion: CriterionRef, since?: string, worktree?: string | null): Evidence[] {
   if (!result) return [];
-  return result.evidence.filter(entry => countsAsEvidence(entry) && evidenceIsCurrent(entry, result, criterion, since));
+  return result.evidence.filter(entry => countsAsEvidence(entry) && evidenceIsCurrent(entry, result, criterion, since) && satisfiesEnvironment(entry, criterion) && codeUnchanged(entry, worktree));
+}
+
+/** Current evidence that stopped counting only because the code changed after it. */
+export function staleByCode(result: CriterionResult | undefined, criterion: CriterionRef, since?: string, worktree?: string | null): boolean {
+  if (!result || !worktree || result.state !== 'passed') return false;
+  return currentEvidence(result, criterion, since).length > 0 && currentEvidence(result, criterion, since, worktree).length === 0;
 }
 
 /** Is this one criterion resolved for review, as it is now? */
-export function isResolved(result: CriterionResult | undefined, criterion: CriterionRef, since?: string): boolean {
+export function isResolved(result: CriterionResult | undefined, criterion: CriterionRef, since?: string, worktree?: string | null): boolean {
   if (!result || !resultIsCurrent(result, criterion, since)) return false;
   if (result.state === 'not-applicable') return !!result.note?.trim();
-  return result.state === 'passed' && currentEvidence(result, criterion, since).length > 0;
+  return result.state === 'passed' && currentEvidence(result, criterion, since, worktree).length > 0;
 }
 
 /** The state shown, taking a changed requirement into account. */
-export function effectiveState(result: CriterionResult | undefined, criterion: CriterionRef, since?: string): VerifyState {
+export function effectiveState(result: CriterionResult | undefined, criterion: CriterionRef, since?: string, worktree?: string | null): VerifyState {
   if (!result || result.state === 'not-tested') return 'not-tested';
   // Passed with nothing that ever counted (an AI statement) is simply not tested.
   if (result.state === 'passed' && !result.evidence.some(countsAsEvidence)) return 'not-tested';
   if (!resultIsCurrent(result, criterion, since)) return 'needs-reverify';
   // Passed on evidence that no longer counts (an earlier revision) must be verified again.
-  if (result.state === 'passed' && currentEvidence(result, criterion, since).length === 0) return 'needs-reverify';
+  if (result.state === 'passed' && currentEvidence(result, criterion, since, worktree).length === 0) return 'needs-reverify';
   return result.state;
 }
 
@@ -190,14 +230,15 @@ export interface Readiness {
   reasons: string[];
 }
 
-export function readiness(criteria: readonly CriterionRef[], results: ResultMap, unresolvedReviewItems = 0, since: RevisionSince = {}): Readiness {
+/** `worktree`: the current working-tree fingerprint, when known; local checks of older code then stop counting. */
+export function readiness(criteria: readonly CriterionRef[], results: ResultMap, unresolvedReviewItems = 0, since: RevisionSince = {}, worktree?: string | null): Readiness {
   const counts = Object.fromEntries(VERIFY_STATES.map(state => [state, 0])) as Record<VerifyState, number>;
   let verified = 0;
   for (const criterion of criteria) {
     const result = results[criterion.id];
-    const state = effectiveState(result, criterion, since[criterion.id]);
+    const state = effectiveState(result, criterion, since[criterion.id], worktree);
     counts[state] += 1;
-    if (isResolved(result, criterion, since[criterion.id])) verified += 1;
+    if (isResolved(result, criterion, since[criterion.id], worktree)) verified += 1;
   }
   const reasons: string[] = [];
   if (criteria.length === 0) reasons.push('No acceptance criteria were imported; check the TRD itself before review.');
@@ -238,7 +279,7 @@ function trimEvidence(evidence: Evidence[], keep: (entry: Evidence) => boolean):
  * only way a result is recorded, so every route shares these rules. Returns an error
  * message, or the new result.
  */
-export function applyResult(previous: CriterionResult | undefined, input: ResultInput, criterion: CriterionRef, now: string, since?: string): { ok: true; value: CriterionResult } | { ok: false; error: string } {
+export function applyResult(previous: CriterionResult | undefined, input: ResultInput, criterion: CriterionRef, now: string, since?: string, stamp?: { head: string | null; fingerprint: string } | null): { ok: true; value: CriterionResult } | { ok: false; error: string } {
   if (!(VERIFY_STATES as readonly unknown[]).includes(input.state)) return { ok: false, error: 'Choose a verification state.' };
   const state = input.state as VerifyState;
   if (state === 'needs-reverify') return { ok: false, error: 'Needs re-verification is set by Axio when a criterion changes.' };
@@ -259,11 +300,22 @@ export function applyResult(previous: CriterionResult | undefined, input: Result
       return { ok: false, error: 'Evidence needs a kind and a description.' };
     }
     if (item.category !== undefined && !(EVIDENCE_CATEGORIES as readonly unknown[]).includes(item.category)) return { ok: false, error: 'Unknown evidence category.' };
-    // The revision is always Axio's own; a submitted one is ignored.
-    evidence.push({ kind: item.kind as EvidenceKind, ...(item.category ? { category: item.category as EvidenceCategory } : {}), text: item.text.trim().slice(0, 2000), at: now, revision });
+    if (item.environment !== undefined && !(EVIDENCE_ENVIRONMENTS as readonly unknown[]).includes(item.environment)) return { ok: false, error: 'Unknown environment.' };
+    const environment = item.environment as EvidenceEnvironment | undefined;
+    // The revision, commit and fingerprint are always Axio's own; submitted ones are ignored.
+    evidence.push({
+      kind: item.kind as EvidenceKind, ...(item.category ? { category: item.category as EvidenceCategory } : {}), text: item.text.trim().slice(0, 2000), at: now, revision,
+      ...(environment ? { environment } : {}),
+      ...(environment === 'local' && stamp ? { head: stamp.head, fingerprint: stamp.fingerprint } : {}),
+    });
   }
-  const counts = (entry: Evidence) => countsAsEvidence(entry) && entry.revision === revision && (!since || entry.at >= since);
+  const sameRevision = (entry: Evidence) => countsAsEvidence(entry) && entry.revision === revision && (!since || entry.at >= since);
+  const counts = (entry: Evidence) => sameRevision(entry) && satisfiesEnvironment(entry, criterion) && codeUnchanged(entry, stamp?.fingerprint);
   if (state === 'passed' && !evidence.some(counts)) {
+    if (evidence.some(sameRevision) && requiredEnvironment(criterion) === 'production' && !evidence.some(entry => sameRevision(entry) && satisfiesEnvironment(entry, criterion))) {
+      return { ok: false, error: 'This criterion asks for production verification. A local or dev check does not satisfy it: add evidence observed in production.' };
+    }
+    if (evidence.some(sameRevision)) return { ok: false, error: 'The code changed after this local check. Run it again on the current code.' };
     const stale = evidence.some(countsAsEvidence);
     const onlyBuild = evidence.some(entry => entry.category && BUILD_ONLY.has(entry.category));
     return {

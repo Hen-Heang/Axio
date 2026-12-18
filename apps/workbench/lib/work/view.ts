@@ -1,3 +1,4 @@
+import type { NextActionId } from './next-action';
 import type { ReviewState } from './review-state';
 
 /**
@@ -63,6 +64,10 @@ export interface TrdRow {
   reviewReason: string;
   /** Axio's own activity on this TRD. */
   local: LocalActivity;
+  /** The task to resume in one click: set only when it exists in the TRD's connected repository. */
+  workspace?: string | null;
+  /** The one recommended next step (lib/work/next-action.ts); null for completed TRDs. */
+  next?: { id: NextActionId; label: string } | null;
   /** Where its local repository stands (lib/work/matching.ts), with the name to show. */
   repository?: { state: RepositoryState; name: string | null; module: string | null; root: string | null };
 }

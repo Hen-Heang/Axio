@@ -74,6 +74,8 @@ test('Work mode: connect demo, My TRDs, import, map, verify, open workspace, swi
   // Review: DEMO-000000-003 came back with a revision round.
   await page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /^Review/ }).click();
   await expect(table.getByRole('row')).toHaveCount(2);
+  // Overlapping counts are explained where they overlap.
+  await expect(page.getByTestId('filter-overlap')).toContainText('Review overlaps Active and Completed');
   await page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /^Completed/ }).click();
   await expect(page.getByText('No TRD matches.')).toBeVisible();
   await page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /^All/ }).click();
@@ -153,6 +155,26 @@ test('Work mode: connect demo, My TRDs, import, map, verify, open workspace, swi
   await page.getByRole('button', { name: 'Generate draft' }).click();
   await expect(page.getByLabel('Summary draft')).toHaveValue(/AC-01 확인 완료/);
 
+  // Issues: a suggested grouping, edited and confirmed by the person. Every criterion is grouped.
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await page.getByTestId('suggest-issues').click();
+  const editor = page.getByTestId('issue-editor');
+  await expect(editor).toContainText('5 of 5 criteria grouped');
+  await editor.getByRole('combobox', { name: 'Issue for AC-05' }).selectOption('new');
+  await editor.getByRole('textbox', { name: 'Issue name' }).last().fill('Regression');
+  await editor.getByTestId('confirm-issues').click();
+  const issues = page.getByTestId('issues');
+  await expect(issues).toBeVisible();
+  await expect(issues.locator('[data-current]')).toHaveCount(1);
+  await expect(issues).toContainText('Regression');
+  // Marking an issue done verifies nothing: the criteria count is unchanged.
+  const firstProgress = issues.getByRole('combobox', { name: /^Progress of/ }).first();
+  await firstProgress.selectOption('done');
+  await expect(firstProgress).toHaveValue('done');
+  await expect(page.getByRole('tab', { name: /Verify/ })).toContainText('1/5');
+  await page.screenshot({ path: join(SHOTS, 'trd-issues.png'), fullPage: true });
+  await axe(page, 'TRD issues');
+
   // Every requested size: no sideways scroll on the TRD page and My TRDs.
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
@@ -173,10 +195,30 @@ test('Work mode: connect demo, My TRDs, import, map, verify, open workspace, swi
   const bar = page.getByTestId('trd-bar');
   await expect(bar.getByRole('link', { name: 'DEMO-000000-001' })).toBeVisible();
   await expect(page.getByRole('main').locator('header').filter({ has: page.getByRole('heading', { level: 1 }) })).toContainText('1/5 verified');
-  // The AI actions (copy-only) are in the details' Context tab.
-  await taskDetails(page, 'Context');
+  // A TRD task's details read Task / Checks / Details; the next step comes from evidence.
+  await taskDetails(page, 'Task');
+  await expect(page.getByTestId('drawer-next')).toContainText('Next:');
+  await expect(page.getByTestId('drawer-requirement')).not.toHaveAttribute('open', '');
+  // The current issue is prepared for a new conversation, with a preview, and can be left out.
+  const issueContext = page.getByTestId('issue-context');
+  await expect(issueContext).toBeVisible();
+  await issueContext.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByLabel('Issue context sent with your message')).toContainText('acceptance criteria only');
+  await page.screenshot({ path: join(SHOTS, 'task-workspace-issue.png') });
+  // The AI actions (copy-only) are in Details, collapsed by default.
+  await taskDetails(page, 'Details');
+  await page.getByTestId('drawer-context').locator('summary').click();
   const actions = page.getByRole('group', { name: 'AI actions' });
   await expect(actions.getByRole('button', { name: 'Implement', exact: true })).toBeVisible();
+
+  // My TRDs: the linked TRD resumes its workspace in one click; its requirements stay one link away.
+  await page.goto('/');
+  const linked = page.getByRole('row').filter({ hasText: 'DEMO-000000-001' });
+  await expect(linked.locator('[data-resumes="workspace"]')).toHaveAttribute('href', new URL(taskUrl).pathname);
+  await expect(linked.locator('[data-next-action]:visible')).toHaveCount(1);
+  await page.screenshot({ path: join(SHOTS, 'my-trds-after.png') });
+  await linked.locator('[data-resumes="workspace"]').click();
+  await expect(page).toHaveURL(taskUrl);
 
   // Back to Personal: the composer, and no company project or TRD task in the sidebar.
   await page.getByRole('group', { name: 'Context' }).getByRole('button', { name: 'Personal' }).click();

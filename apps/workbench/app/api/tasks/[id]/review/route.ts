@@ -18,7 +18,7 @@ export async function GET(request: Request, { params }: Context) {
   if (other) return other;
   const id = (await params).id;
   if (!isIdentifier(id)) return NextResponse.json({ error: 'No such task.' }, { status: 404 });
-  const state = await reviewState(store(), id);
+  const state = await reviewState(store(), id, { display: true });
   if (!state.ok) return storeError(state.error);
   const { review, acceptance, run } = state.value;
   return NextResponse.json({ review, acceptance, runState: run.state }, { headers: { 'Cache-Control': 'no-store' } });

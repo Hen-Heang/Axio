@@ -25,6 +25,10 @@ import { TrdReview } from './trd-review';
 import { TrdSummary } from './trd-summary';
 import { CriterionText, TrdVerify } from './trd-verify';
 import { RepositoryPanel } from './repository-panel';
+import { TrdIssues } from './trd-issues';
+import { resumeIssue, storedIssues, type CriterionState } from '@/lib/work/issues';
+import { effectiveState, isResolved } from '@/lib/work/verification';
+import { revisionSince } from '@/lib/work/revisions';
 import { setPreference, usePreference } from '@/components/shell/preferences';
 import type { MatchResult } from '@/lib/work/matching';
 import { nextAction, viewFromParam, TRD_VIEWS, TRD_VIEW_LABEL, type TrdView } from '@/lib/work/next-action';
@@ -51,6 +55,8 @@ export interface TrdWorkspaceProps {
   match: MatchResult;
   /** The view asked for in the URL (?view=), including the names of the earlier tabs. */
   initialView?: string | undefined;
+  /** The connected project's working-tree fingerprint, when read: local checks of older code stop counting. */
+  worktree?: string | null | undefined;
 }
 
 const REPOSITORY_REASON: Record<string, string> = {
@@ -229,6 +235,16 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
   const remote = record.remote;
   const criteria = remote?.acceptanceCriteria ?? [];
   const branch = branchSituation({ current: repository?.available ? repository.branch : null, expected: remote?.branch, externalId: record.externalId });
+  const [focus, setFocus] = useState<string | null>(null);
+  const issues = storedIssues(record.local.issues);
+  const currentIssue = issues ? resumeIssue(issues) : null;
+  const since = revisionSince(record);
+  const states: Record<string, CriterionState> = Object.fromEntries(criteria.map(criterion => {
+    const result = record.local.results[criterion.id];
+    if (isResolved(result, criterion, since[criterion.id], props.worktree)) return [criterion.id, 'verified'];
+    const state = effectiveState(result, criterion, since[criterion.id], props.worktree);
+    return [criterion.id, state === 'failed' || state === 'blocked' || state === 'needs-reverify' ? state : 'unverified'];
+  }));
 
   async function refresh(quiet = false) {
     setBusy(quiet ? 'loading' : 'refresh');
@@ -424,7 +440,7 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
           ))}
         </div>
         <div id={`${tabsId}-${tab}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`} className="pt-4">
-          {tab === 'verify' ? <TrdVerify record={record} readiness={readiness} /> : null}
+          {tab === 'verify' ? <TrdVerify record={record} readiness={readiness} worktree={props.worktree} focus={focus} issue={currentIssue ? { title: currentIssue.title, criteria: currentIssue.criteria } : null} /> : null}
           {tab === 'overview' ? (
             <div className="grid gap-6">
               {props.review.state === 'failed' ? <TrdReview record={record} status={props.review} /> : null}
@@ -433,6 +449,7 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
                 <h2 className="text-sm font-semibold">Requirement <span className="font-normal text-muted-foreground">· from {record.provider === 'manual' ? 'manual import' : sourceLabel(record.provider)}</span></h2>
                 {remote?.description ? <RequirementText text={remote.description} /> : <p className="text-sm text-muted-foreground">Not loaded. {record.provider !== 'manual' ? 'Refresh to read it.' : ''}</p>}
               </section>
+              <TrdIssues record={record} states={states} onVerify={id => { setFocus(id); setTab('verify'); }} />
               {criteria.length ? (
                 <section aria-label="Acceptance criteria" className="grid gap-1">
                   <h2 className="text-sm font-semibold">Acceptance criteria</h2>

@@ -29,5 +29,6 @@ export async function PATCH(request: Request, { params }: Params) {
   if (!body.ok) return body.response;
   return respond(await work().updateLocal((await params).key, {
     notes: body.value['notes'], reviewNote: body.value['reviewNote'], acknowledgeChanges: body.value['acknowledgeChanges'], summary: body.value['summary'],
+    issues: body.value['issues'], issueProgress: body.value['issueProgress'], currentIssue: body.value['currentIssue'],
   }), recordView);
 }

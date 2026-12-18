@@ -75,20 +75,29 @@ export function TrdReview({ record, status }: { record: WorkRecord; status: Revi
   );
 }
 
+/**
+ * A review item's local note: saved when the field loses focus or on Enter, so there is no
+ * button per item. The draft stays in the field until it is saved; Escape restores the saved note.
+ */
 function ReviewNoteEditor({ initial, addressed, onSave }: { initial: string; addressed: boolean; onSave: (addressed: boolean, note: string) => void }) {
   const [note, setNote] = useState(initial);
+  const [saved, setSaved] = useState(initial);
+  const dirty = note !== saved;
+  const commit = () => { if (!dirty) return; onSave(addressed, note); setSaved(note); };
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="min-w-48 flex-1">
-        <span className="sr-only">Local remediation note</span>
-        <input value={note} onChange={event => setNote(event.target.value)} placeholder="Local note: what you changed or checked"
+        <span className="sr-only">Local remediation note (saved when you leave the field)</span>
+        <input value={note} onChange={event => setNote(event.target.value)} onBlur={commit}
+          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit(); } else if (event.key === 'Escape') setNote(saved); }}
+          placeholder="Local note: what you changed or checked"
           className="h-8 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
       </label>
       <label className="inline-flex items-center gap-1.5 text-sm">
-        <input type="checkbox" checked={addressed} onChange={event => onSave(event.target.checked, note)} className="size-4" />
+        <input type="checkbox" checked={addressed} onChange={event => { onSave(event.target.checked, note); setSaved(note); }} className="size-4" />
         Addressed
       </label>
-      <button type="button" onClick={() => onSave(addressed, note)} className="h-8 rounded-md border px-2.5 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">Save note</button>
+      <span className="w-14 text-meta text-muted-foreground" aria-live="polite">{dirty ? 'Unsaved' : note ? 'Saved' : ''}</span>
     </div>
   );
 }
