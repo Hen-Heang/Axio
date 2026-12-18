@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { displayGitClient } from './git-reads';
 import {
   buildTaskHandoff, captureWorktree, compareToBaseline, evaluateAcceptance, gitClient, isHarnessRecord, isSecretPath,
   type AcceptanceEvaluation, type SnapshotRead, type TaskRecord, type TaskReviewRecord,
@@ -33,11 +34,15 @@ export type AttachedRunRead =
   | { state: 'unavailable' }
   | { state: 'attached'; run: AttachedRun };
 
-/** Reads the working tree of a registered project, after checking the root again. */
-export async function readWorktree(project: WorkbenchProject, home: string): Promise<SnapshotRead | { ok: false; reason: 'root-unavailable' }> {
+/**
+ * Reads the working tree of a registered project, after checking the root again. `display`
+ * shares git reads made within a moment (lib/server/git-reads.ts); anything recorded as
+ * evidence reads fresh, which is the default.
+ */
+export async function readWorktree(project: WorkbenchProject, home: string, options: { display?: boolean } = {}): Promise<SnapshotRead | { ok: false; reason: 'root-unavailable' }> {
   const checked = await checkProjectRoot(project.root, home);
   if (!checked.ok || checked.root !== project.root) return { ok: false, reason: 'root-unavailable' };
-  return captureWorktree(gitClient(checked.root, { timeoutSeconds: 10 }));
+  return captureWorktree(options.display ? displayGitClient(checked.root) : gitClient(checked.root, { timeoutSeconds: 10 }));
 }
 
 export async function attachedRun(store: WorkbenchStore, project: WorkbenchProject, taskId: string, worktree: WorktreeSnapshot | null): Promise<AttachedRunRead> {
@@ -68,14 +73,15 @@ export interface ReviewState {
   acceptance: AcceptanceEvaluation;
 }
 
-export async function reviewState(store: WorkbenchStore, taskId: string): Promise<StoreResult<ReviewState>> {
+/** `display`: for showing only (shared git reads); a decision or handoff reads fresh. */
+export async function reviewState(store: WorkbenchStore, taskId: string, options: { display?: boolean } = {}): Promise<StoreResult<ReviewState>> {
   const task = await store.getTask(taskId);
   if (!task.ok) return task;
   const project = await store.getProject(task.value.projectId);
   if (!project) return { ok: false, error: { code: 'conflict', message: 'The task’s project is no longer registered.' } };
   const review = await store.getReview(task.value.id);
   if (!review.ok) return review;
-  const read = await readWorktree(project, store.home);
+  const read = await readWorktree(project, store.home, options);
   const worktree = read.ok ? read.snapshot : null;
   const run = await attachedRun(store, project, task.value.id, worktree);
   const acceptance = evaluateAcceptance(task.value, review.value, run.state === 'attached'

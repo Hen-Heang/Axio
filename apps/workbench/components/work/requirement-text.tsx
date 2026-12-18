@@ -84,7 +84,7 @@ export function RequirementText({ text }: { text: string }) {
       {original ? (
         <pre className="max-h-[32rem] overflow-auto rounded-md border bg-muted/20 p-3 text-xs whitespace-pre-wrap break-words">{text}</pre>
       ) : (
-        <div className="grid gap-2 text-sm leading-relaxed">
+        <div className="measure grid gap-3 text-read">
           {intro ? <div className="grid gap-2">{blocks(intro)}</div> : null}
           {sections.map((section, index) => (
             <details key={index} open={section.body.length <= LONG} className="group rounded-md border px-3 py-2">

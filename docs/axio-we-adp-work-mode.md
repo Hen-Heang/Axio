@@ -183,11 +183,32 @@ earlier version of the requirement is labelled *Historical* and does not count
 - **Review readiness** is *Ready* only when every criterion is verified and no failing
   review item is open. With no criteria, it is never ready.
 - WE-ADP's status is never read into this calculation and never changed by it.
+- **Where a check was made** (2026-12-18). Evidence carries an environment: Local, Dev
+  server, Staging or Production. A criterion whose own wording asks for production
+  (운영 환경/서버/반영/배포, *production*, *prod*) is satisfied only by evidence marked
+  Production; a local or dev check is kept but does not count, and the server refuses
+  Passed without it. Legacy evidence without an environment does not satisfy such a
+  criterion either.
+- **Code changes invalidate local checks.** When a Local check is saved, the server
+  reads the connected project's working tree (never the browser) and stamps the
+  evidence with the commit and a fingerprint of the changed files. Once the working tree
+  differs, that check stops counting: the criterion shows *Needs re-verification*, the
+  Verify tab says *The code changed after N local checks*, and the entry is labelled
+  *Code changed*. Dev, staging and production checks are not tied to the local tree.
+  Where the working tree cannot be read, nothing is invalidated.
+- **One next verification step.** Verify shows *Next to verify*: changed or stale
+  criteria first, then failed, blocked and untested, inside the current issue when there
+  is one.
 
 The **summary** (`lib/work/summary.ts`) is assembled deterministically from the
 criteria, your results and your notes, in three formats: **Quick update** (the
 default, at most five lines for a chat message), **Review request** (implementation,
-scope, test evidence, remaining risks) and **Detailed report** (every criterion). It is not AI-generated, and it says *직접 적어
+scope, test evidence, remaining risks) and **Detailed report** (every criterion). In
+Korean, the review request (리뷰 요청서) has the sections **TRD ID, 변경 내용, 수정 파일,
+테스트 결과, 미검증 항목, 확인 필요 사항, 리뷰 요청**: changed files come from Git as it is
+when the draft is made, test results only from current recorded evidence (with where
+they were checked), and a criterion that asks for production is listed under 확인 필요
+사항 until production evidence exists. It is not AI-generated, and it says *직접 적어
 주세요* / *Describe the work yourself* rather than inventing work. Copy, edit and save
 it as a draft. Axio sends it nowhere. (Khmer was asked for as an optional explanation;
 it is not implemented.)
@@ -324,6 +345,54 @@ choose it, optionally a module, optionally *Use for every … TRD* → *Confirm 
 A repository you added in Personal can be moved with *Use a Personal repository…* and
 *Move it to Work*. Nothing about these paths is written to the repository.
 
+## 8b. Work workspace (2026-12-18)
+
+What changed to cut context switching, all local and read-only toward WE-ADP:
+
+- **One click to resume.** In My TRDs, a TRD whose task exists in its connected
+  repository opens that task directly from its title; *View requirements* (and the TRD
+  number) still open the TRD page. A row also shows its one recommended **Next** step
+  (the same rules as the TRD page's primary action). Completed TRDs show none. Opening
+  or resuming never switches a branch, discards changes or creates a second task: the
+  existing *Open workspace* flow (connect → confirm a suggested match → branch notice →
+  open) is unchanged, and `/work/<key>` and `/tasks/<id>` links work as before.
+- **Overlapping filter counts** are explained under the filters: Review overlaps
+  Active and Completed, Needs repository is a subset of Active.
+- **Issues** (optional, `lib/work/issues.ts`). On a TRD's Overview, *Suggest issues*
+  proposes a grouping of the acceptance criteria from their own wording (deterministic,
+  no AI; criteria sharing a distinctive word go together). Nothing is saved until the
+  person renames issues, moves criteria and confirms. Every criterion is in exactly one
+  issue; the server refuses a grouping that leaves one out, repeats one or names an
+  unknown one. Criteria ids, wording and source are never changed; criteria added later
+  are shown as *not in any issue*. Each issue has a progress marker (To do, In progress,
+  Done) that is **separate from verification**: Done verifies nothing, and an issue
+  marked Done with unverified criteria says so. Issues can carry repository-relative
+  file paths (validated as paths, never opened here). *Work on this* sets the current
+  issue, which the workspace resumes; *Next issue* moves to the next one not done.
+  Clicking a criterion opens Verify on it to attach evidence. Removing the grouping
+  keeps criteria and results. Issues live in the TRD's local record and are never sent
+  to WE-ADP. No sidebar section was added.
+- **Task drawer for a TRD task**: *Task* (current issue, one next step from the
+  evidence, the requirement and the full criteria list collapsed), *Checks* (the
+  current issue's criteria and their verification, review items, evidence) and
+  *Details* (project, branch and source, lifecycle, the technical context for an
+  assistant collapsed, the record). Personal tasks keep Overview / Review / Context.
+  Review item notes save when the field loses focus (Enter also saves, Escape restores);
+  the per-item *Save note* button is gone.
+- **Conversation.** For a TRD task the composer offers only the starts that fit the
+  task's lifecycle stage (Understand, Investigate, Plan, Implement, Verify, Prepare
+  review), and prepares the current issue's criteria as context, with *Preview* and a
+  way to leave it out. The assistant choices and their limits are unchanged: Claude Code
+  stays read-only and Implement stays a manual, approved session.
+- **Terminals.** The selected terminal is remembered per task in the browser, so a
+  reload or return shows the same one. Nothing is started or stopped by that.
+- **Performance.** Measured, then fixed only what was slow (numbers in the testing
+  report below): Git read queries for a status now run side by side instead of one
+  after another, changed files are hashed eight at a time, and display-only reads of
+  the same folder share one Git run for 1.5 s (`lib/server/git-reads.ts`; anything
+  recorded as evidence reads fresh). The sidebar tree, mounted twice, makes one request
+  instead of two.
+
 ## 9. Known limitations
 
 - **Live connection untested** (acceptance criterion 1 is BLOCKED). The relay was
@@ -336,6 +405,14 @@ A repository you added in Personal can be moved with *Use a Personal repository�
   stage's *New terminal*; kept because the browser tests address both by name.
 - Not built: Khmer explanations, attaching a recorded quality run as evidence
   automatically, and automatic cache expiry.
+- Issue suggestions come from shared words only; criteria worded differently about the
+  same thing are not grouped, and the person edits the proposal.
+- Invalidation by code change covers Local checks recorded from 2026-12-18 on (earlier
+  evidence has no fingerprint) and only when the working tree can be read.
+- Production is recognised from the criterion's wording only; a criterion that needs
+  production but does not say so is not detected.
+- Phase 7 is partial: terminal names, process states, dock and duplicate guard were
+  already present; only the remembered selection was added.
 - One-way link: the Axio task's own acceptance checks (core states) are not synchronised
   with the Work verification table. The TRD page is the source of truth for Work.
 

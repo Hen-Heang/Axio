@@ -104,7 +104,8 @@ export function lifecycleState(page: Page) {
  * Opens the task details drawer on a tab: Overview, Review or Context. From 1280 px the
  * drawer is a column that is open unless put away; below, an overlay opened on request.
  */
-export async function taskDetails(page: Page, name: 'Overview' | 'Review' | 'Context'): Promise<void> {
+/** A tab of the task details; a TRD (Work) task names them Task, Checks and Details. */
+export async function taskDetails(page: Page, name: 'Overview' | 'Review' | 'Context' | 'Task' | 'Checks' | 'Details'): Promise<void> {
   const drawer = page.getByRole('complementary', { name: 'Task details' });
   if (!(await drawer.isVisible())) await page.getByRole('button', { name: 'Show task details' }).click();
   const tab = drawer.getByRole('tab', { name, exact: true });

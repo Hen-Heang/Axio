@@ -20,6 +20,17 @@ import { setPreference, TREE_KEY, usePreference } from './preferences';
 import { RecentlyStopped, TerminalLink, useCurrentTerminal, useTerminalList } from './terminal-sessions';
 
 /*
+ * The tree is mounted twice (the sidebar and the narrow-screen drawer), and both reload on
+ * the same events. They share one request while it is in flight.
+ */
+type TreeReply = Awaited<ReturnType<typeof get<{ projects: TreeProject[] }>>>;
+let treeInFlight: Promise<TreeReply> | null = null;
+function loadTree(): Promise<TreeReply> {
+  treeInFlight ??= get<{ projects: TreeProject[] }>('/api/workspace').finally(() => { treeInFlight = null; });
+  return treeInFlight;
+}
+
+/*
  * The sidebar's project tree: project → task → its AI sessions and its running terminals.
  * Records come from /api/workspace, terminals from /api/terminals; each session is listed
  * here once, and nowhere else in the sidebar. Statuses are the records' own values. It reloads on navigation, after
@@ -333,7 +344,7 @@ export function ProjectTree() {
   const sequence = useRef(0);
   const load = useCallback(() => {
     const request = ++sequence.current;
-    void get<{ projects: TreeProject[] }>('/api/workspace').then(reply => {
+    void loadTree().then(reply => {
       if (request !== sequence.current) return;
       if (reply.ok) setTree(reply.data.projects);
       setFailed(!reply.ok);

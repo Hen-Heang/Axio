@@ -23,8 +23,12 @@ import { RequirementText } from './requirement-text';
 import { CopyText, TrdContextPanel } from './trd-context';
 import { TrdReview } from './trd-review';
 import { TrdSummary } from './trd-summary';
-import { CriterionText, TrdVerify } from './trd-verify';
+import { TrdVerify } from './trd-verify';
 import { RepositoryPanel } from './repository-panel';
+import { TrdIssues } from './trd-issues';
+import { resumeIssue, storedIssues, type CriterionState } from '@/lib/work/issues';
+import { effectiveState, isResolved } from '@/lib/work/verification';
+import { revisionSince } from '@/lib/work/revisions';
 import { setPreference, usePreference } from '@/components/shell/preferences';
 import type { MatchResult } from '@/lib/work/matching';
 import { nextAction, viewFromParam, TRD_VIEWS, TRD_VIEW_LABEL, type TrdView } from '@/lib/work/next-action';
@@ -51,6 +55,8 @@ export interface TrdWorkspaceProps {
   match: MatchResult;
   /** The view asked for in the URL (?view=), including the names of the earlier tabs. */
   initialView?: string | undefined;
+  /** The connected project's working-tree fingerprint, when read: local checks of older code stop counting. */
+  worktree?: string | null | undefined;
 }
 
 const REPOSITORY_REASON: Record<string, string> = {
@@ -229,6 +235,17 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
   const remote = record.remote;
   const criteria = remote?.acceptanceCriteria ?? [];
   const branch = branchSituation({ current: repository?.available ? repository.branch : null, expected: remote?.branch, externalId: record.externalId });
+  const [focus, setFocus] = useState<string | null>(null);
+  const [showConditions, setShowConditions] = useState(false);
+  const issues = storedIssues(record.local.issues);
+  const currentIssue = issues ? resumeIssue(issues) : null;
+  const since = revisionSince(record);
+  const states: Record<string, CriterionState> = Object.fromEntries(criteria.map(criterion => {
+    const result = record.local.results[criterion.id];
+    if (isResolved(result, criterion, since[criterion.id], props.worktree)) return [criterion.id, 'verified'];
+    const state = effectiveState(result, criterion, since[criterion.id], props.worktree);
+    return [criterion.id, state === 'failed' || state === 'blocked' || state === 'needs-reverify' ? state : 'unverified'];
+  }));
 
   async function refresh(quiet = false) {
     setBusy(quiet ? 'loading' : 'refresh');
@@ -311,7 +328,7 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
               {officialStatusLabel(record.provider, remote?.status) ? (
                 <span className="rounded border px-1.5 py-0.5" title={record.provider === 'demo' ? 'Synthetic status from demo data.' : 'Official status in WE-ADP. Axio never changes it.'}>{officialStatusLabel(record.provider, remote?.status)}</span>
               ) : null}
-              {props.review.state !== 'none' ? <span className={cn('rounded px-1.5 py-0.5', props.review.state === 'failed' ? 'bg-destructive/10 text-destructive' : props.review.state === 'unknown' || props.review.state === 'pending' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'bg-muted')} title={props.review.reason}>{REVIEW_STATE_LABEL[props.review.state]}</span> : null}
+              {props.review.state !== 'none' ? <span className={cn('rounded px-1.5 py-0.5', props.review.state === 'failed' ? 'bg-destructive/10 text-destructive' : props.review.state === 'unknown' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'bg-muted text-muted-foreground')} title={props.review.reason}>{REVIEW_STATE_LABEL[props.review.state]}</span> : null}
               {record.provider === 'demo' ? <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-800 dark:text-amber-200">Demo data</span> : null}
               {record.provider === 'manual' ? <span className="rounded border px-1.5 py-0.5" title="Imported by hand. A manual task has no official WE-ADP status.">Manual task</span> : null}
               {remote?.revisionRound ? <span className="text-amber-700 dark:text-amber-300">Revision {remote.revisionRound}</span> : null}
@@ -419,12 +436,11 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
               {TAB_LABEL[entry]}
               {entry === 'verify' && criteria.length ? <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{readiness.verified}/{readiness.total}</span> : null}
               {entry === 'overview' && props.unresolvedReview ? <span className="ml-1.5 text-xs text-destructive tabular-nums" title="Review items not addressed">{props.unresolvedReview}</span> : null}
-              {entry === 'overview' && !props.unresolvedReview && (props.review.state === 'unknown' || props.review.state === 'pending') ? <span className="ml-1.5 text-xs text-amber-700 dark:text-amber-300" title={props.review.reason}>{props.review.state === 'unknown' ? '?' : '…'}</span> : null}
             </button>
           ))}
         </div>
         <div id={`${tabsId}-${tab}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`} className="pt-4">
-          {tab === 'verify' ? <TrdVerify record={record} readiness={readiness} /> : null}
+          {tab === 'verify' ? <TrdVerify record={record} readiness={readiness} worktree={props.worktree} focus={focus} issue={currentIssue ? { title: currentIssue.title, criteria: currentIssue.criteria } : null} /> : null}
           {tab === 'overview' ? (
             <div className="grid gap-6">
               {props.review.state === 'failed' ? <TrdReview record={record} status={props.review} /> : null}
@@ -433,12 +449,30 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
                 <h2 className="text-sm font-semibold">Requirement <span className="font-normal text-muted-foreground">· from {record.provider === 'manual' ? 'manual import' : sourceLabel(record.provider)}</span></h2>
                 {remote?.description ? <RequirementText text={remote.description} /> : <p className="text-sm text-muted-foreground">Not loaded. {record.provider !== 'manual' ? 'Refresh to read it.' : ''}</p>}
               </section>
+              <TrdIssues record={record} states={states} onVerify={id => { setFocus(id); setTab('verify'); }} />
               {criteria.length ? (
-                <section aria-label="Acceptance criteria" className="grid gap-1">
-                  <h2 className="text-sm font-semibold">Acceptance criteria</h2>
-                  <ul className="divide-y rounded-md border text-sm">
-                    {criteria.map(criterion => <li key={criterion.id} className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2 px-3 py-2"><span className="font-mono text-xs">{criterion.id}</span><span className="break-words"><CriterionText criterion={criterion} /></span></li>)}
-                  </ul>
+                <section aria-label="Acceptance criteria" className="grid gap-2">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h2 className="text-sm font-semibold">Acceptance criteria <span className="font-normal text-muted-foreground tabular-nums">· {criteria.length}</span></h2>
+                    {criteria.some(criterion => criterion.given || criterion.verifyMethod) ? (
+                      <button type="button" aria-pressed={showConditions} onClick={() => setShowConditions(value => !value)} className="rounded-sm text-body-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                        {showConditions ? 'Hide conditions and checks' : 'Show conditions and checks'}
+                      </button>
+                    ) : null}
+                  </div>
+                  {/* One line of what is expected per criterion; Given and How to verify on request. */}
+                  <ol className="divide-y divide-border/70 border-y border-border/70">
+                    {criteria.map(criterion => (
+                      <li key={criterion.id} className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-3 py-2.5">
+                        <span className="pt-0.5 font-mono text-meta text-muted-foreground">{criterion.id}</span>
+                        <div className="measure grid gap-1">
+                          <p className="text-read text-foreground">{criterion.expected ?? criterion.text}</p>
+                          {showConditions && criterion.given ? <p className="text-read text-body-sm text-muted-foreground"><span className="mr-1.5 font-medium text-foreground/80">Given</span>{criterion.given}</p> : null}
+                          {showConditions && criterion.verifyMethod ? <p className="text-read text-body-sm text-muted-foreground"><span className="mr-1.5 font-medium text-foreground/80">How to verify</span>{criterion.verifyMethod}</p> : null}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
                 </section>
               ) : null}
               <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">

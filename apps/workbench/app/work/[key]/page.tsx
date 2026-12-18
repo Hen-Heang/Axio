@@ -8,6 +8,7 @@ import { pageMode } from '@/lib/server/work/mode';
 import { taskChanges } from '@/lib/server/task-changes';
 import { recordReadiness, recordReview, unresolvedReview } from '@/lib/server/work/service';
 import { contextSections } from '@/lib/work/context';
+import { readWorktree } from '@/lib/server/task-review';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,13 +27,19 @@ export default async function TrdPage({ params, searchParams }: { params: Promis
 
   const [{ projects }, suggested, status, workProjects, match] = await Promise.all([store().listProjects(), service.suggestedMapping(record), service.status(), service.workProjects(), service.match(record)]);
   const project = record.local.projectId ? projects.find(entry => entry.id === record.local.projectId) ?? null : null;
-  const changes = project ? await taskChanges(project, store().home) : null;
+  // Status and fingerprint share their git reads (lib/server/git-reads.ts); the task check runs alongside.
+  const [changes, worktreeRead, taskExists] = await Promise.all([
+    project ? taskChanges(project, store().home) : null,
+    project ? readWorktree(project, store().home, { display: true }) : null,
+    record.local.taskId ? store().getTask(record.local.taskId).then(task => task.ok) : false,
+  ]);
+  const worktree = worktreeRead?.ok ? worktreeRead.snapshot.fingerprint : null;
+  const readiness = recordReadiness(record, worktree);
   const repository = project
     ? changes?.ok
       ? { available: true, branch: changes.snapshot.branch, changed: changes.snapshot.changes.length, more: changes.snapshot.hasMore }
       : { available: false, branch: null, changed: 0, more: false, reason: changes?.reason ?? 'root-unavailable' }
     : null;
-  const taskExists = record.local.taskId ? (await store().getTask(record.local.taskId)).ok : false;
 
   return (
     <>
@@ -40,7 +47,8 @@ export default async function TrdPage({ params, searchParams }: { params: Promis
       <PageBody className="mx-auto grid max-w-6xl grid-cols-1 gap-4">
         <TrdWorkspace
           record={record}
-          readiness={recordReadiness(record)}
+          readiness={readiness}
+          worktree={worktree}
           unresolvedReview={unresolvedReview(record)}
           review={recordReview(record)}
           projects={projects.filter(entry => workProjects.has(entry.id)).map(({ id, name, root }) => ({ id, name, root }))}
@@ -52,7 +60,7 @@ export default async function TrdPage({ params, searchParams }: { params: Promis
           sourceActive={record.provider === 'manual' || (status.source === record.provider)}
           match={match}
           initialView={(await searchParams).view}
-          sections={contextSections({ record, projectName: project?.name ?? null, branch: repository?.branch ?? null, changed: repository?.available ? repository.changed : null, review: recordReview(record), readiness: recordReadiness(record) })}
+          sections={contextSections({ record, projectName: project?.name ?? null, branch: repository?.branch ?? null, changed: repository?.available ? repository.changed : null, review: recordReview(record), readiness })}
         />
       </PageBody>
     </>

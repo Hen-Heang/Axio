@@ -48,6 +48,13 @@ function ReviewNote({ row }: { row: TrdRow }) {
 }
 
 /** Axio's own progress; untouched TRDs show a dash rather than a row of 0/N. */
+/** Why a filter's count can also appear under another. Active and Completed never overlap. */
+const FILTER_OVERLAP: Partial<Record<FilterId, string>> = {
+  review: 'Review overlaps Active and Completed: a TRD with review feedback is counted there too.',
+  repository: 'Needs repository lists open TRDs that are also counted under Active.',
+  all: 'All counts each TRD once. Review and Needs repository overlap the other filters.',
+};
+
 function LocalProgress({ row }: { row: TrdRow }) {
   if (row.local === 'not-started') {
     return <span className="text-muted-foreground" title={LOCAL_ACTIVITY_LABEL['not-started']}>—<span className="sr-only">{LOCAL_ACTIVITY_LABEL['not-started']}</span></span>;
@@ -234,6 +241,8 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
             </select>
           </label>
         </Toolbar>
+        {/* The filters are views, not buckets: say so where a count also appears in another. */}
+        {FILTER_OVERLAP[filter] ? <p className="-mt-2 text-meta text-muted-foreground" data-testid="filter-overlap">{FILTER_OVERLAP[filter]}</p> : null}
 
         {!hasActive && rows.length > 0 && filter === 'done' && !query.trim() ? (
           <p className="text-sm"><span className="font-medium">No active TRDs.</span> <span className="text-muted-foreground">{trimmed ? 'Your most recent completed work:' : 'Your completed work:'}</span></p>
@@ -263,14 +272,16 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
                 return (
                   <tr key={row.key} className={cn('border-b border-border/60 transition-colors hover:bg-muted/50', done && 'text-muted-foreground')}>
                     <td className="py-3 pr-3 pl-2 align-top">
-                      <Link href={`/work/${row.key}`} tabIndex={-1} className="font-mono text-meta whitespace-nowrap text-muted-foreground outline-none hover:text-foreground hover:underline">{row.externalId}</Link>
+                      <Link href={`/work/${row.key}`} title="View requirements" aria-label={`${row.externalId}: view requirements`} className="rounded-sm font-mono text-meta whitespace-nowrap text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">{row.externalId}</Link>
                       {row.provider === 'manual' ? <span className="block text-meta text-muted-foreground">Manual</span> : null}
                     </td>
                     <td className="py-3 pr-3 align-top">
+                      {/* The main action: an existing workspace resumes in one click; otherwise the TRD opens. */}
                       <Link
-                        href={`/work/${row.key}`}
+                        href={row.workspace ? `/tasks/${row.workspace}` : `/work/${row.key}`}
                         data-trd-title
-                        title={row.title}
+                        data-resumes={row.workspace ? 'workspace' : 'trd'}
+                        title={row.workspace ? `Resume workspace: ${row.title}` : row.title}
                         className={cn('text-ko line-clamp-2 rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring', done ? 'text-muted-foreground' : 'text-foreground')}
                       >
                         {row.title}
@@ -282,6 +293,8 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
                         <span className="xl:hidden"><RepositoryMark row={row} /></span>
                         {row.local !== 'not-started' ? <span className="xl:hidden">{LOCAL_ACTIVITY_LABEL[row.local]}{row.total ? ` ${row.verified}/${row.total}` : ''}</span> : null}
                         {row.dueDate ? <span className="tabular-nums 2xl:hidden">Due {row.dueDate}</span> : null}
+                        {row.next ? <span className="text-foreground/80 xl:hidden" data-next-action={row.next.id}>Next: {row.next.label}</span> : null}
+                        {row.workspace ? <Link href={`/work/${row.key}`} className="rounded-sm underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">View requirements</Link> : null}
                         {row.requirementsChanged ? <span className="text-warning">Requirements changed</span> : null}
                         {row.missing ? <span>No longer assigned</span> : null}
                       </span>
@@ -292,7 +305,10 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
                     </td>
                     <td className="py-3 pr-3 align-top"><OfficialStatus status={row.status} /></td>
                     <td className="hidden py-3 pr-3 align-top text-body-sm text-muted-foreground tabular-nums 2xl:table-cell">{row.dueDate ?? '—'}</td>
-                    <td className="hidden py-3 pr-2 align-top xl:table-cell"><LocalProgress row={row} /></td>
+                    <td className="hidden py-3 pr-2 align-top xl:table-cell">
+                      <LocalProgress row={row} />
+                      {row.next ? <span className="mt-1 block text-meta text-muted-foreground" data-next-action={row.next.id}>Next: <span className="text-foreground">{row.next.label}</span></span> : null}
+                    </td>
                   </tr>
                 );
               })}

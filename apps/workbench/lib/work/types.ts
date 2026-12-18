@@ -1,3 +1,4 @@
+import type { WorkIssues } from './issues';
 /**
  * Work-mode data shapes shared by the server and the pages. Types only.
  * See lib/server/work/external-task.ts for the provider contract.
@@ -87,6 +88,8 @@ export interface WorkLocal {
   results: ResultMap;
   reviewNotes: Record<string, ReviewNote>;
   summary: { language: 'ko' | 'en'; text: string; savedAt: string } | null;
+  /** Optional local grouping of the criteria into issues (lib/work/issues.ts). Never sent to WE-ADP. */
+  issues?: WorkIssues | null;
 }
 
 export interface WorkRecord {

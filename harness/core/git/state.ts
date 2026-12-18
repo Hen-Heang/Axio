@@ -199,10 +199,18 @@ export async function readRepositoryState(
   const root = await real(toplevel);
   const matchesProjectRoot = root === await real(git.root);
 
-  const head = firstLine(await git.run({ op: 'head' }));
-  const branch = firstLine(await git.run({ op: 'current-branch' }));
+  // The read queries below do not depend on one another, so they run side by side: on
+  // Windows each git start costs tens of milliseconds, and in sequence they added up.
+  const [headResult, branchResult, remotesResult, statusResult, gitDirResult] = await Promise.all([
+    git.run({ op: 'head' }),
+    git.run({ op: 'current-branch' }),
+    git.run({ op: 'remotes' }),
+    git.run({ op: 'status' }),
+    git.run({ op: 'git-dir' }),
+  ]);
+  const head = firstLine(headResult);
+  const branch = firstLine(branchResult);
 
-  const remotesResult = await git.run({ op: 'remotes' });
   const remotes = remotesResult.status === 'succeeded'
     ? remotesResult.stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
     : [];
@@ -211,12 +219,17 @@ export async function readRepositoryState(
   let remote: RemoteState | null = null;
   const evidence: DefaultBranch['evidence'] = [];
   if (remotes.includes(remoteName)) {
-    const url = firstLine(await git.run({ op: 'remote-url', remote: remoteName }));
+    const [urlResult, mirrorResult, symbolicResult] = await Promise.all([
+      git.run({ op: 'remote-url', remote: remoteName }),
+      git.run({ op: 'remote-mirror', remote: remoteName }),
+      git.run({ op: 'remote-head', remote: remoteName }),
+    ]);
+    const url = firstLine(urlResult);
     const described = url === null ? { host: null, slug: null } : describeRemoteUrl(url);
-    const mirror = firstLine(await git.run({ op: 'remote-mirror', remote: remoteName })) === 'true';
+    const mirror = firstLine(mirrorResult) === 'true';
     remote = { name: remoteName, exists: true, ...described, mirror };
 
-    const symbolic = firstLine(await git.run({ op: 'remote-head', remote: remoteName }));
+    const symbolic = firstLine(symbolicResult);
     const prefix = `refs/remotes/${remoteName}/`;
     if (symbolic?.startsWith(prefix)) {
       const name = symbolic.slice(prefix.length);
@@ -229,7 +242,6 @@ export async function readRepositoryState(
   if (options.githubDefault) evidence.push({ source: 'github', name: options.githubDefault });
   if (options.explicitDefault) evidence.push({ source: 'explicit', name: options.explicitDefault });
 
-  const statusResult = await git.run({ op: 'status' });
   const statusRead = statusResult.status === 'succeeded' && !statusResult.outputTruncated;
   const changes = statusRead ? parseStatus(statusResult.stdout) : [];
   const counts: Record<ChangeKind, number> = {
@@ -238,7 +250,7 @@ export async function readRepositoryState(
   for (const change of changes) counts[change.kind] += 1;
 
   const inProgress: InProgress[] = [];
-  const gitDir = firstLine(await git.run({ op: 'git-dir' }));
+  const gitDir = firstLine(gitDirResult);
   if (gitDir !== null) {
     for (const [marker, state] of IN_PROGRESS) {
       if (!inProgress.includes(state) && await exists(join(gitDir, marker))) inProgress.push(state);

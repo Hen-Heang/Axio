@@ -1,4 +1,4 @@
-import { currentEvidence, effectiveState, readiness, type CriterionRef, type ResultMap, type RevisionSince } from './verification';
+import { ENVIRONMENT_LABEL, currentEvidence, effectiveState, readiness, requiredEnvironment, type CriterionRef, type ResultMap, type RevisionSince } from './verification';
 
 /**
  * A work-progress summary draft built only from what Axio recorded: the criteria, the
@@ -29,6 +29,10 @@ export interface SummaryInput {
   notes?: string;
   /** Changed file count from Git, when it was observed. */
   changedFiles?: number;
+  /** Changed paths from Git, when they were observed (at most the first few are listed). */
+  changedPaths?: readonly string[];
+  /** The current working-tree fingerprint, when read: local checks of older code are not reported as passing. */
+  worktree?: string | null;
   unresolvedReview?: number;
   /** The module the work is in, when mapped. */
   module?: string | null;
@@ -75,15 +79,15 @@ function tally(input: SummaryInput): Tally {
   const result: Tally = { passed: 0, failed: 0, blocked: 0, open: 0, reverify: 0, total: input.criteria.length, evidence: [], blockers: [] };
   for (const criterion of input.criteria) {
     const recorded = input.results[criterion.id];
-    const state = effectiveState(recorded, criterion, input.since?.[criterion.id]);
+    const state = effectiveState(recorded, criterion, input.since?.[criterion.id], input.worktree);
     if (state === 'passed' || state === 'not-applicable') result.passed += 1;
     else if (state === 'failed') result.failed += 1;
     else if (state === 'blocked') { result.blocked += 1; if (recorded?.note) result.blockers.push(recorded.note); }
     else if (state === 'needs-reverify') result.reverify += 1;
     else result.open += 1;
     // Only evidence for the current requirement is reported; earlier evidence is history.
-    const last = currentEvidence(recorded, criterion, input.since?.[criterion.id]).at(-1);
-    if (state === 'passed' && last) result.evidence.push(`${criterion.id}: ${last.text}`);
+    const last = currentEvidence(recorded, criterion, input.since?.[criterion.id], input.worktree).at(-1);
+    if (state === 'passed' && last) result.evidence.push(`${criterion.id}: ${last.text}${last.environment ? ` (${ENVIRONMENT_LABEL[last.environment]})` : ''}`);
   }
   return result;
 }
@@ -142,10 +146,57 @@ function quickUpdate(input: SummaryInput, language: SummaryLanguage): string {
   return [w.hello(input.externalId), '', ...lines.map(line => `- ${line}`)].join('\n');
 }
 
+/**
+ * 리뷰 요청서: the Korean review request, in the order reviewers read it. Every line comes
+ * from Git or recorded evidence; what is not recorded is said to be unverified, never passed.
+ */
+function reviewRequestKo(input: SummaryInput): string {
+  const t = tally(input);
+  const review = input.unresolvedReview ?? 0;
+  const paths = input.changedPaths ?? [];
+  const shown = paths.slice(0, 10);
+  const unverified: string[] = [];
+  const confirm: string[] = [];
+  for (const criterion of input.criteria) {
+    const recorded = input.results[criterion.id];
+    const state = effectiveState(recorded, criterion, input.since?.[criterion.id], input.worktree);
+    if (state === 'passed' || state === 'not-applicable') continue;
+    const label = state === 'failed' ? '실패' : state === 'blocked' ? `진행 불가${recorded?.note ? `: ${recorded.note}` : ''}` : state === 'needs-reverify' ? '재확인 필요' : '미확인';
+    unverified.push(`${criterion.id} (${label}) ${criterion.text}`);
+    if (requiredEnvironment(criterion) === 'production') confirm.push(`${criterion.id}: 운영 환경 확인 필요 (로컬 확인으로 대체 불가)`);
+  }
+  if (review) confirm.push(`리뷰 지적 미반영 ${review}건`);
+  const list = (lines: readonly string[], empty: string) => (lines.length ? lines.map(line => `  - ${line}`) : [`  - ${empty}`]);
+  return [
+    `[${input.externalId}] ${input.title}`,
+    '',
+    '■ TRD ID',
+    `  - ${input.externalId}${input.module ? ` (모듈 ${input.module})` : ''}`,
+    '■ 변경 내용',
+    ...list(input.notes?.trim() ? input.notes.trim().split(/\r?\n/).map(line => line.replace(/^[-*]\s*/, '')).filter(Boolean) : [], '(변경 내용을 직접 적어 주세요. 기록된 메모가 없습니다.)'),
+    '■ 수정 파일',
+    ...(paths.length
+      ? [...list(shown, ''), ...(paths.length > shown.length ? [`  - … 외 ${paths.length - shown.length}건`] : [])]
+      : typeof input.changedFiles === 'number'
+        ? [`  - ${input.changedFiles ? `변경 파일 ${input.changedFiles}건 (Git 기준)` : '변경 파일 없음 (Git 기준)'}`]
+        : ['  - (Git 변경 사항을 읽지 못했습니다. 직접 확인해 주세요.)']),
+    '■ 테스트 결과',
+    ...list(t.evidence, '기록된 확인 결과가 없습니다.'),
+    `  - 완료 조건 ${t.total}건 중 ${t.passed}건 확인`,
+    '■ 미검증 항목',
+    ...list(unverified, '없음'),
+    '■ 확인 필요 사항',
+    ...list(confirm, '없음'),
+    '■ 리뷰 요청',
+    `  - ${unverified.length || review ? '미검증 항목이 남아 있습니다. 확인 범위를 참고하여 검토 부탁드립니다.' : '검토 부탁드립니다.'}`,
+  ].join('\n');
+}
+
 function reviewRequest(input: SummaryInput, language: SummaryLanguage): string {
+  if (language === 'ko') return reviewRequestKo(input);
   const w = SHORT[language];
   const t = tally(input);
-  const scope = [input.module ? w.module(input.module) : '', typeof input.changedFiles === 'number' ? w.files(input.changedFiles) : ''].filter(Boolean).join(', ');
+  const scope = [input.module ? w.module(input.module) : '', typeof input.changedFiles === 'number' ? w.files(input.changedFiles) : '', ...(input.changedPaths ?? []).slice(0, 10)].filter(Boolean).join(', ');
   const evidence = t.evidence.slice(0, 5);
   return [
     w.askReview(input.externalId, input.title),
@@ -169,7 +220,7 @@ export function summaryDraft(input: SummaryInput, language: SummaryLanguage, for
   const remaining: string[] = [];
   for (const criterion of input.criteria) {
     const result = input.results[criterion.id];
-    const state = effectiveState(result, criterion, input.since?.[criterion.id]);
+    const state = effectiveState(result, criterion, input.since?.[criterion.id], input.worktree);
     const why = result?.note ?? '';
     if (state === 'passed') tests.push(w.passed(criterion.id, criterion.text));
     else if (state === 'not-applicable') tests.push(w.na(criterion.id, why));
@@ -179,7 +230,7 @@ export function summaryDraft(input: SummaryInput, language: SummaryLanguage, for
     else remaining.push(w.untested(criterion.id, criterion.text));
   }
   if (input.unresolvedReview) remaining.push(w.review(input.unresolvedReview));
-  const status = readiness(input.criteria, input.results, input.unresolvedReview ?? 0, input.since);
+  const status = readiness(input.criteria, input.results, input.unresolvedReview ?? 0, input.since, input.worktree);
   const work = [input.notes?.trim() || w.noNotes];
   if (typeof input.changedFiles === 'number') work.push(w.files(input.changedFiles));
 

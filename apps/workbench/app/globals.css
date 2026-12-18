@@ -133,6 +133,13 @@
 /* Korean titles in tables and lists: break between words, never mid-syllable-block. */
 @utility text-ko { word-break: keep-all; overflow-wrap: anywhere; }
 
+/*
+ * Reading text (requirements, criteria): 14 px with a taller line for Hangul, kept to a
+ * readable measure, numbers aligned. Hierarchy comes from weight and colour, not size.
+ */
+@utility text-read { font-size: 0.875rem; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@utility measure { max-width: 80ch; }
+
 @layer base {
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
