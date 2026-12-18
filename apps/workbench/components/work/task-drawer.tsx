@@ -55,10 +55,10 @@ export function TrdTaskPanel({ trd, officialStatus, issue, related, all, verifyH
         {issue ? (
           <>
             <h3 className="text-ko text-sm font-semibold">Issue: {issue.title}</h3>
-            <p className="text-xs text-muted-foreground">{ISSUE_PROGRESS_LABEL[issue.progress]} · {verified} of {related.length} criteria verified · <Link href={trdHref} className="underline underline-offset-2 hover:text-foreground">Change issue</Link></p>
+            <p className="text-xs text-muted-foreground">{ISSUE_PROGRESS_LABEL[issue.progress]} · {verified} of {related.length} criteria verified · change it under Issues below</p>
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">{verified} of {related.length} criteria verified. <Link href={trdHref} className="underline underline-offset-2 hover:text-foreground">Group criteria into issues</Link> to work one piece at a time.</p>
+          <p className="text-xs text-muted-foreground">{verified} of {related.length} criteria verified. Group them into issues below to work one piece at a time.</p>
         )}
       </section>
       <section aria-label="Next step" className="grid gap-1 rounded-md border border-primary/40 bg-primary/5 px-3 py-2" data-testid="drawer-next">

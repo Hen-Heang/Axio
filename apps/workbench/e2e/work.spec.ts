@@ -199,6 +199,14 @@ test('Work mode: connect demo, My TRDs, import, map, verify, open workspace, swi
   await taskDetails(page, 'Task');
   await expect(page.getByTestId('drawer-next')).toContainText('Next:');
   await expect(page.getByTestId('drawer-requirement')).not.toHaveAttribute('open', '');
+  // Issues are managed in the drawer too: moving to the next issue keeps the workspace.
+  const drawerIssues = page.getByTestId('drawer-issues');
+  await drawerIssues.locator('summary').click();
+  await expect(drawerIssues.getByTestId('issues')).toContainText('Regression');
+  const before = await page.getByRole('heading', { name: /^Issue: / }).textContent();
+  await drawerIssues.getByTestId('next-issue').click();
+  await expect(page.getByRole('heading', { name: /^Issue: / })).not.toHaveText(before ?? '');
+  await expect(page).toHaveURL(taskUrl);
   // The current issue is prepared for a new conversation, with a preview, and can be left out.
   const issueContext = page.getByTestId('issue-context');
   await expect(issueContext).toBeVisible();

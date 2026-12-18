@@ -5,6 +5,8 @@ import type { WorkbenchProject } from '@ax-harness/core';
 import { AttachQualityRun } from './attach-quality-run';
 import { RunQualityGates } from './run-quality-gates';
 import { formatWhen } from '@/lib/format';
+import Link from 'next/link';
+import { projectActions, type ProjectAction } from '@/lib/server/actions/project-actions';
 
 const FRESHNESS: Record<string, string> = {
   current: 'Matches the current clean commit',
@@ -27,6 +29,10 @@ export async function TaskVerification({ project, taskId, plan, personal = false
   const read = await readWorktree(project, records.home);
   const attached = await attachedRun(records, project, taskId, read.ok ? read.snapshot : null);
   const run = attached.state === 'attached' ? attached.run : null;
+  // No declaration: suggest the project's own test, build and lint commands, read from its
+  // files as data. Nothing runs here and nothing is written to the repository.
+  const fallback = plan.ok ? null : await projectActions(project, records.home).catch(() => null);
+  const suggested: ProjectAction[] = fallback?.ok ? fallback.actions.filter(action => !action.service) : [];
   const latest = run ? {
     current: run.current,
     finishedAt: run.record.finishedAt ?? null,
@@ -47,7 +53,27 @@ export async function TaskVerification({ project, taskId, plan, personal = false
       </div>
 
       {!plan.ok ? (
-        <p className="text-sm text-muted-foreground">Unavailable. {plan.message}</p>
+        <div className="grid gap-3" data-testid="checks-fallback">
+          <p className="text-sm text-muted-foreground">Unavailable. {plan.message}</p>
+          {suggested.length ? (
+            <section aria-labelledby="suggested-checks-heading" className="grid gap-2">
+              <h3 id="suggested-checks-heading" className="text-sm font-medium">Commands found in this project{fallback?.ok && fallback.found.length ? <span className="font-normal text-muted-foreground"> · {fallback.found.join(', ')}</span> : null}</h3>
+              <ul className="divide-y divide-border/70 border-y border-border/70">
+                {suggested.map(action => (
+                  <li key={action.id} className="grid gap-0.5 py-2">
+                    <span className="flex flex-wrap items-baseline gap-x-2"><span className="text-sm font-medium">{action.label}</span><code className="font-mono text-meta">{action.display}</code>{action.approval === 'approved' ? <span className="text-meta text-muted-foreground">approved</span> : null}</span>
+                    <span className="text-meta text-muted-foreground">From {action.source}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-meta text-muted-foreground">
+                Run one from <Link href={`/projects/${project.id}#actions`} className="underline underline-offset-2 hover:text-foreground">Project actions</Link>, where you approve the exact command once; Axio adds no file to the repository. A run there is not verification evidence: record each criterion&rsquo;s result yourself, or import a JUnit report.
+              </p>
+            </section>
+          ) : fallback?.ok ? (
+            <p className="text-meta text-muted-foreground">No Gradle, Maven, npm, pnpm or yarn test or build command was found in this project&rsquo;s files.</p>
+          ) : null}
+        </div>
       ) : plan.gates.length === 0 ? (
         <p className="text-sm text-muted-foreground">No applicable project checks.</p>
       ) : (

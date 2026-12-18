@@ -40,7 +40,8 @@ import { TaskWorkspaceViews } from '@/components/workspace-views';
 import { WorkspaceHeader } from '@/components/workspace-header';
 import { RecordedOutput, ReviewSummary } from '@/components/workspace-summaries';
 import { TrdChecksPanel, TrdTaskPanel, type DrawerCriterion } from '@/components/work/task-drawer';
-import { resumeIssue, storedIssues } from '@/lib/work/issues';
+import { DrawerIssues } from '@/components/work/drawer-issues';
+import { resumeIssue, storedIssues, type CriterionState } from '@/lib/work/issues';
 import { effectiveState, isResolved } from '@/lib/work/verification';
 import { revisionSince } from '@/lib/work/revisions';
 
@@ -206,6 +207,13 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       const result = trd.local.results[criterion.id];
       return { criterion, state: effectiveState(result, criterion, since[criterion.id], fingerprint), verified: isResolved(result, criterion, since[criterion.id], fingerprint) };
     }) : [];
+  // Every criterion's state for the issue editor, counted the same way as on the TRD page.
+  const issueStates: Record<string, CriterionState> = trd ? Object.fromEntries(trdCriteria.map(criterion => {
+    const result = trd.local.results[criterion.id];
+    if (isResolved(result, criterion, since[criterion.id], fingerprint)) return [criterion.id, 'verified'];
+    const state = effectiveState(result, criterion, since[criterion.id], fingerprint);
+    return [criterion.id, state === 'failed' || state === 'blocked' || state === 'needs-reverify' ? state : 'unverified'];
+  })) : {};
   // The current issue, prepared for a new conversation; the person can preview or leave it out.
   const focus = currentIssue ? {
     title: currentIssue.title,
@@ -362,7 +370,16 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           verifyHref={`/tasks/${task.id}?view=verify`}
           trdHref={`/work/${trd.key}`}
         />
-      ) : (
+      ) : null}
+      {trd && trdCriteria.length ? (
+        <details className="group mt-4 border-t pt-3" data-testid="drawer-issues" open={!currentIssue}>
+          <summary className="cursor-pointer text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {currentIssue ? 'Issues' : 'Group criteria into issues'} <span className="font-normal text-muted-foreground">· optional, local only</span>
+          </summary>
+          <div className="mt-3"><DrawerIssues record={trd} states={issueStates} verifyHref={`/tasks/${task.id}?view=verify`} /></div>
+        </details>
+      ) : null}
+      {trd ? null : (
         <div className="grid gap-5">
           {task.description ? (
             <p className="text-sm leading-relaxed whitespace-pre-wrap">{task.description}</p>

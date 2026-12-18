@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { ORIGIN, openSettingsDialog, seed, unlock } from './support';
@@ -36,7 +36,7 @@ test('main screens fit every supported window', async ({ page }) => {
   const headers = { origin: ORIGIN };
 
   // Personal: a task with a manual session that has a reply, so the conversation composer shows.
-  const { task } = await seed(page, 'Billing web', { task: { title: 'Fix invoice rounding for partial refunds', checks: ['Rounding matches the ledger', 'Refund total never exceeds the charge'] } });
+  const { task, project } = await seed(page, 'Billing web', { task: { title: 'Fix invoice rounding for partial refunds', checks: ['Rounding matches the ledger', 'Refund total never exceeds the charge'] } });
   const created = await page.request.post('/api/sessions', { headers, data: { taskId: task!.id, provider: 'manual', templateId: 'investigate', prompt: 'Read the refund module.' } });
   expect(created.status(), await created.text()).toBe(201);
   const { session } = (await created.json()) as { session: { id: string } };
@@ -55,6 +55,15 @@ test('main screens fit every supported window', async ({ page }) => {
   }
 
   await page.setViewportSize({ width: 1440, height: 900 });
+  // No .ax/project.yaml: Verify suggests the project's own commands instead of only "Unavailable".
+  await writeFile(join(project.root, 'package.json'), JSON.stringify({ name: 'billing-web-demo', scripts: { test: 'node --test' } }));
+  await page.goto(`/tasks/${task!.id}?view=verify`);
+  const fallback = page.getByTestId('checks-fallback');
+  await expect(fallback).toContainText('Commands found in this project');
+  await expect(fallback.getByRole('link', { name: 'Project actions' })).toHaveAttribute('href', `/projects/${project.id}#actions`);
+  await expect(fallback).toContainText('not verification evidence');
+  await shot(page, 'verify-fallback-1440x900');
+
   await page.goto('/');
   await shot(page, 'personal-home-1440x900');
   await page.keyboard.press('Control+k');

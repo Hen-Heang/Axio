@@ -58,11 +58,39 @@ Implemented:
 - **One primary action** on the TRD page: the repository panel's buttons are secondary.
 - **Composer**: "Ask about this task…".
 
-## Milestones B–D
+## Milestone B — task drawer and conversation
 
-Planned, not built yet: inline issue management in the Task drawer (B); jump to latest
-and grouped activity refinements in the conversation (B); a Verify fallback that
-suggests checks from Gradle, Maven, npm, pnpm or yarn files without running them, with
-the person's approval stored outside the repository (C — needs the person's decision,
-as it is a new record capability); terminal search and status (C); Settings sections
-for Personal mode (C); profiling and the full regression run (D).
+Implemented:
+
+- **Issues in the drawer.** The Task tab holds the same issue editor as the TRD page:
+  Suggest issues, review and edit the groups, Confirm, Work on this, Next issue and
+  issue progress, without leaving the workspace. Every criterion stays assigned; issue
+  progress is kept apart from verified criteria. It opens by itself while no issue is
+  chosen and folds away once one is.
+
+Already in place before this pass, kept: Jump to latest, Find in conversation, copy
+buttons on code blocks and replies, grouped tool activity that folds when the turn
+ends, the IME-safe composer and the drafts kept per task.
+
+## Milestone C — verification (partly)
+
+Implemented:
+
+- **Verify without a declaration.** When a project has no `.ax/project.yaml` (company
+  repositories usually do not), Verify lists the project's own test, build and lint
+  commands, read from Gradle (wrapper and multi-module), Maven, npm, pnpm and yarn
+  files as data, each with where it came from. Nothing runs from there and no file is
+  added to the repository: Project actions runs a command after the person approves it
+  once, and that approval is kept in Axio's data home. Such a run is not verification
+  evidence; criteria are still verified only from recorded evidence or an imported
+  JUnit report.
+
+## Not done yet
+
+- Terminal search, process and exit status in the tab, and Settings sections hidden in
+  Personal mode (C).
+- Grouping terminal output by command: not possible honestly without shell integration
+  marks, and adding them would mean typing into the person's shell, which Axio does not
+  do. Needs the person's decision.
+- Profiling (startup, resume, large conversations, idle memory) and the full
+  regression run at every size (D).
