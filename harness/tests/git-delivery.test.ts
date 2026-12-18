@@ -152,6 +152,7 @@ test('force, lease-forced, and other destructive git commands cannot be construc
     gitArgv({ op: 'push', remote: 'origin', branch: 'feat/x' }),
     gitArgv({ op: 'switch-create', branch: 'feat/x' }),
     gitArgv({ op: 'add', paths: ['a.ts'] }),
+    gitArgv({ op: 'unstage', paths: ['a.ts'] }),
     gitArgv({ op: 'commit' }),
     gitArgv({ op: 'list-files' }),
   ];
@@ -163,6 +164,13 @@ test('force, lease-forced, and other destructive git commands cannot be construc
   }
   const push = gitArgv({ op: 'push', remote: 'origin', branch: 'feat/x' });
   assert.equal(push.at(-1), 'refs/heads/feat/x:refs/heads/feat/x');
+  // Unstaging touches only the index: --staged, never --worktree, and exact paths after --.
+  const unstage = gitArgv({ op: 'unstage', paths: ['src/a b.ts'] });
+  assert.deepEqual(unstage.slice(-4), ['restore', '--staged', '--', 'src/a b.ts']);
+  assert.ok(unstage.includes('--literal-pathspecs'));
+  assert.throws(() => gitArgv({ op: 'unstage', paths: [] }), /no paths/);
+  // The commit never skips hooks or signing and never stages by itself.
+  assert.deepEqual(gitArgv({ op: 'commit' }).slice(-3), ['commit', '--file=-', '--cleanup=whitespace']);
 });
 
 test('branch names, remotes and paths that would be options or shell syntax never reach git', () => {
