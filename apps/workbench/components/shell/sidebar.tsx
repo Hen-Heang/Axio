@@ -129,7 +129,8 @@ export function SidebarNav() {
           <kbd className="rounded border border-sidebar-border px-1 text-[10px] text-muted-foreground collapsed:hidden" aria-hidden>⌘K</kbd>
         </button>
       </div>
-      <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+      {/* relative: screen-reader-only labels (absolutely positioned) scroll with the list instead of stretching the page. */}
+      <nav aria-label="Main" className="relative min-h-0 flex-1 overflow-y-auto px-3 py-2">
         <section aria-labelledby={workspaceId} className="mb-4">
           <h2 id={workspaceId} className="mb-1 flex h-7 items-center pl-2 text-xs font-medium tracking-wide text-muted-foreground uppercase collapsed:sr-only">Workspace</h2>
           <ul className="grid grid-cols-1 gap-0.5">

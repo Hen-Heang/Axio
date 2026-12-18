@@ -28,6 +28,7 @@ import { WORKSPACE_VIEWS } from '@/lib/workspace-view';
 import packageJson from '../../package.json';
 import { ConnectionsSection } from './connections-section';
 import { COMPACT_SELECT, Segmented, SettingRow, SettingsGroup, Switch } from './settings-controls';
+import { useMode } from '@/components/shell/mode-switch';
 
 /*
  * Settings: one view, shown as a dialog over the current screen (Ctrl+, or the sidebar)
@@ -320,7 +321,11 @@ export interface SettingsViewProps {
 }
 
 export function SettingsView({ mode, initialSection, onClose, closeRequestRef, initialStatus = null, initialHome = null, onSectionChange }: SettingsViewProps) {
-  const [section, setSection] = useState<SettingsSection>(initialSection);
+  // Connections holds the company WE-ADP source: Work mode only.
+  const context = useMode();
+  const sectionList = SETTINGS_SECTIONS.filter(item => item.id !== 'connections' || context === 'work');
+  const [chosenSection, setSection] = useState<SettingsSection>(initialSection);
+  const section: SettingsSection = sectionList.some(item => item.id === chosenSection) ? chosenSection : 'general';
   const [status, setStatus] = useState<ProviderStatus | null>(initialStatus);
   const [home, setHome] = useState<string | null>(initialHome);
   const storedTerminal = parseTerminalSettings(usePreference(TERMINAL_SETTINGS_KEY));
@@ -350,17 +355,17 @@ export function SettingsView({ mode, initialSection, onClose, closeRequestRef, i
   function choose(next: SettingsSection, focus = false) {
     setSection(next);
     onSectionChange?.(next);
-    if (focus) tabs.current[SETTINGS_SECTIONS.findIndex(item => item.id === next)]?.focus();
+    if (focus) tabs.current[sectionList.findIndex(item => item.id === next)]?.focus();
   }
 
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const last = SETTINGS_SECTIONS.length - 1;
+    const last = sectionList.length - 1;
     const target = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
       : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1)
         : event.key === 'Home' ? 0 : event.key === 'End' ? last : null;
     if (target === null) return;
     event.preventDefault();
-    choose(SETTINGS_SECTIONS[target]!.id, true);
+    choose(sectionList[target]!.id, true);
   }
 
   function save() {
@@ -390,7 +395,7 @@ export function SettingsView({ mode, initialSection, onClose, closeRequestRef, i
     return () => { closeRequestRef.current = null; };
   });
 
-  const active = SETTINGS_SECTIONS.find(item => item.id === section)!;
+  const active = sectionList.find(item => item.id === section)!;
   const panelId = `${base}-panel`;
   const Heading = mode === 'dialog' ? 'h2' : 'h1';
 
@@ -406,7 +411,7 @@ export function SettingsView({ mode, initialSection, onClose, closeRequestRef, i
           ) : null}
         </div>
         <div role="tablist" aria-label="Settings sections" aria-orientation="vertical" className="flex gap-0.5 overflow-x-auto px-2 pb-2 md:flex-col md:overflow-visible">
-          {SETTINGS_SECTIONS.map((item, index) => (
+          {sectionList.map((item, index) => (
             <button
               key={item.id}
               ref={element => { tabs.current[index] = element; }}

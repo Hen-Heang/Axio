@@ -26,6 +26,15 @@ async function bounds(page: Page) {
       taller: document.documentElement.scrollHeight - window.innerHeight,
       composerBottom: send ? Math.round(send.getBoundingClientRect().bottom) : null,
       height: window.innerHeight,
+      // Which elements reach below the window, when the page is taller than it.
+      below: document.documentElement.scrollHeight > window.innerHeight
+        ? [...document.querySelectorAll('body *')].filter(element => {
+            if (element.getBoundingClientRect().bottom <= window.innerHeight + 1 || getComputedStyle(element).position === 'fixed') return false;
+            // The outermost element that reaches below: its parent ends inside the window.
+            const parent = element.parentElement;
+            return !parent || parent === document.body || parent.getBoundingClientRect().bottom <= window.innerHeight + 1;
+          }).slice(0, 3).map(element => `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 60)}`)
+        : [],
     };
   });
 }
@@ -48,7 +57,7 @@ test('main screens fit every supported window', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Fix invoice rounding for partial refunds' }).first()).toBeVisible();
     const size = await bounds(page);
     expect.soft(size.sideways, `task ${width}x${height}: no sideways scroll`).toBeLessThanOrEqual(1);
-    expect.soft(size.taller, `task ${width}x${height}: no taller than the window`).toBeLessThanOrEqual(0);
+    expect.soft(size.taller, `task ${width}x${height}: no taller than the window (${size.below.join(' | ')})`).toBeLessThanOrEqual(0);
     expect.soft(size.composerBottom, `task ${width}x${height}: composer shown`).not.toBeNull();
     if (size.composerBottom !== null) expect.soft(size.composerBottom, `task ${width}x${height}: composer inside the window`).toBeLessThanOrEqual(size.height);
     await shot(page, `task-${width}x${height}`);
@@ -99,8 +108,12 @@ test('main screens fit every supported window', async ({ page }) => {
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
+  // Opening the TRD loads it; the quick look then shows its requirement and criteria.
+  await table.getByRole('link', { name: 'DEMO-000000-001' }).click();
+  await expect(page.getByRole('region', { name: 'Acceptance criteria' }).first()).toBeVisible();
+  await page.goto('/');
   // Space on a focused title previews the TRD; Escape closes it and focus returns.
-  const firstTitle = table.locator('a[data-trd-title]').first();
+  const firstTitle = table.getByRole('row').filter({ hasText: 'DEMO-000000-001' }).locator('a[data-trd-title]');
   await firstTitle.focus();
   await page.keyboard.press('Space');
   const preview = page.getByTestId('trd-preview');

@@ -50,7 +50,9 @@ export function TrdPreview({ row, onClose }: { row: TrdRow | null; onClose: () =
         : current.error ? <p role="alert" className="text-sm text-destructive">{current.error}</p>
         : (
           <div className="grid max-h-[60vh] gap-4 overflow-y-auto pr-1">
-            {description ? <RequirementText text={description} /> : <p className="text-sm text-muted-foreground">No requirement text was loaded.</p>}
+            {description ? <RequirementText text={description} />
+              : !criteria.length ? <p className="text-sm text-muted-foreground" data-testid="preview-not-loaded">The requirement is not loaded yet. Open the TRD to read it from WE-ADP; this quick look shows only what Axio already has.</p>
+              : <p className="text-sm text-muted-foreground">No requirement text was loaded.</p>}
             {criteria.length ? (
               <section aria-label="Acceptance criteria" className="grid gap-1">
                 <h3 className="text-sm font-semibold">Acceptance criteria <span className="font-normal text-muted-foreground tabular-nums">· {criteria.length}</span></h3>
