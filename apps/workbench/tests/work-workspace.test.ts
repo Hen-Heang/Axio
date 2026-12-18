@@ -10,7 +10,7 @@ import test from 'node:test';
 import { nextIncompleteIssue, pruneIssues, resumeIssue, suggestIssues, topicWords, unassignedCriteria, validateIssues, issueStatuses, storedIssues, type WorkIssues } from '../lib/work/issues';
 import { applyResult, codeUnchanged, effectiveState, readiness, requiredEnvironment, staleByCode, textHash, type CriterionResult } from '../lib/work/verification';
 import { summaryDraft } from '../lib/work/summary';
-import { clearDisplayGitReads, displayGitClient, DISPLAY_TTL_MS } from '../lib/server/git-reads';
+import { clearDisplayGitReads, displayGitClient, DISPLAY_TTL_MS, forgetDisplayGitReads } from '../lib/server/git-reads';
 import { taskNextStep } from '../components/work/task-drawer';
 import { trdRow } from '../lib/server/work/rows';
 import type { GitClient } from '@ax-harness/core';
@@ -204,6 +204,13 @@ test('display git reads share in-flight and recent answers, per folder, for read
   const other = displayGitClient('E:/other', { base: client, now: () => now });
   await other.run({ op: 'status' });
   assert.equal(calls.length, 4);
+  // A known change (a command Axio ran ended) forgets that folder's answers only.
+  forgetDisplayGitReads('E:/repo');
+  await git.run({ op: 'status' });
+  assert.equal(calls.length, 5, 'read again after the folder was forgotten, within the TTL');
+  await other.run({ op: 'status' });
+  assert.equal(calls.length, 5, 'the other folder is still shared');
+  calls.length = 4;
   // Not a shared op: always runs.
   await git.run({ op: 'diff', path: 'a.txt' } as never);
   await git.run({ op: 'diff', path: 'a.txt' } as never);

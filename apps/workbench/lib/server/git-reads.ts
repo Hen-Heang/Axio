@@ -17,7 +17,12 @@ export const DISPLAY_TTL_MS = 1500;
 const MAX_ENTRIES = 200;
 
 type Answer = ReturnType<GitClient['run']>;
-const entries = new Map<string, { at: number; answer: Answer }>();
+// One cache for the whole server: Next bundles this module into each route separately, so
+// a module-level Map would give the page and the API routes their own copies, and
+// forgetting a folder from one would not reach the other.
+const shared = globalThis as typeof globalThis & { __axDisplayGitReads?: Map<string, { at: number; answer: Answer }> };
+shared.__axDisplayGitReads ??= new Map();
+const entries = shared.__axDisplayGitReads;
 
 export function displayGitClient(root: string, options: { timeoutSeconds?: number; now?: () => number; base?: GitClient } = {}): GitClient {
   const base = options.base ?? gitClient(root, { timeoutSeconds: options.timeoutSeconds ?? 10 });
@@ -39,6 +44,16 @@ export function displayGitClient(root: string, options: { timeoutSeconds?: numbe
       return answer;
     },
   };
+}
+
+/**
+ * Forgets the shared answers for one folder: called when Axio knows the folder changed (a
+ * command it ran ended, a quality run finished), so the next page render reads Git again
+ * instead of reusing an answer from just before the change.
+ */
+export function forgetDisplayGitReads(root: string): void {
+  const prefix = `${root}\u0000`;
+  for (const key of entries.keys()) if (key.startsWith(prefix)) entries.delete(key);
 }
 
 /** Forgets every shared answer (tests). */

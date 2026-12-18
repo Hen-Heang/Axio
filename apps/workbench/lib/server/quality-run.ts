@@ -6,6 +6,7 @@ import { clientEnvironment } from './providers/process';
 import { readWorktree } from './task-review';
 import type { StoreResult, WorkbenchStore } from './store';
 import { readQualityRun, verificationPlan } from './verification';
+import { forgetDisplayGitReads } from './git-reads';
 
 /**
  * Runs a project's declared quality gates from the task workspace.
@@ -147,6 +148,8 @@ export async function runTaskQuality(
       ...(only === null ? {} : { only: [only] }),
     });
 
+    // The gates may have changed the tree; a page render after this reads Git again.
+    forgetDisplayGitReads(project.root);
     const after = await readWorktree(project, store.home);
     const commitAfter = commitBefore === null ? null : await commitSnapshot(git);
     const fingerprint = before.ok && after.ok && before.snapshot.fingerprint === after.snapshot.fingerprint

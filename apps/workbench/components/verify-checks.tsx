@@ -69,6 +69,13 @@ export function VerifyChecks({ projectId, trd = null }: { projectId: string; trd
   const shown = checks.filter(action => module === 'all' || (module === WHOLE_BUILD ? !action.module : action.module === module));
   const runs = latestRuns(services ?? [], projectId);
   const busy = checks.some(action => { const run = runs.get(action.id); return run ? isLive(run.state) : false; });
+  // When a check ends, the page's own facts (changed files, the next step) are read again.
+  const router = useRouter();
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !busy) router.refresh();
+    wasBusy.current = busy;
+  }, [busy, router]);
 
   async function start(action: ActionView): Promise<ServiceView | null> {
     if (action.approval !== 'approved') { setAsking(action); return null; }

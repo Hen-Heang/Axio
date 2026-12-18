@@ -47,7 +47,8 @@ test('a reply of only "hi" is a response ready: never Completed, never verified,
   // Verify: the check is still unrun; nothing was recorded as evidence.
   await taskView(page, 'Verify');
   await expect(page.getByRole('region', { name: 'Project checks: not run' }).or(page.getByText('Unrun').first())).toBeVisible();
-  await expect(page.getByText(/passed/i)).toHaveCount(0);
+  // Nothing claims a pass ("1 acceptance check has not passed" under Advanced is the opposite).
+  await expect(page.getByText(/(?<!not )passed/i)).toHaveCount(0);
 });
 
 test('Personal opens a task with the details drawer put away, and a saved choice is kept', async ({ page }, info) => {

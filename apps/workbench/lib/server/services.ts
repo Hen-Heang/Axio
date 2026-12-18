@@ -8,6 +8,7 @@ import { ApprovalStore, approvalState, isActionId } from './actions/approvals';
 import { resolveLaunch, type Launch } from './actions/command';
 import { detectActions, type ActionKind } from './actions/detect';
 import { clientEnvironment, killTree, type Environment } from './providers/process';
+import { forgetDisplayGitReads } from './git-reads';
 import { checkProjectRoot, sameRoot } from './roots';
 import type { Readiness } from '../readiness';
 
@@ -81,6 +82,8 @@ interface Entry {
   timer: NodeJS.Timeout | null;
   readiness: Readiness;
   readyTimeoutMs: number;
+  /** The folder it runs in: what it may have changed. */
+  root: string;
   /** For log readiness: whether the text was seen, and the end of the output so far (text split across chunks). */
   logSeen: boolean;
   logTail: string;
@@ -254,7 +257,7 @@ export class ServiceManager {
     };
     const entry: Entry = {
       info, child: null, chunks: [], bytes: 0, stopRequested: false, candidates: new Set(port === null ? [] : [port]), timer: null,
-      readiness, readyTimeoutMs, logSeen: false, logTail: '',
+      readiness, readyTimeoutMs, logSeen: false, logTail: '', root: checked.root,
     };
     this.append(entry, `$ ${action.display}\n  in ${checked.root}\n\n`);
     this.entries.set(id, entry);
@@ -381,6 +384,8 @@ export class ServiceManager {
     if (entry.timer) clearTimeout(entry.timer);
     entry.timer = null;
     entry.info = { ...entry.info, state, exitCode: code, endedAt: this.now().toISOString(), message, url: null, ready: false };
+    // What it ran may have changed the working tree (a test writing a report, a build).
+    forgetDisplayGitReads(entry.root);
     this.append(entry, `\n[${state}${code === null ? '' : `, exit code ${code}`}]\n`);
   }
 
