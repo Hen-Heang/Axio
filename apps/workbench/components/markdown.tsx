@@ -109,5 +109,5 @@ function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
 /** An assistant reply, rendered from its Markdown. Very long text stays plain. */
 export function Markdown({ text, className }: { text: string; className?: string }) {
   if (text.length > MAX_MARKDOWN_LENGTH) return <p className={cn('whitespace-pre-wrap break-words text-sm', className)}>{text}</p>;
-  return <div className={cn('grid min-w-0 gap-2 text-sm leading-relaxed', className)}><Blocks blocks={parseMarkdown(text)} /></div>;
+  return <div className={cn('grid min-w-0 gap-2.5 text-sm leading-[1.7] [word-break:keep-all] [overflow-wrap:anywhere]', className)}><Blocks blocks={parseMarkdown(text)} /></div>;
 }

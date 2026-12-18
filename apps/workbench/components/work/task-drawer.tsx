@@ -4,7 +4,7 @@ import type { AcceptanceCriterion, WorkRecord } from '@/lib/work/types';
 import { ISSUE_PROGRESS_LABEL, type WorkIssue } from '@/lib/work/issues';
 import { VERIFY_LABEL, type VerifyState } from '@/lib/work/verification';
 import { RequirementText } from './requirement-text';
-import { CriterionText, StateMark } from './trd-verify';
+import { StateMark } from './trd-verify';
 
 /**
  * The TRD task's details drawer, in three parts:
@@ -63,7 +63,7 @@ export function TrdTaskPanel({ trd, officialStatus, issue, related, all, verifyH
       </section>
       <section aria-label="Next step" className="grid gap-1 rounded-md border border-primary/40 bg-primary/5 px-3 py-2" data-testid="drawer-next">
         <p className="text-sm font-medium">Next: {next.label}</p>
-        <p className="text-ko line-clamp-2 text-xs text-muted-foreground">{next.detail}</p>
+        <p className="text-ko line-clamp-3 text-body-sm leading-relaxed text-muted-foreground">{next.detail}</p>
         <Link href={verifyHref} className="justify-self-start text-xs underline underline-offset-2">Open Verify</Link>
       </section>
       <Collapsed summary="Requirement" testId="drawer-requirement">
@@ -71,8 +71,8 @@ export function TrdTaskPanel({ trd, officialStatus, issue, related, all, verifyH
       </Collapsed>
       {all.length ? (
         <Collapsed summary={`All acceptance criteria (${all.length})`}>
-          <ul className="grid gap-2 text-sm">
-            {all.map(criterion => <li key={criterion.id} className="text-ko grid grid-cols-[3.5rem_1fr] gap-2"><span className="font-mono text-xs text-muted-foreground">{criterion.id}</span><CriterionText criterion={criterion} /></li>)}
+          <ul className="grid divide-y divide-border/60">
+            {all.map(criterion => <li key={criterion.id} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2 py-2"><span className="pt-0.5 font-mono text-meta text-muted-foreground">{criterion.id}</span><span className="text-read">{criterion.expected ?? criterion.text}</span></li>)}
           </ul>
         </Collapsed>
       ) : null}
@@ -91,7 +91,7 @@ export function TrdChecksPanel({ related, issue, verifyHref, children }: { relat
             <li key={criterion.id} className="grid grid-cols-[auto_3.5rem_minmax(0,1fr)] items-start gap-2 py-1.5">
               <StateMark state={state} className="mt-0.5" />
               <span className="font-mono text-xs text-muted-foreground">{criterion.id}</span>
-              <span className="text-ko min-w-0"><span className="line-clamp-2">{criterion.expected ?? criterion.text}</span><span className="text-xs text-muted-foreground">{VERIFY_LABEL[state]}</span></span>
+              <span className="text-read min-w-0"><span className="line-clamp-2">{criterion.expected ?? criterion.text}</span><span className="text-xs text-muted-foreground">{VERIFY_LABEL[state]}</span></span>
             </li>
           ))}
         </ul>

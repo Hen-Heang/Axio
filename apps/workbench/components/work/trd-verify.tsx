@@ -38,9 +38,9 @@ export function CriterionText({ criterion }: { criterion: AcceptanceCriterion })
   if (!criterion.expected) return <>{criterion.text}</>;
   return (
     <span className="grid gap-0.5">
-      {criterion.given ? <span><span className="text-xs text-muted-foreground">Given </span>{criterion.given}</span> : null}
-      <span><span className="text-xs text-muted-foreground">Expected </span>{criterion.expected}</span>
-      {criterion.verifyMethod ? <span className="text-xs text-muted-foreground">How to verify: {criterion.verifyMethod}</span> : null}
+      {criterion.given ? <span className="text-muted-foreground"><span className="mr-1.5 font-medium text-foreground/80">Given</span>{criterion.given}</span> : null}
+      <span><span className="mr-1.5 font-medium text-foreground/80">Expected</span>{criterion.expected}</span>
+      {criterion.verifyMethod ? <span className="text-muted-foreground"><span className="mr-1.5 font-medium text-foreground/80">How to verify</span>{criterion.verifyMethod}</span> : null}
     </span>
   );
 }
@@ -249,7 +249,7 @@ export function TrdVerify({ record, readiness, worktree, focus, issue }: {
         <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm" data-testid="next-verification">
           <span className="text-muted-foreground">Next to verify:</span>
           <span className="font-mono text-meta">{nextUp.id}</span>
-          <span className="text-ko min-w-0 flex-1 truncate">{headline(nextUp)}</span>
+          <span className="text-ko min-w-0 flex-1 truncate font-medium">{headline(nextUp)}</span>
           <Button type="button" size="sm" variant="outline" onClick={() => { setOpen(nextUp.id); setEditing(nextUp.id); requestAnimationFrame(() => document.getElementById(`criterion-${nextUp.id}`)?.scrollIntoView({ block: 'center' })); }}>
             {states.get(nextUp.id) === 'needs-reverify' ? 'Verify again' : 'Record evidence'}
           </Button>
@@ -295,10 +295,10 @@ export function TrdVerify({ record, readiness, worktree, focus, issue }: {
                 >
                   <StateMark state={state} />
                   <span className="font-mono text-meta text-muted-foreground">{criterion.id}</span>
-                  <span className={cn('text-ko min-w-0 text-sm', !expanded && 'line-clamp-1')}>{headline(criterion)}</span>
+                  <span className={cn('text-read min-w-0', expanded ? 'font-medium' : 'line-clamp-1')}>{headline(criterion)}</span>
                   <span className="flex items-center gap-2">
-                    <span className={cn('hidden text-body-sm sm:inline', state === 'failed' ? 'text-destructive' : state === 'passed' ? 'text-foreground' : 'text-muted-foreground')}>{VERIFY_LABEL[state]}</span>
-                    <span className="sr-only sm:hidden">{VERIFY_LABEL[state]}</span>
+                    <span className={cn('hidden text-body-sm sm:inline', state === 'not-tested' && 'sm:hidden', state === 'failed' ? 'text-destructive' : state === 'passed' ? 'text-foreground' : 'text-muted-foreground')}>{VERIFY_LABEL[state]}</span>
+                    <span className={cn('sr-only', state !== 'not-tested' && 'sm:hidden')}>{VERIFY_LABEL[state]}</span>
                     <ChevronRight className={cn('size-4 text-muted-foreground transition-transform motion-reduce:transition-none', expanded && 'rotate-90')} aria-hidden />
                   </span>
                 </button>
@@ -306,7 +306,7 @@ export function TrdVerify({ record, readiness, worktree, focus, issue }: {
                   {expanded ? (
                     <>
                       {state === 'needs-reverify' ? <ChangedRequirement record={record} criterion={criterion} /> : null}
-                      <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
+                      <dl className="measure grid grid-cols-1 gap-x-4 gap-y-2 text-read sm:grid-cols-[8rem_minmax(0,1fr)]">
                         {criterion.given ? <><dt className="text-muted-foreground">Given</dt><dd className="text-ko">{criterion.given}</dd></> : null}
                         <dt className="text-muted-foreground">{criterion.expected ? 'Expected result' : 'Criterion'}</dt><dd className="text-ko">{criterion.expected ?? criterion.text}</dd>
                         {criterion.verifyMethod ? <><dt className="text-muted-foreground">How to verify</dt><dd className="text-ko">{criterion.verifyMethod}</dd></> : null}
