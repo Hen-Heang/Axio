@@ -166,6 +166,25 @@ export class RepositoryService {
     });
   }
 
+  /**
+   * Removes one discovered repository whose folder is gone from this mode's index. Only the
+   * index entry goes: nothing on disk is read beyond checking that the folder is missing, and a
+   * folder that still exists is refused (a scan would only find it again).
+   */
+  async forgetMissing(id: unknown, mode: Mode): Promise<RepoResult<{ id: string }>> {
+    if (typeof id !== 'string') return fail(400, 'Choose a repository.');
+    return this.exclusive(async () => {
+      const index = await this.read();
+      const repository = index.repositories.find(entry => entry.id === id && entry.mode === mode);
+      if (!repository) return fail(404, 'That repository is not in this mode’s index.');
+      const exists = await stat(repository.root).then(info => info.isDirectory(), () => false);
+      if (exists) return fail(409, 'The folder is still there. Refresh the index instead.');
+      index.repositories = index.repositories.filter(entry => entry !== repository);
+      await this.save(index);
+      return { ok: true as const, value: { id } };
+    });
+  }
+
   /** Runs discovery over this mode's scan folders. One scan at a time; a second request joins it. */
   discover(mode: Mode): Promise<RepoResult<ScanSummary>> {
     if (this.running) {

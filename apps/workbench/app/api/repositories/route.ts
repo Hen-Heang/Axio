@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   }, { headers: { 'cache-control': 'no-store' } });
 }
 
-/** `action`: add-folder / remove-folder (`path`), discover, cancel, connect (`id`). */
+/** `action`: add-folder / remove-folder (`path`), discover, cancel, connect (`id`), forget-missing (`id`). */
 export async function POST(request: Request) {
   const denied = refused(request);
   if (denied) return denied;
@@ -41,6 +41,7 @@ export async function POST(request: Request) {
     case 'remove-folder': return reply(await service.removeScanFolder(body.value['path'], mode));
     case 'discover': return reply(await service.discover(mode));
     case 'cancel': return NextResponse.json({ value: service.cancel(mode) });
+    case 'forget-missing': return reply(await service.forgetMissing(body.value['id'], mode));
     case 'connect': {
       const connected = await service.connect(body.value['id'], mode, keep);
       // Found under a Work scan folder: registered as Work, so it is listed in Work mode only.
