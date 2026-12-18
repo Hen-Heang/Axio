@@ -72,7 +72,7 @@ Already in place before this pass, kept: Jump to latest, Find in conversation, c
 buttons on code blocks and replies, grouped tool activity that folds when the turn
 ends, the IME-safe composer and the drafts kept per task.
 
-## Milestone C — verification (partly)
+## Milestone C — verification, terminals, settings
 
 Implemented:
 
@@ -84,13 +84,62 @@ Implemented:
   once, and that approval is kept in Axio's data home. Such a run is not verification
   evidence; criteria are still verified only from recorded evidence or an imported
   JUnit report.
+- **Find in terminal output.** Ctrl+Shift+F in a focused terminal, or *Find in output*
+  in its tab menu, opens a find bar over that terminal: plain, case-insensitive text,
+  "n of m", Enter and Shift+Enter to step, Escape to close and return the keyboard to
+  the terminal. Only that shortcut is taken from the shell; every other key still
+  reaches it. Matching is a pure function (`lib/terminal-search.ts`) with unit tests.
+- **Clear screen.** In the tab menu, labelled "this view": it clears what this view
+  draws. Nothing is sent to the shell, and the output Axio keeps for redrawing is
+  unchanged, so reopening the terminal shows it again. The e2e test checks that neither
+  Find nor Clear sends text to the shell (focus reports the terminal emits whenever
+  focus moves are the only input seen).
+- **Connections in Work mode only.** Settings → Connections holds the company WE-ADP
+  source, so Personal mode no longer lists it; a deep link to it opens General.
+- **Fixed:** with a long project tree, the sidebar's screen-reader-only labels were
+  positioned against the page rather than the scrolling list, and made the page taller
+  than the window at 1366×768, 1280×800 and 1024×768. The audit test now names the
+  element when a page is taller than the window.
+- The TRD quick look says plainly when a requirement has not been loaded yet, instead
+  of showing an empty dialog.
+
+Not done in C: the tab already shows whether a terminal is running or stopped (its dot
+and its name), and the exit code is written as the terminal's last line, so the exit code
+was not also added to the tab; a separate "Privacy and security" Settings section
+was not added, because every setting it would hold already lives in Connections or
+AI Providers.
+
+## Milestone D — performance and regression
+
+Measured on 2026-12-18 on this Windows 11 computer (about 1.3 GB of memory free), with
+`next build --webpack` production builds of `main` (8fe3053) and this branch (3c45bf1),
+each started by `next start` with a fresh synthetic data home: one Personal project, a
+task whose manual conversation holds one long reply (400 paragraphs, 40 code blocks
+and a 50-row table) and the Work Demo source. Headless Chromium at 1440×900. Each
+navigation waits for the network to go quiet, so the numbers include the page's own
+data requests. Medians of 7 per run; three runs of `main` and two of the branch,
+alternated. Script: kept outside the repository (the scratchpad), not committed.
+
+| Measure | main (3 runs) | branch (2 runs) |
+| --- | --- | --- |
+| Server ready after start | 679–731 ms | 662–674 ms |
+| First (cold) task page with the long conversation | 768–825 ms | 777–787 ms |
+| Task page, warm | 681–721 ms | 684–702 ms |
+| Agent → Verify → Agent, both views shown | 159–173 ms | 156–172 ms |
+| Command palette open with results | 11 ms | 11–12 ms |
+| Home, warm | 615–625 ms | 627–628 ms |
+| My TRDs (Work, Demo), warm | 619–641 ms | 630–634 ms |
+| JS heap after 5 s idle on the task page | 14–22 MB | 14 MB |
+| Elements on the task page | 1,367 | 1,368–1,369 |
+
+Reading: the branch is neither faster nor slower within the noise of this machine. The
+design pass added no measurable cost. No optimisation was made in D, because nothing
+measured stood out; the largest share of each navigation is the server render and
+data requests, not the client. Not measured: a real WE-ADP relay (company data is not
+used in tests), a cold start after a reboot, and the desktop shell.
 
 ## Not done yet
 
-- Terminal search, process and exit status in the tab, and Settings sections hidden in
-  Personal mode (C).
 - Grouping terminal output by command: not possible honestly without shell integration
   marks, and adding them would mean typing into the person's shell, which Axio does not
   do. Needs the person's decision.
-- Profiling (startup, resume, large conversations, idle memory) and the full
-  regression run at every size (D).
