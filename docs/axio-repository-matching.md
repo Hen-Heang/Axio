@@ -29,6 +29,8 @@ repository** on the TRD.
 
 - On the TRD, **Change** (next to the repository line) opens the full form: another
   repository, another module, or **Remove mapping** / **Remove and forget**.
+- Connecting a TRD to a different repository unlinks its task from the old one (the task
+  is kept, in its own project). Opening the TRD then starts a task in the new repository.
 - **Choose another** on a suggestion turns it down for that TRD; it is not suggested again.
 - If the folder moved or its Git remote changed, the TRD shows **Missing** or **Needs
   attention** and asks you to choose or confirm again. Axio never re-points a mapping on
@@ -47,7 +49,9 @@ confirm:
   starts a new task.
 - Remembered project mappings to it are forgotten, and so are its approved commands.
 - A Work project stays Work for its leftover tasks, which never show in Personal mode.
-- Removal is refused while one of its terminals or services is still running.
+- Its terminals in Axio are closed, and services Axio runs for it are stopped, before it is
+  removed; the dialog says so. If a service does not stop within ten seconds, nothing is
+  removed. Programs Axio did not start are never touched.
 
 If the folder is under a scan folder, it shows again under **Available**, and you can add
 it again later.
@@ -60,10 +64,17 @@ Deterministic (`apps/workbench/lib/work/matching.ts`), no AI and no tokens. Stro
    identity is unchanged).
 2. Your confirmed mapping for the same WE-ADP project, with its module.
 3. Your confirmed mapping for the same WE-ADP project.
+
+   Rules 2 and 3 are memory, not evidence: they do not count for a folder whose own Git
+   remote is a different repository from the one the TRD names. A folder whose remote
+   matches is suggested instead.
+
 4. The repository named by the TRD matches the repository's Git remote.
 5. The TRD names a module the repository declares (`include` in settings.gradle,
    `<module>` in pom.xml).
-6. The TRD's project or repository name matches the repository's name.
+6. The TRD's project or repository name matches the repository's name: its folder name
+   or its build's own name (Gradle `rootProject.name`). A repository whose build name
+   differs from its folder is shown with both, such as `olv · olv-root`.
 7. A local branch name contains the TRD number.
 8. Similar folder names. **Never enough on its own**: such a match is always shown as
    *Needs selection*, never *Suggested*.

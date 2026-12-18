@@ -9,7 +9,7 @@ import { openAddProject } from '@/components/add-project-dialog';
 import { FormError } from '@/components/fields';
 import { send } from '@/lib/client/api';
 import { shortPath } from '@/lib/format';
-import type { MatchResult, RankedCandidate } from '@/lib/work/matching';
+import { repositoryLabel, type MatchResult, type RankedCandidate } from '@/lib/work/matching';
 
 /**
  * Where a TRD's repository stands, in one compact panel: a suggestion with its reasons
@@ -80,7 +80,7 @@ export function RepositoryPanel({ recordKey, match, named, onChoose, onDone }: {
             {match.candidates.map(entry => (
               <li key={entry.candidate.key} className="flex flex-wrap items-start justify-between gap-2 rounded-md border px-3 py-2">
                 <Candidate entry={entry} />
-                <Button type="button" size="sm" variant="outline" onClick={() => confirm(entry)} disabled={busy} aria-label={`Use ${entry.candidate.name}${entry.module ? ` / ${entry.module}` : ''}`}>Use this</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => confirm(entry)} disabled={busy} aria-label={`Use ${repositoryLabel(entry.candidate.name, entry.candidate.buildName)}${entry.module ? ` / ${entry.module}` : ''}`}>Use this</Button>
               </li>
             ))}
           </ul>
@@ -116,7 +116,7 @@ function Candidate({ entry }: { entry: RankedCandidate }) {
     <div className="grid min-w-0 gap-1">
       <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
         <FolderGit2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="truncate">{entry.candidate.name}{entry.module ? ` / ${entry.module}` : ''}</span>
+        <span className="truncate">{repositoryLabel(entry.candidate.name, entry.candidate.buildName)}{entry.module ? ` / ${entry.module}` : ''}</span>
         {!entry.candidate.projectId ? <span className="rounded border px-1 text-meta font-normal text-muted-foreground" title="Found by discovery; confirming registers it as a Work repository.">Not added yet</span> : null}
       </p>
       <p className="truncate font-mono text-meta text-muted-foreground" title={entry.candidate.root}>{shortPath(entry.candidate.root)}</p>

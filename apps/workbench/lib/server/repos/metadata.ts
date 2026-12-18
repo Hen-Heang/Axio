@@ -25,6 +25,8 @@ export interface RepositoryMetadata {
   /** The repository root as given (normalized). */
   root: string;
   name: string;
+  /** The build's own name for the project (Gradle `rootProject.name`), when it differs from nothing Axio guesses. */
+  buildName: string | null;
   /** Sanitized remote identity, e.g. git.example.com/team/acme-root. Null when none is configured. */
   remote: string | null;
   /** The checked-out branch, or null when detached or unknown. */
@@ -145,6 +147,13 @@ export function gradleModules(settings: string): { modules: string[]; incomplete
   return { modules: [...modules], incomplete };
 }
 
+/** The literal `rootProject.name` of a settings.gradle(.kts), read as data; null when it is computed or absent. */
+export function gradleRootName(settings: string): string | null {
+  const body = settings.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const match = /^\s*rootProject\.name\s*=\s*(['"])([A-Za-z0-9._-]{1,80})\1\s*$/m.exec(body);
+  return match ? match[2]! : null;
+}
+
 /** <module> entries of a Maven pom.xml. */
 export function mavenModules(pom: string): string[] {
   const modules = new Set<string>();
@@ -170,6 +179,7 @@ export async function readRepositoryMetadata(root: string): Promise<RepositoryMe
   const technologies: Technology[] = [];
   const modules = new Set<string>();
   let incomplete = false;
+  let buildName: string | null = null;
   const settingsName = files.has('settings.gradle.kts') ? 'settings.gradle.kts' : files.has('settings.gradle') ? 'settings.gradle' : null;
   if (settingsName || files.has('build.gradle') || files.has('build.gradle.kts')) technologies.push('gradle');
   if (settingsName) {
@@ -178,6 +188,7 @@ export async function readRepositoryMetadata(root: string): Promise<RepositoryMe
       const found = gradleModules(settings);
       found.modules.forEach(name => modules.add(name));
       incomplete ||= found.incomplete;
+      buildName = gradleRootName(settings);
     } else incomplete = true;
   }
   if (files.has('pom.xml')) {
@@ -191,6 +202,7 @@ export async function readRepositoryMetadata(root: string): Promise<RepositoryMe
   return {
     root,
     name: basename(root) || root,
+    buildName,
     remote: config ? remoteFromConfig(config) : null,
     branch: ref ? ref[1]! : null,
     branches,

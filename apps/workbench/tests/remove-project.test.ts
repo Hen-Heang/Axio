@@ -38,6 +38,8 @@ async function setup() {
     store: records,
     terminals: () => [],
     services: () => [],
+    closeTerminal: () => { throw new Error('closed a terminal without being asked'); },
+    stopService: () => { throw new Error('stopped a service without being asked'); },
     forgetTrds: projectId => work.forgetProject(projectId),
     forgetApprovals: projectId => approvals.forget(projectId),
     ...overrides,
@@ -111,16 +113,16 @@ test('its action approvals are forgotten', async () => {
 
 test('it is refused while a terminal of its tasks or one of its services is running', async () => {
   const { records, project, task, deps } = await setup();
-  const terminal = await removeProject(deps({ terminals: () => [{ taskId: task.id, status: 'running' }] }), project.id);
+  const terminal = await removeProject(deps({ terminals: () => [{ id: 't1', taskId: task.id, status: 'running' }] }), project.id);
   assert.equal(terminal.ok, false);
   assert.equal(terminal.ok ? 0 : terminal.status, 409);
-  const service = await removeProject(deps({ services: () => [{ projectId: project.id, live: true }] }), project.id);
+  const service = await removeProject(deps({ services: () => [{ id: 's1', projectId: project.id, live: true }] }), project.id);
   assert.equal(service.ok, false);
   assert.ok(await records.getProject(project.id), 'a refused removal changed the record');
   // An exited terminal or a stopped service of it does not block removal.
   const allowed = await removeProject(deps({
-    terminals: () => [{ taskId: task.id, status: 'exited' }],
-    services: () => [{ projectId: project.id, live: false }],
+    terminals: () => [{ id: 't1', taskId: task.id, status: 'exited' }],
+    services: () => [{ id: 's1', projectId: project.id, live: false }],
   }), project.id);
   assert.ok(allowed.ok);
 });
@@ -139,4 +141,36 @@ test('an unknown or malformed id is not found, and other projects are kept', asy
   assert.deepEqual((await records.listProjects()).projects.map(entry => entry.name), ['acme-billing']);
   // The same folder can be added again afterwards.
   assert.ok((await records.addProject({ name: 'acme-orders', root: project.root })).ok);
+});
+
+test('with closeRunning, its terminals are closed and its services stopped first, and nobody else\'s', async () => {
+  const { records, project, task, deps } = await setup();
+  const closed: string[] = [];
+  const stopped: string[] = [];
+  const live = new Set(['s1']);
+  const removed = await removeProject(deps({
+    terminals: () => [{ id: 't1', taskId: task.id, status: 'running' }, { id: 't2', taskId: task.id, status: 'exited' }, { id: 'other', taskId: 'another-task', status: 'running' }],
+    services: () => [{ id: 's1', projectId: project.id, live: live.has('s1') }, { id: 's2', projectId: 'another-project', live: true }],
+    closeTerminal: id => { closed.push(id); },
+    // The service ends a moment after it is asked to stop.
+    stopService: id => { stopped.push(id); },
+    sleep: async () => { live.delete('s1'); },
+  }), project.id, { closeRunning: true });
+  assert.ok(removed.ok, removed.ok ? '' : removed.error);
+  assert.deepEqual(closed.sort(), ['t1', 't2']);
+  assert.deepEqual(stopped, ['s1']);
+  assert.equal(removed.value.closedTerminals, 2);
+  assert.equal(removed.value.stoppedServices, 1);
+  assert.equal(await records.getProject(project.id), undefined);
+});
+
+test('with closeRunning, a service that does not stop keeps the project', async () => {
+  const { records, project, deps } = await setup();
+  const removed = await removeProject(deps({
+    services: () => [{ id: 's1', projectId: project.id, live: true }],
+    stopService: () => {},
+    sleep: async () => {},
+  }), project.id, { closeRunning: true });
+  assert.equal(removed.ok ? 0 : removed.status, 409);
+  assert.ok(await records.getProject(project.id));
 });

@@ -2,7 +2,7 @@ import type { WorkbenchProject } from '@ax-harness/core';
 import type { TrdRow } from '@/lib/work/view';
 import { relatedDocuments } from '@/lib/work/documents';
 import { localActivity, repositoryState } from '@/lib/work/view';
-import type { MatchResult } from '@/lib/work/matching';
+import { repositoryLabel, type MatchResult } from '@/lib/work/matching';
 import { recordReadiness, recordReview, unresolvedReview } from './service';
 import type { WorkRecord } from './work-store';
 
@@ -39,6 +39,6 @@ export function trdRow(record: WorkRecord, projects: ReadonlyMap<string, Workben
       reverify: status.counts['needs-reverify'], recorded: Object.keys(record.local.results).length,
       taskId: record.local.taskId, notes: record.local.notes.trim().length > 0,
     }),
-    ...(match ? { repository: { state: repositoryState(match.state), name: best?.candidate.name ?? null, module: best?.module ?? null, root: best?.candidate.root ?? null } } : {}),
+    ...(match ? { repository: { state: repositoryState(match.state), name: best ? repositoryLabel(best.candidate.name, best.candidate.buildName) : null, module: best?.module ?? null, root: best?.candidate.root ?? null } } : {}),
   };
 }

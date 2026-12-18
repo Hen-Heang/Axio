@@ -324,7 +324,11 @@ export class WorkService {
     return this.work.exclusive(async () => {
       const record = await this.work.get(key);
       if (!record) return fail(404, 'No such TRD in Axio.');
-      const next = { ...record, local: { ...record.local, projectId: project.id, module: moduleName, repositoryIdentity: identity } };
+      // The TRD's task works in its project's folder: a task of another repository is
+      // unlinked (and kept), so opening the TRD starts one in the repository chosen now.
+      const task = record.local.taskId ? await this.records.getTask(record.local.taskId) : null;
+      const taskId = task?.ok && task.value.projectId === project.id ? record.local.taskId : null;
+      const next = { ...record, local: { ...record.local, projectId: project.id, module: moduleName, repositoryIdentity: identity, taskId } };
       await this.work.save(next, connection.cacheRemote);
       const mappings = await this.work.getMappings();
       const mapKey = this.mappingKey(record);

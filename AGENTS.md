@@ -93,7 +93,8 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   removed on a click, after a confirmation. Only Axio's own records change: the project's
   record and approvals are deleted, TRDs connected to it go back to "Needs repository"
   (their local notes and results stay), and its tasks and sessions are kept. The folder on
-  disk is never read, moved or deleted. Refused while one of its terminals or services runs.
+  disk is never read, moved or deleted. Its own terminals and services (only ones Axio
+  started) are closed first, as the confirmation says; nothing is removed if one does not stop.
 - **Project actions and services** run, by the person's decision of 2026-12-17 (V2.7),
   only on a click and only after the person approved the exact command once for that
   project. Commands are suggested from the project's own metadata, read as data

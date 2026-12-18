@@ -22,7 +22,7 @@ async function fixture() {
     .replace('lint: npm run lint', 'lint: node build.mjs')
     .replace('typecheck: npm run typecheck', 'typecheck: node build.mjs')
     .replace('test: npm test', 'test: node check.mjs')
-    .replace(/^(  (?:integration_tests|security):) true$/gm, '$1 false'));
+    .replace(/^(  (?:integration_tests|security):) true(\r?)$/gm, '$1 false$2'));
   await writeFile(join(root, '.gitignore'), '.ax/runs/\n');
   await writeFile(join(root, 'package.json'), '{"name":"single-check"}');
   await writeFile(join(root, 'build.mjs'), "import { writeFileSync } from 'node:fs';\nwriteFileSync('build.ran', '');\n");

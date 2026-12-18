@@ -11,7 +11,8 @@ type Context = { params: Promise<{ id: string }> };
 
 /**
  * Removes a project from Axio (lib/server/remove-project.ts). Only Axio's records change:
- * the folder on disk is untouched, and the project's tasks are kept.
+ * the folder on disk is untouched, and the project's tasks are kept. `?close=1` (sent by the
+ * confirmation dialog, which says so) first closes its terminals and stops its services.
  */
 export async function DELETE(request: Request, { params }: Context) {
   const denied = refused(request);
@@ -23,9 +24,11 @@ export async function DELETE(request: Request, { params }: Context) {
   const result = await removeProject({
     store: store(),
     terminals: () => terminals().listAll(),
-    services: () => services().list().map(service => ({ projectId: service.projectId, live: isLive(service.state) })),
+    services: () => services().list().map(service => ({ id: service.id, projectId: service.projectId, live: isLive(service.state) })),
+    closeTerminal: terminalId => { terminals().close(terminalId); },
+    stopService: serviceId => { services().stop(serviceId); },
     forgetTrds: projectId => work().forgetProject(projectId),
     forgetApprovals: projectId => services().approvalStore.forget(projectId),
-  }, id);
+  }, id, { closeRunning: new URL(request.url).searchParams.get('close') === '1' });
   return result.ok ? NextResponse.json(result.value) : NextResponse.json({ error: result.error }, { status: result.status });
 }

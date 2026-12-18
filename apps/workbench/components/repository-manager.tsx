@@ -14,6 +14,7 @@ import { FolderBrowser } from '@/components/folder-browser';
 import { EmptyState, StatusIndicator } from '@/components/page';
 import { send } from '@/lib/client/api';
 import { formatWhen, shortPath } from '@/lib/format';
+import { repositoryLabel } from '@/lib/work/matching';
 
 /*
  * Projects as repository management, one mode at a time: Connected (in use), Available
@@ -27,6 +28,8 @@ export interface ManagedRepository {
   projectId: string | null;
   repositoryId: string | null;
   name: string;
+  /** The build's own name (Gradle rootProject.name), shown beside the folder name. */
+  buildName?: string | null;
   root: string;
   branch: string | null;
   modules: string[];
@@ -138,12 +141,12 @@ function RepositoryItem({ row, issue, mode, onChanged }: { row: ManagedRepositor
     // A registered project's whole summary (name, open tasks, path) is one link, as before.
     <Link href={`/projects/${row.projectId}`} className="grid min-w-0 flex-1 basis-60 rounded-sm outline-none hover:[&>span:first-child]:underline focus-visible:ring-2 focus-visible:ring-ring">
       <span className="flex min-w-0 items-baseline gap-2">
-        <span className="truncate font-medium">{row.name}</span>
+        <span className="truncate font-medium">{repositoryLabel(row.name, row.buildName)}</span>
         <span className="shrink-0 text-meta text-muted-foreground">{row.openTasks} open</span>
       </span>
       <span className="truncate font-mono text-meta text-muted-foreground" title={row.root}>{shortPath(row.root, 3)}</span>
     </Link>
-  ) : <span className="min-w-0 truncate font-medium">{row.name}</span>;
+  ) : <span className="min-w-0 truncate font-medium">{repositoryLabel(row.name, row.buildName)}</span>;
 
   return (
     <li className="grid gap-1 px-3 py-2.5" data-repository={row.name}>
@@ -184,7 +187,7 @@ function RemoveProjectDialog({ row, projectId, mode, onClose, onRemoved }: { row
   async function remove() {
     setBusy(true);
     setError(null);
-    const reply = await send('DELETE', `/api/projects/${encodeURIComponent(projectId)}`, undefined);
+    const reply = await send('DELETE', `/api/projects/${encodeURIComponent(projectId)}?close=1`, undefined);
     setBusy(false);
     if (reply.ok) onRemoved();
     else setError(reply.error);
@@ -212,6 +215,7 @@ function RemoveProjectDialog({ row, projectId, mode, onClose, onRemoved }: { row
           <li>The folder and its files stay on this computer. Axio does not touch them.</li>
           <li>{row.openTasks === 1 ? 'Its open task is kept' : `Its tasks are kept (${row.openTasks} open)`}, without a project.</li>
           {mode === 'work' ? <li>TRDs connected to it go back to <strong>Needs repository</strong>. Their notes and results stay.</li> : null}
+          <li>Its terminals in Axio are closed, and services Axio runs for it are stopped.</li>
           <li>Approved commands for it are forgotten.</li>
         </ul>
         <p className="text-muted-foreground">You can add the folder again later.</p>

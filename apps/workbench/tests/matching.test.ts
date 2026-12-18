@@ -173,3 +173,68 @@ test('service: suggest from a Work scan folder, confirm (registers it as Work), 
   await rename(join(workScan, 'acme-root'), join(workScan, 'acme-root-moved'));
   assert.equal((await work.match((await work.get(key))!)).state, 'missing');
 });
+
+test('an exact Git remote match beats a remembered choice whose own remote is a different repository', () => {
+  // The mirror was confirmed once for this external project; the TRD names the original repository.
+  const mirror = candidate('acme-mirror', { projectId: 'p-mirror', modules: ['acme-api', 'acme-core'], remote: 'mirror.example.com/42/acme-mirror', identity: 'path:e:\\work\\acme-mirror' });
+  const original = candidate('acme-orders', { projectId: 'p-orders', remote: 'git.example.com/acme/acme-orders', identity: 'git.example.com/acme/acme-orders' });
+  const project = { id: 'acme/acme-orders', name: 'acme/acme-orders', repository: 'https://git.example.com/acme/acme-orders' };
+  const result = matchRepository(input([mirror, original], { project, projectMapping: { projectId: 'p-mirror', module: null } }));
+  assert.equal(result.state, 'suggested');
+  assert.equal(result.candidates[0]!.candidate.name, 'acme-orders');
+  assert.ok(!result.candidates.some(entry => entry.candidate.name === 'acme-mirror'), 'the contradicted memory still counted');
+  // Without a remote to contradict it, the memory still suggests the mirror.
+  const noRemote = matchRepository(input([{ ...mirror, remote: null }], { project, projectMapping: { projectId: 'p-mirror', module: null } }));
+  assert.equal(noRemote.candidates[0]?.candidate.name, 'acme-mirror');
+  assert.match(noRemote.candidates[0]!.reasons[0]!, /Previously connected/);
+});
+
+test('the Gradle root project name is read as data, shown beside the folder name and used as a name', async () => {
+  const { gradleRootName } = await import('../lib/server/repos/metadata');
+  const { repositoryLabel } = await import('../lib/work/matching');
+  assert.equal(gradleRootName("rootProject.name = 'acme-root'\ninclude 'acme-api'\n"), 'acme-root');
+  assert.equal(gradleRootName('rootProject.name = "acme-root"'), 'acme-root');
+  assert.equal(gradleRootName("// rootProject.name = 'old'\nrootProject.name = 'acme-root'"), 'acme-root');
+  assert.equal(gradleRootName('rootProject.name = file(".").name'), null, 'a computed name is not evaluated');
+  assert.equal(gradleRootName("include 'acme-api'"), null);
+  assert.equal(repositoryLabel('acme', 'acme-root'), 'acme · acme-root');
+  assert.equal(repositoryLabel('acme-root', 'acme_root'), 'acme-root');
+  assert.equal(repositoryLabel('acme', null), 'acme');
+  // A TRD naming the build's name finds the folder that declares it.
+  const folder = candidate('acme', { projectId: 'p-acme', aliases: ['acme-root'], buildName: 'acme-root' });
+  const result = matchRepository(input([folder, UCM], { project: { name: 'acme-root' } }));
+  assert.equal(result.state, 'suggested');
+  assert.equal(result.candidates[0]!.candidate.name, 'acme');
+  assert.match(result.candidates[0]!.reasons[0]!, /name matches acme-root/);
+});
+
+test('connecting a TRD to another repository unlinks the task of the old one, and keeps it for the same one', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'ax-remap-')));
+  test.after(() => rm(home, { recursive: true, force: true }));
+  const records = new WorkbenchStore(join(home, 'data'));
+  const work = new WorkService(new WorkStore(join(home, 'data')), records);
+  const roots = [join(home, 'acme-old'), join(home, 'acme-root')];
+  for (const root of roots) await mkdir(root, { recursive: true });
+  const [old, current] = await Promise.all(roots.map(async root => {
+    const added = await records.addProject({ root });
+    assert.ok(added.ok);
+    await work.setProjectScope(added.value.id, true);
+    return added.value;
+  }));
+  const imported = await work.importManual({ json: JSON.stringify({ trdNumber: 'TRD-000000-401', title: 'Synthetic', acceptanceCriteria: [{ acNumber: 'AC-01', content: 'x' }] }) });
+  assert.ok(imported.ok);
+  const key = imported.value.key;
+  assert.ok((await work.map(key, { projectId: old!.id })).ok);
+  const opened = await work.open(key);
+  assert.ok(opened.ok);
+  // Mapped again to the same repository: the task stays linked.
+  assert.equal((await work.map(key, { projectId: old!.id })).ok && (await work.get(key))!.local.taskId, opened.value.taskId);
+  const moved = await work.map(key, { projectId: current!.id });
+  assert.ok(moved.ok);
+  assert.equal(moved.value.local.taskId, null);
+  assert.ok((await records.getTask(opened.value.taskId)).ok, 'the old task was deleted');
+  const reopened = await work.open(key);
+  assert.ok(reopened.ok);
+  assert.equal(reopened.value.created, true);
+  assert.equal((await records.getTask(reopened.value.taskId)).ok && (await records.getTask(reopened.value.taskId) as { ok: true; value: { projectId: string } }).value.projectId, current!.id);
+});
