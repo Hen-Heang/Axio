@@ -29,6 +29,8 @@ export interface IndexedRepository {
   id: string;
   root: string;
   name: string;
+  /** Gradle `rootProject.name`, when declared (older index entries lack it). */
+  buildName?: string | null;
   mode: Mode;
   /** The scan folder it was found under. */
   under: string;
@@ -80,6 +82,8 @@ export interface RepositoryRow {
   projectId: string | null;
   repositoryId: string | null;
   name: string;
+  /** Gradle `rootProject.name`, when declared. */
+  buildName: string | null;
   root: string;
   branch: string | null;
   remote: string | null;
@@ -261,25 +265,25 @@ export class RepositoryService {
       const repositoryId_ = repositoryId(project.root);
       rows.push({
         key: `project:${project.id}`, projectId: project.id, repositoryId: index.repositories.some(entry => entry.id === repositoryId_) ? repositoryId_ : null,
-        name: project.name, root: project.root, branch: metadata?.branch ?? null, remote: metadata?.remote ?? null, modules: metadata?.modules ?? [],
+        name: project.name, buildName: metadata?.buildName ?? null, root: project.root, branch: metadata?.branch ?? null, remote: metadata?.remote ?? null, modules: metadata?.modules ?? [],
         technologies: metadata?.technologies ?? [], checkedAt: this.now().toISOString(), missing: !exists, git: !!metadata,
       });
       candidates.push({
         key: `project:${project.id}`, projectId: project.id, repositoryId: null, name: project.name, root: project.root,
         remote: metadata?.remote ?? null, identity: identityOf(metadata, project.root), branch: metadata?.branch ?? null,
-        branches: metadata?.branches ?? [], modules: metadata?.modules ?? [], aliases: metadata && metadata.name !== project.name ? [metadata.name] : [], missing: !exists,
+        branches: metadata?.branches ?? [], modules: metadata?.modules ?? [], aliases: aliasesOf(project.name, metadata?.name, metadata?.buildName), buildName: metadata?.buildName ?? null, missing: !exists,
       });
     }
     for (const repository of index.repositories) {
       if (repository.mode !== mode || registeredRoots.has(normalizeFolder(repository.root))) continue;
       const exists = await stat(repository.root).then(info => info.isDirectory(), () => false);
       rows.push({
-        key: `repo:${repository.id}`, projectId: null, repositoryId: repository.id, name: repository.name, root: repository.root, branch: repository.branch,
+        key: `repo:${repository.id}`, projectId: null, repositoryId: repository.id, name: repository.name, buildName: repository.buildName ?? null, root: repository.root, branch: repository.branch,
         remote: repository.remote, modules: repository.modules, technologies: repository.technologies, checkedAt: repository.checkedAt, missing: !exists, git: true,
       });
       candidates.push({
         key: `repo:${repository.id}`, projectId: null, repositoryId: repository.id, name: repository.name, root: repository.root, remote: repository.remote,
-        identity: identityOf(repository, repository.root), branch: repository.branch, branches: repository.branches, modules: repository.modules, missing: !exists,
+        identity: identityOf(repository, repository.root), branch: repository.branch, branches: repository.branches, modules: repository.modules, aliases: aliasesOf(repository.name, repository.buildName), buildName: repository.buildName ?? null, missing: !exists,
       });
     }
     return { rows, candidates };
@@ -291,9 +295,14 @@ export class RepositoryService {
   }
 }
 
+/** Other names a repository is known by: its folder name and its build's own name. */
+function aliasesOf(name: string, ...others: Array<string | null | undefined>): string[] {
+  return [...new Set(others.filter((other): other is string => !!other && other !== name))];
+}
+
 function toIndexed(metadata: RepositoryMetadata, under: string, mode: Mode, at: string): IndexedRepository {
   return {
-    id: repositoryId(metadata.root), root: metadata.root, name: metadata.name, mode, under,
+    id: repositoryId(metadata.root), root: metadata.root, name: metadata.name, buildName: metadata.buildName, mode, under,
     remote: metadata.remote, branch: metadata.branch, branches: metadata.branches, modules: metadata.modules,
     modulesIncomplete: metadata.modulesIncomplete, technologies: metadata.technologies, worktree: metadata.worktree, checkedAt: at,
   };

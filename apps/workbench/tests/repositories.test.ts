@@ -267,3 +267,15 @@ test('a folder that contains the home folder is refused like the home folder its
   assert.match((await scanFolderRefusal(join(base, 'parent'), process.platform, home) as { reason: string }).reason, /home folder is too broad/);
   assert.ok('folder' in (await scanFolderRefusal(join(home), process.platform, join(base, 'elsewhere-home'))));
 });
+
+test('metadata carries the Gradle root project name, and discovery keeps it in the index', async () => {
+  const scan = folder();
+  const root = await fakeRepo(join(scan, 'acme'), { settings: "rootProject.name = 'acme-root'\ninclude 'acme-api'\n" });
+  assert.equal((await readRepositoryMetadata(root))!.buildName, 'acme-root');
+  const { repos } = await services();
+  await repos.addScanFolder(scan, 'work');
+  await repos.discover('work');
+  const { rows, candidates } = await repos.rows('work', () => false);
+  assert.equal(rows[0]!.buildName, 'acme-root');
+  assert.deepEqual(candidates[0]!.aliases, ['acme-root']);
+});

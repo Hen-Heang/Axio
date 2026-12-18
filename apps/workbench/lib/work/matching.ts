@@ -44,6 +44,8 @@ export interface RepoCandidate {
   branches: readonly string[];
   modules: readonly string[];
   aliases?: readonly string[];
+  /** The build's own name (Gradle `rootProject.name`), shown beside the folder name. */
+  buildName?: string | null;
   /** The folder is gone. */
   missing?: boolean;
 }
@@ -84,6 +86,11 @@ export interface MatchResult {
 }
 
 const SIMILARITY_RANK = 8;
+
+/** A repository as people know it: its folder name, and its build's name when that differs (olv · olv-root). */
+export function repositoryLabel(name: string, buildName?: string | null): string {
+  return buildName && normalizeName(buildName) !== normalizeName(name) ? `${name} · ${buildName}` : name;
+}
 
 /** Lower case with separators unified, for name comparisons. */
 export function normalizeName(value: string): string {
