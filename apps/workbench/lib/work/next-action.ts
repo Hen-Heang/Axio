@@ -21,7 +21,7 @@ export function viewFromParam(value: string | undefined | null): TrdView {
   return LEGACY_VIEW[value] ?? 'overview';
 }
 
-export type NextActionId = 'loading' | 'connect' | 'confirm' | 'requirements' | 'open' | 'resume' | 'feedback' | 'verify' | 'report';
+export type NextActionId = 'loading' | 'evidence' | 'connect' | 'confirm' | 'requirements' | 'open' | 'resume' | 'feedback' | 'verify' | 'report';
 
 export interface NextActionInput {
   /** The details are being loaded now. */
@@ -36,10 +36,13 @@ export interface NextActionInput {
   /** How many criteria have a recorded result. */
   recorded: number;
   ready: boolean;
+  /** WE-ADP says DONE, or the person archived it in Axio: do not suggest implementing it. */
+  closed?: boolean;
 }
 
 export function nextAction(input: NextActionInput): { id: NextActionId; label: string; hint: string } {
   if (input.loading) return { id: 'loading', label: 'Loading details…', hint: 'Reading the requirement and review, read-only.' };
+  if (input.closed) return { id: 'evidence', label: 'Review evidence', hint: 'Completed in WE-ADP or archived in Axio: compare it with the local evidence. Axio never changes the official status.' };
   if (input.match === 'suggested') return { id: 'confirm', label: 'Confirm repository', hint: 'Axio found a likely repository. Check it and confirm.' };
   if (input.match !== 'confirmed') return { id: 'connect', label: 'Connect repository', hint: 'Choose the local repository this TRD is developed in.' };
   if (!input.detailed || input.criteria === 0) return { id: 'requirements', label: 'Review requirements', hint: 'Read what is asked before starting.' };

@@ -53,3 +53,12 @@ test('completed TRDs never sort above unfinished ones; Needs repository lists op
   assert.equal(repositoryState('conflict'), 'missing');
   assert.equal(repositoryState('ambiguous'), 'needs-selection');
 });
+
+test('a TRD completed in WE-ADP (or archived) is never offered as work to implement', () => {
+  for (const state of [{}, { taskExists: true }, { taskExists: true, recorded: 2 }, { match: 'not-connected' as const }]) {
+    assert.equal(nextAction({ ...base, ...state, closed: true }).id, 'evidence');
+  }
+  assert.equal(nextAction({ ...base, closed: true }).label, 'Review evidence');
+  // Still loading comes first: nothing is decided before the details are read.
+  assert.equal(nextAction({ ...base, loading: true, closed: true }).id, 'loading');
+});

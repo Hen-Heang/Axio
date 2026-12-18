@@ -80,7 +80,7 @@ test('My TRDs → select → map → open → verify → summary, with the Demo 
   const refreshed = await trds.POST(request('POST', '/api/work/trds', {}));
   assert.equal(refreshed.status, 200);
   const listed = await (await trds.GET(request('GET', '/api/work/trds'))).json() as { records: { key: string; externalId: string }[] };
-  assert.equal(listed.records.length, 3);
+  assert.equal(listed.records.length, 4); // three open demo TRDs and one completed in WE-ADP
   const id = 'demo--demo-000000-001';
 
   // Detail: criteria and (none for this one) review.

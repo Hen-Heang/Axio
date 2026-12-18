@@ -38,6 +38,8 @@ export interface ActionView {
   approval: ApprovalState;
   approvedAt: string | null;
   port: number | null;
+  /** The build module it is limited to (`:orders-api`), else null or absent for the whole build. */
+  module?: string | null;
 }
 
 export type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'running';

@@ -5,6 +5,8 @@ import { ISSUE_PROGRESS_LABEL, type WorkIssue } from '@/lib/work/issues';
 import { VERIFY_LABEL, type VerifyState } from '@/lib/work/verification';
 import { RequirementText } from './requirement-text';
 import { StateMark } from './trd-verify';
+import { ReconcileNotice } from './reconcile-notice';
+import type { Reconciled } from '@/lib/work/reconcile';
 
 /**
  * The TRD task's details drawer, in three parts:
@@ -36,7 +38,7 @@ function Collapsed({ summary, children, testId }: { summary: ReactNode; children
   );
 }
 
-export function TrdTaskPanel({ trd, officialStatus, issue, related, all, verifyHref, trdHref }: {
+export function TrdTaskPanel({ trd, officialStatus, issue, related, all, verifyHref, trdHref, reconciled = null }: {
   trd: WorkRecord;
   officialStatus: string | null;
   issue: WorkIssue | null;
@@ -45,6 +47,8 @@ export function TrdTaskPanel({ trd, officialStatus, issue, related, all, verifyH
   all: readonly AcceptanceCriterion[];
   verifyHref: string;
   trdHref: string;
+  /** Completed in WE-ADP or archived: shown instead of a step to implement (lib/work/reconcile.ts). */
+  reconciled?: Reconciled | null;
 }) {
   const next = taskNextStep(related, issue);
   const verified = related.filter(entry => entry.verified).length;
@@ -61,11 +65,15 @@ export function TrdTaskPanel({ trd, officialStatus, issue, related, all, verifyH
           <p className="text-xs text-muted-foreground">{verified} of {related.length} criteria verified. Group them into issues below to work one piece at a time.</p>
         )}
       </section>
-      <section aria-label="Next step" className="grid gap-1 rounded-md border border-primary/40 bg-primary/5 px-3 py-2" data-testid="drawer-next">
-        <p className="text-sm font-medium">Next: {next.label}</p>
-        <p className="text-ko line-clamp-3 text-body-sm leading-relaxed text-muted-foreground">{next.detail}</p>
-        <Link href={verifyHref} className="justify-self-start text-xs underline underline-offset-2">Open Verify</Link>
-      </section>
+      {reconciled ? (
+        <ReconcileNotice recordKey={trd.key} state={reconciled} reviewEvidence={`${trdHref}?view=verify`} continueHref={verifyHref} compact />
+      ) : (
+        <section aria-label="Next step" className="grid gap-1 rounded-md border border-primary/40 bg-primary/5 px-3 py-2" data-testid="drawer-next">
+          <p className="text-sm font-medium">Next: {next.label}</p>
+          <p className="text-ko line-clamp-3 text-body-sm leading-relaxed text-muted-foreground">{next.detail}</p>
+          <Link href={verifyHref} className="justify-self-start text-xs underline underline-offset-2">Open Verify</Link>
+        </section>
+      )}
       <Collapsed summary="Requirement" testId="drawer-requirement">
         {trd.remote?.description ? <RequirementText text={trd.remote.description} /> : <p className="text-sm text-muted-foreground">No requirement text was loaded.</p>}
       </Collapsed>

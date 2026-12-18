@@ -90,6 +90,8 @@ export interface WorkLocal {
   summary: { language: 'ko' | 'en'; text: string; savedAt: string } | null;
   /** Optional local grouping of the criteria into issues (lib/work/issues.ts). Never sent to WE-ADP. */
   issues?: WorkIssues | null;
+  /** When the person archived this TRD in Axio (lib/work/reconcile.ts). Local only; WE-ADP is unchanged. */
+  archivedAt?: string | null;
 }
 
 export interface WorkRecord {

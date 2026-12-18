@@ -26,7 +26,7 @@ import { announceServices, useServices } from './use-services';
 interface ActionsReply { root: string; actions: ActionView[]; found: string[]; skipped: string[] }
 interface App { id: 'files' | 'vscode' | 'idea'; label: string }
 
-function ApproveDialog({ projectId, action, root, onClose, onApproved }: { projectId: string; action: ActionView | null; root: string; onClose: () => void; onApproved: (action: ActionView) => void }) {
+export function ApproveDialog({ projectId, action, root, onClose, onApproved }: { projectId: string; action: ActionView | null; root: string; onClose: () => void; onApproved: (action: ActionView) => void }) {
   if (!action) return <Dialog open={false} onClose={onClose} title="">{null}</Dialog>;
   // Keyed by the action, so the port and any error start fresh for each command.
   return <ApproveBody key={`${action.id}:${action.digest}`} projectId={projectId} action={action} root={root} onClose={onClose} onApproved={onApproved} />;

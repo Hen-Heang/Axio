@@ -31,6 +31,7 @@ import { recordReadiness, recordReview } from '@/lib/server/work/service';
 import { contextSections } from '@/lib/work/context';
 import { branchSituation } from '@/lib/work/branch';
 import { officialStatusLabel, sourceLabel } from '@/lib/work/view';
+import { reconcile } from '@/lib/work/reconcile';
 import { RequirementText } from '@/components/work/requirement-text';
 import { TrdReview } from '@/components/work/trd-review';
 import { TrdSummary } from '@/components/work/trd-summary';
@@ -313,7 +314,8 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
 
   // Verify, Personal: the checks with their latest results, what changed and the next step
   // first; review, acceptance and handoff stay available under Advanced, unchanged.
-  const personalVerify = project && plan ? (
+  // Only for Personal tasks: a Work TRD's Verify keeps its acceptance criteria and evidence.
+  const personalVerify = personal && project && plan ? (
     <div className="mx-auto grid w-full max-w-4xl min-w-0 gap-6">
       <TaskVerification project={project} taskId={task.id} plan={plan} personal />
       <PersonalVerifySummary
@@ -343,7 +345,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           {project ? <TaskAcceptance taskId={task.id} gates={gates} /> : null}
         </>
       )}
-      {project && plan ? <TaskVerification project={project} taskId={task.id} plan={plan} /> : (
+      {project && plan ? <TaskVerification project={project} taskId={task.id} plan={plan} trd={trd ? { key: trd.key, criteria: trdCriteria.map(criterion => ({ id: criterion.id, text: criterion.expected ?? criterion.text })) } : null} /> : (
         <p className="text-sm text-muted-foreground">The task’s project is no longer registered, so its checks cannot be run here.</p>
       )}
       {trd ? (
@@ -369,6 +371,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           all={trdCriteria}
           verifyHref={`/tasks/${task.id}?view=verify`}
           trdHref={`/work/${trd.key}`}
+          reconciled={trdReadiness && trdReview ? reconcile({ official: trd.remote?.status ?? null, verified: trdReadiness.verified, total: trdReadiness.total, review: trdReview.state, archived: !!trd.local.archivedAt }) : null}
         />
       ) : null}
       {trd && trdCriteria.length ? (

@@ -70,6 +70,8 @@ export interface TrdRow {
   next?: { id: NextActionId; label: string } | null;
   /** Where its local repository stands (lib/work/matching.ts), with the name to show. */
   repository?: { state: RepositoryState; name: string | null; module: string | null; root: string | null };
+  /** The person archived it in Axio (lib/work/reconcile.ts); WE-ADP is unchanged. */
+  archived?: boolean;
 }
 
 /** The repository column: Connected, Suggested, Needs selection or Missing. */
@@ -111,9 +113,49 @@ export const FILTERS = [
 ] as const;
 export type FilterId = (typeof FILTERS)[number]['id'];
 
-/** Review states that need the person's attention. */
+/** Review states that need the person's attention. An archived TRD was put away by the person. */
 export function reviewAttention(row: TrdRow): boolean {
+  if (row.archived) return false;
   return row.review === 'failed' || row.review === 'pending' || row.review === 'unknown' || !!row.revisionRound;
+}
+
+/** The Review filter's TRDs by WE-ADP status, to say plainly where they overlap. */
+export function reviewOverlap(rows: readonly TrdRow[]): { active: number; done: number } {
+  const review = rows.filter(reviewAttention);
+  const done = review.filter(row => row.status?.toUpperCase() === 'DONE').length;
+  return { active: review.length - done, done };
+}
+
+/**
+ * What the TRD list area shows instead of (or above) the table. Each case is distinct, so
+ * "nothing to do" is never confused with "could not load" or "your search found nothing".
+ */
+export type ListState =
+  | 'loading' | 'not-configured' | 'auth-required' | 'unreachable' | 'failed'
+  | 'empty' | 'caught-up' | 'no-match' | 'list';
+
+export function listState(input: {
+  rows: number;
+  shown: number;
+  filter: FilterId;
+  query: string;
+  active: number;
+  connection: string;
+  syncError: string | null;
+  refreshing: boolean;
+  synced: boolean;
+}): ListState {
+  if (input.rows === 0) {
+    if (input.refreshing) return 'loading';
+    if (input.connection === 'not-configured' || input.connection === 'disabled') return 'not-configured';
+    if (input.connection === 'auth-required') return 'auth-required';
+    if (input.connection === 'unavailable') return 'unreachable';
+    if (input.connection === 'error' || input.syncError) return 'failed';
+    return input.synced ? 'empty' : 'loading';
+  }
+  if (input.query.trim() && input.shown === 0) return 'no-match';
+  if (input.filter === 'active' && input.active === 0 && !input.query.trim()) return 'caught-up';
+  return input.shown === 0 ? 'no-match' : 'list';
 }
 
 /**

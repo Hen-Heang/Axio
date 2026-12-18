@@ -45,6 +45,8 @@ export interface SuggestedAction {
   /** A long-running service (run) rather than a command that finishes (test, build, lint). */
   service: boolean;
   digest: string;
+  /** The build module it is limited to (a Gradle project path such as `:orders-api`), else null for the whole build. */
+  module?: string | null;
 }
 
 export interface Detection {
@@ -58,7 +60,29 @@ export interface Detection {
 /** Script and task names that must never be offered as an ordinary action. */
 const UNSAFE = /\b(install|(npm|pnpm|yarn|bun)\s+(ci|add|i)|migrat\w*|deploy\w*|publish|release|db:push|db:reset|prisma\s+(migrate|db)|flyway|liquibase|drop)\b/i;
 /** What a script name may contain to be passed as one argument on every platform. */
-export const SAFE_TOKEN = /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}$/;
+export const SAFE_TOKEN = /^[A-Za-z0-9:][A-Za-z0-9:_.-]{0,63}$/;
+/** A Gradle project path as written in settings.gradle: `:a`, `a` or `:a:b`. */
+const GRADLE_PATH = /^:?[A-Za-z0-9][A-Za-z0-9_.-]{0,48}(:[A-Za-z0-9][A-Za-z0-9_.-]{0,48})*$/;
+const MODULE_LIMIT = 40;
+
+/**
+ * The module paths a Gradle settings file includes, read as text (never evaluated):
+ * `include 'a', ':b'`, `include(":c")` and their multi-line forms. A computed include
+ * (a variable, a loop) is not seen; only literal names are offered. Comments are ignored.
+ */
+export function gradleModules(settings: string): string[] {
+  const text = settings.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const found = new Set<string>();
+  for (const match of text.matchAll(/\binclude\s*\(?((?:\s*["'][^"'\n]+["']\s*,?)+)\s*\)?/g)) {
+    for (const name of match[1]!.matchAll(/["']([^"'\n]+)["']/g)) {
+      const path = name[1]!.trim();
+      if (!GRADLE_PATH.test(path)) continue;
+      found.add(path.startsWith(':') ? path : `:${path}`);
+      if (found.size >= MODULE_LIMIT) return [...found];
+    }
+  }
+  return [...found];
+}
 
 const NODE_SCRIPTS: { kind: ActionKind; names: string[]; label: string; service: boolean }[] = [
   { kind: 'run', names: ['dev', 'start', 'serve'], label: 'Run', service: true },
@@ -188,7 +212,27 @@ async function detectGradle(root: string, platform: NodeJS.Platform, result: Det
       source: `${build !== null ? 'Gradle build file' : 'Gradle settings'}${wrapper ? ' and wrapper' : ''}${springBoot ? ' (Spring Boot plugin)' : ''}`,
       service: task.service,
       digest: digestOf('gradle', file, task.task, build, settings, properties, String(wrapper)),
+      module: null,
     });
+  }
+  // Each included module's own test and build, so one module can be checked alone.
+  for (const included of settings === null ? [] : gradleModules(settings)) {
+    for (const task of tasks.filter(entry => !entry.service)) {
+      const path = `${included}:${task.task}`;
+      if (!SAFE_TOKEN.test(path)) continue;
+      result.actions.push({
+        id: `gradle${path}`,
+        kind: task.kind,
+        label: `${task.label} ${included.slice(1)}`,
+        tool: 'gradle',
+        program: { file, inProject: wrapper, args: [path] },
+        display: `${typed} ${path}`,
+        source: `Gradle settings: include "${included}"${wrapper ? ' and wrapper' : ''}`,
+        service: false,
+        digest: digestOf('gradle', file, path, build, settings, properties, String(wrapper)),
+        module: included,
+      });
+    }
   }
 }
 

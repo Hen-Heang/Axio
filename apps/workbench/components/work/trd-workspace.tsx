@@ -14,6 +14,8 @@ import { PROJECT_ADDED } from '@/lib/add-project';
 import { formatWhen } from '@/lib/format';
 import type { Readiness } from '@/lib/work/verification';
 import { officialStatusLabel, sourceLabel } from '@/lib/work/view';
+import { reconcile } from '@/lib/work/reconcile';
+import { ReconcileNotice } from './reconcile-notice';
 import type { WorkRecord } from '@/lib/work/types';
 import { DOCUMENT_LABEL, relatedDocuments } from '@/lib/work/documents';
 import { REVIEW_STATE_LABEL, type ReviewStatus } from '@/lib/work/review-state';
@@ -267,6 +269,8 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record.key]);
 
+  // WE-ADP's status and the local evidence, side by side, when they can disagree.
+  const reconciled = reconcile({ official: remote?.status ?? null, verified: readiness.verified, total: readiness.total, review: props.review.state, archived: !!record.local.archivedAt });
   const action = nextAction({
     loading: busy === 'loading',
     detailed: record.detailed || record.provider === 'manual',
@@ -276,6 +280,7 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
     reviewFailed: props.review.state === 'failed' && props.unresolvedReview > 0,
     recorded: Object.keys(record.local.results).length,
     ready: readiness.ready,
+    closed: reconciled !== null,
   });
 
   function show(view: Tab) {
@@ -292,7 +297,7 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
       case 'requirements': show('overview'); return;
       case 'open': case 'resume': void openWorkspace(); return;
       case 'feedback': show('overview'); return;
-      case 'verify': show('verify'); return;
+      case 'verify': case 'evidence': show('verify'); return;
       case 'report': show('report'); return;
       default:
     }
@@ -373,6 +378,7 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
       </header>
 
       {error ? <p role="alert" className="rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive">{error}</p> : null}
+      {reconciled ? <ReconcileNotice recordKey={record.key} state={reconciled} reviewEvidence={() => show('verify')} continueHref={taskExists && record.local.taskId ? `/tasks/${record.local.taskId}?view=verify` : null} /> : null}
       {record.missingSince ? <Notice tone="info">WE-ADP no longer lists this TRD as assigned to you (since {formatWhen(record.missingSince)}). Axio keeps your local work.</Notice> : null}
       {record.requirementsChangedAt ? (
         <Notice>

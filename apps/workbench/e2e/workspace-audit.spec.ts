@@ -68,9 +68,11 @@ test('main screens fit every supported window', async ({ page }) => {
   await writeFile(join(project.root, 'package.json'), JSON.stringify({ name: 'billing-web-demo', scripts: { test: 'node --test' } }));
   await page.goto(`/tasks/${task!.id}?view=verify`);
   const fallback = page.getByTestId('checks-fallback');
-  await expect(fallback).toContainText('Commands found in this project');
-  await expect(fallback.getByRole('link', { name: 'Project actions' })).toHaveAttribute('href', `/projects/${project.id}#actions`);
-  await expect(fallback).toContainText('not verification evidence');
+  // Detected checks run from Verify itself; the missing declaration is only a diagnostic.
+  await expect(fallback.getByTestId('verify-checks')).toContainText('Project checks detected');
+  await expect(fallback.getByTestId('verify-checks')).toContainText('npm run test');
+  await expect(fallback).toContainText('counts for a criterion only when you attach it as evidence');
+  await expect(fallback.getByTestId('checks-diagnostics')).toBeVisible();
   await shot(page, 'verify-fallback-1440x900');
 
   await page.goto('/');

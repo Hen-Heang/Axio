@@ -8,7 +8,7 @@ import { Button } from '@ax-harness/reference/components/ui/button';
 import { DropdownMenuItem } from '@ax-harness/reference/components/ui/dropdown-menu';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { send } from '@/lib/client/api';
-import { FILTERS, LOCAL_ACTIVITY_LABEL, matchesFilter, matchesSearch, reviewAttention, sortRows, OFFICIAL_STATUS, REPOSITORY_STATE_LABEL, type FilterId, type SortId, type TrdRow } from '@/lib/work/view';
+import { FILTERS, LOCAL_ACTIVITY_LABEL, listState, matchesFilter, matchesSearch, reviewAttention, reviewOverlap, sortRows, OFFICIAL_STATUS, REPOSITORY_STATE_LABEL, type FilterId, type SortId, type TrdRow } from '@/lib/work/view';
 import { REVIEW_STATE_LABEL } from '@/lib/work/review-state';
 import { openSettings } from '@/components/settings/settings-dialog';
 import { EmptyState, ErrorState, PageBody, PageHeader, StatusIndicator, Toolbar, type StatusTone } from '@/components/page';
@@ -52,12 +52,27 @@ function ReviewNote({ row }: { row: TrdRow }) {
 /** Axio's own progress; untouched TRDs show a dash rather than a row of 0/N. */
 /** Why a filter's count can also appear under another. Active and Completed never overlap. */
 const FILTER_OVERLAP: Partial<Record<FilterId, string>> = {
-  review: 'Review overlaps Active and Completed: a TRD with review feedback is counted there too.',
   repository: 'Needs repository lists open TRDs that are also counted under Active.',
   all: 'All counts each TRD once. Review and Needs repository overlap the other filters.',
 };
 
+/** Review is about the review, not WE-ADP's status: say how many of its TRDs are open and how many completed. */
+function reviewOverlapText(rows: readonly TrdRow[]): string {
+  const { active, done } = reviewOverlap(rows);
+  return `Review overlaps Active and Completed: ${active} active, ${done} completed in WE-ADP. A TRD is listed here while its review needs attention, whatever its official status.`;
+}
+
 function LocalProgress({ row }: { row: TrdRow }) {
+  if (row.archived) return <StatusIndicator tone="neutral">Archived locally</StatusIndicator>;
+  // Completed in WE-ADP but not every criterion has local evidence: the two sources disagree, and both are shown.
+  if (row.status?.toUpperCase() === 'DONE' && row.local !== 'verified' && row.local !== 'not-started') {
+    return (
+      <StatusIndicator tone="warning">
+        <span title="Completed in WE-ADP. Local verification evidence is incomplete.">Evidence incomplete</span>
+        {row.total > 0 ? <span className="text-muted-foreground tabular-nums">{row.verified}/{row.total}</span> : null}
+      </StatusIndicator>
+    );
+  }
   if (row.local === 'not-started') {
     return <span className="text-muted-foreground" title={LOCAL_ACTIVITY_LABEL['not-started']}>—<span className="sr-only">{LOCAL_ACTIVITY_LABEL['not-started']}</span></span>;
   }
@@ -72,6 +87,32 @@ function LocalProgress({ row }: { row: TrdRow }) {
         </span>
       ) : null}
     </span>
+  );
+}
+
+/** No open TRDs: one calm block, with review items, a refresh and recent work in reach. */
+function CaughtUp({ review, refreshing, configured, onReview, onRefresh, onRecent }: {
+  review: { active: number; done: number };
+  refreshing: boolean;
+  configured: boolean;
+  onReview: () => void;
+  onRefresh: () => void;
+  onRecent: (() => void) | null;
+}) {
+  const waiting = review.active + review.done;
+  return (
+    <section aria-labelledby="caught-up" className="grid gap-2 rounded-md border px-4 py-3" data-testid="caught-up">
+      <h2 id="caught-up" className="text-sm font-semibold">You’re all caught up</h2>
+      <p className="text-sm text-muted-foreground">
+        No active TRDs assigned.
+        {waiting ? ` ${waiting} TRD${waiting === 1 ? '' : 's'} still ${waiting === 1 ? 'has' : 'have'} review items${review.done ? ` (${review.done} completed in WE-ADP)` : ''}.` : ''}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {waiting ? <Button type="button" size="sm" onClick={onReview}>View review items</Button> : null}
+        {configured ? <Button type="button" size="sm" variant="outline" onClick={onRefresh} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Refresh TRDs'}</Button> : null}
+        {onRecent ? <Button type="button" size="sm" variant="outline" onClick={onRecent}>Recent work</Button> : null}
+      </div>
+    </section>
   );
 }
 
@@ -153,7 +194,7 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
   }, [query, chosenFilter, sort]);
 
   // Open TRDs that already have a workspace, most recently updated first.
-  const continuing = useMemo(() => sortRows(rows.filter(row => row.workspace && !row.missing && row.status?.toUpperCase() !== 'DONE'), 'updated').slice(0, CONTINUE_LIMIT), [rows]);
+  const continuing = useMemo(() => sortRows(rows.filter(row => row.workspace && !row.missing && !row.archived && row.status?.toUpperCase() !== 'DONE'), 'updated').slice(0, CONTINUE_LIMIT), [rows]);
 
   /** Space on a focused title opens a quick look; Enter follows the link as usual. */
   function onRowKey(event: KeyboardEvent<HTMLTableSectionElement>) {
@@ -172,6 +213,7 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
   // Only the recent completed TRDs until asked, so history does not fill the first screen.
   const trimmed = filter === 'done' && !hasActive && !showAllCompleted && !query.trim() && matching.length > RECENT_COMPLETED;
   const shown = trimmed ? matching.slice(0, RECENT_COMPLETED) : matching;
+  const list = listState({ rows: rows.length, shown: shown.length, filter, query, active: rows.filter(row => matchesFilter(row, 'active')).length, connection: state, syncError, refreshing, synced: !!lastSyncedAt });
   const counts = useMemo(() => Object.fromEntries(FILTERS.map(entry => [entry.id, rows.filter(row => matchesFilter(row, entry.id)).length])), [rows]);
 
   async function refresh() {
@@ -308,16 +350,41 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
           </label>
         </Toolbar>
         {/* The filters are views, not buckets: say so where a count also appears in another. */}
-        {FILTER_OVERLAP[filter] ? <p className="-mt-2 text-meta text-muted-foreground" data-testid="filter-overlap">{FILTER_OVERLAP[filter]}</p> : null}
+        {filter === 'review' || FILTER_OVERLAP[filter] ? <p className="-mt-2 text-meta text-muted-foreground" data-testid="filter-overlap">{filter === 'review' ? reviewOverlapText(rows) : FILTER_OVERLAP[filter]}</p> : null}
 
-        {!hasActive && rows.length > 0 && filter === 'done' && !query.trim() ? (
-          <p className="text-sm"><span className="font-medium">No active TRDs.</span> <span className="text-muted-foreground">{trimmed ? 'Your most recent completed work:' : 'Your completed work:'}</span></p>
+        {/* Nothing open: say so plainly, with the review items and recent work one click away. */}
+        {list === 'caught-up' || (!hasActive && rows.length > 0 && chosenFilter === null && !query.trim()) ? (
+          <CaughtUp
+            review={reviewOverlap(rows)}
+            refreshing={refreshing}
+            configured={configured}
+            onReview={() => setFilter('review')}
+            onRefresh={refresh}
+            onRecent={filter === 'done' ? null : () => setFilter('done')}
+          />
+        ) : null}
+        {!hasActive && rows.length > 0 && filter === 'done' && chosenFilter === null && !query.trim() ? (
+          <h2 className="text-[0.6875rem] font-medium tracking-[0.06em] text-muted-foreground uppercase">{trimmed ? 'Recent work' : 'Completed work'}</h2>
         ) : null}
 
-        {rows.length === 0 ? (
+        {list === 'loading' ? (
+          <EmptyState title="Loading your TRDs…">Reading your assigned TRDs from {demo ? 'the Demo source' : 'WE-ADP'}, read-only.</EmptyState>
+        ) : list === 'auth-required' ? (
+          <EmptyState title="WE-ADP needs you to sign in again." action={<Button type="button" variant="outline" onClick={() => openSettings('connections')}>Connection settings</Button>}>{message || 'The connection asks for authorization. Nothing is shown until it is restored.'}</EmptyState>
+        ) : list === 'unreachable' ? (
+          <EmptyState title="WE-ADP cannot be reached." action={<Button type="button" variant="outline" onClick={refresh} disabled={refreshing}>Try again</Button>}>{message || 'You may be offline, or the company network is not available. Axio shows what it has saved.'}</EmptyState>
+        ) : list === 'failed' ? (
+          <EmptyState title="Your TRDs could not be loaded." action={<Button type="button" variant="outline" onClick={refresh} disabled={refreshing}>Try again</Button>}>The connection to WE-ADP failed. The details are in the connection status above.</EmptyState>
+        ) : list === 'not-configured' || list === 'empty' ? (
           <EmptyState title={lastSyncedAt ? 'No assigned TRDs.' : 'Nothing loaded yet.'}>{lastSyncedAt ? 'WE-ADP lists nothing assigned to you.' : 'Refresh to load your assigned TRDs.'}</EmptyState>
-        ) : shown.length === 0 ? (
-          <p className="px-1 py-4 text-sm text-muted-foreground">No TRD matches.</p>
+        ) : list === 'caught-up' ? null : list === 'no-match' ? (
+          <div className="grid justify-items-start gap-2 px-1 py-4 text-sm" data-testid="no-match">
+            <p className="text-muted-foreground">{query.trim() ? <>No TRD matches “{query.trim()}”{filter === 'all' ? '' : ` in ${FILTERS.find(entry => entry.id === filter)?.label}`}.</> : `No TRD in ${FILTERS.find(entry => entry.id === filter)?.label}.`}</p>
+            <span className="flex gap-2">
+              {query.trim() ? <Button type="button" size="sm" variant="outline" onClick={() => setQuery('')}>Clear search</Button> : null}
+              {filter !== 'all' ? <Button type="button" size="sm" variant="outline" onClick={() => setFilter('all')}>Show all TRDs</Button> : null}
+            </span>
+          </div>
         ) : (
           <table className="w-full table-fixed text-sm">
             <caption className="sr-only">Assigned TRDs</caption>

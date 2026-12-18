@@ -132,6 +132,19 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   production counts only production evidence, and a local check is stamped by the server
   with the working tree it ran against and stops counting once the code changes. See
   `docs/axio-we-adp-work-mode.md` §8b.
+- **Checks in Verify, test reports and local archive**: by the person's decision of
+  2026-12-18, Verify runs the project's detected test/build commands (Gradle modules
+  included, read from settings.gradle(.kts) as data) through the same approvals and
+  runner as Project actions — never a second execution system, one run at a time. A run
+  becomes evidence only when the person attaches it to a criterion; a code-level result
+  (unit, API, build) never satisfies a criterion that asks for the browser, and a local
+  result never satisfies a production one. "Find test reports" reads JUnit XML a build
+  already wrote, only in build/test-results/<task>/, target/surefire-reports and
+  target/failsafe-reports of the root and of the modules the project's own build files
+  name; no recursive walk, no link, nothing outside the root, nothing run. A found report
+  is never called current (it does not record its revision). A TRD completed in WE-ADP
+  with incomplete local evidence is shown as both; "Archive locally" is a local flag and
+  never changes WE-ADP. See `docs/axio-work-completion.md`.
 - The workbench runs a project's declared quality gates only on a click that carries
   the digest of the exact plan the person reviewed, through AX Core's executor as the
   `human-workbench` actor (`read_code`, `read_docs`, `run_tests` only), with API keys

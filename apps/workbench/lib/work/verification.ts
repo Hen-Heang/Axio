@@ -177,9 +177,22 @@ export function requiredEnvironment(criterion: Pick<CriterionRef, 'text' | 'expe
   return [criterion.text, criterion.expected, criterion.verifyMethod].some(part => part && PRODUCTION.test(part)) ? 'production' : null;
 }
 
-/** Evidence made where the criterion asks: anything, unless it asks for production. */
+const BROWSER = /브라우저|화면|\bbrowser\b|\bon screen\b/i;
+/** Results of code-level checks: they say nothing about what a browser shows. */
+const CODE_LEVEL = new Set<EvidenceCategory>(['junit', 'api-test', 'gradle-build', 'maven-build']);
+
+/** The criterion asks for what is seen in a browser (its own wording, Korean or English). */
+export function requiresBrowser(criterion: Pick<CriterionRef, 'text' | 'expected' | 'verifyMethod'>): boolean {
+  return [criterion.text, criterion.expected, criterion.verifyMethod].some(part => part && BROWSER.test(part));
+}
+
+/**
+ * Evidence made where and how the criterion asks: anything, unless it asks for production
+ * (then only production evidence) or for the browser (then not a unit, API or build result).
+ */
 export function satisfiesEnvironment(evidence: Evidence, criterion: Pick<CriterionRef, 'text' | 'expected' | 'verifyMethod'>): boolean {
-  return requiredEnvironment(criterion) !== 'production' || evidence.environment === 'production';
+  if (requiredEnvironment(criterion) === 'production' && evidence.environment !== 'production') return false;
+  return !(requiresBrowser(criterion) && evidence.category !== undefined && CODE_LEVEL.has(evidence.category));
 }
 
 /**
@@ -312,7 +325,11 @@ export function applyResult(previous: CriterionResult | undefined, input: Result
   const sameRevision = (entry: Evidence) => countsAsEvidence(entry) && entry.revision === revision && (!since || entry.at >= since);
   const counts = (entry: Evidence) => sameRevision(entry) && satisfiesEnvironment(entry, criterion) && codeUnchanged(entry, stamp?.fingerprint);
   if (state === 'passed' && !evidence.some(counts)) {
-    if (evidence.some(sameRevision) && requiredEnvironment(criterion) === 'production' && !evidence.some(entry => sameRevision(entry) && satisfiesEnvironment(entry, criterion))) {
+    const unmet = evidence.some(sameRevision) && !evidence.some(entry => sameRevision(entry) && satisfiesEnvironment(entry, criterion));
+    if (unmet && requiresBrowser(criterion) && evidence.some(entry => sameRevision(entry) && entry.category !== undefined && CODE_LEVEL.has(entry.category)) && requiredEnvironment(criterion) !== 'production') {
+      return { ok: false, error: 'This criterion asks for a browser check. A unit, API or build result alone does not satisfy it: add what you saw in the browser.' };
+    }
+    if (unmet && requiredEnvironment(criterion) === 'production') {
       return { ok: false, error: 'This criterion asks for production verification. A local or dev check does not satisfy it: add evidence observed in production.' };
     }
     if (evidence.some(sameRevision)) return { ok: false, error: 'The code changed after this local check. Run it again on the current code.' };

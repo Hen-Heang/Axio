@@ -540,7 +540,7 @@ export class WorkService {
     return read.ok ? { head: read.snapshot.head, fingerprint: read.snapshot.fingerprint } : null;
   }
 
-  async updateLocal(key: string, input: { notes?: unknown; reviewNote?: unknown; acknowledgeChanges?: unknown; summary?: unknown; issues?: unknown; issueProgress?: unknown; currentIssue?: unknown }): Promise<WorkResult<WorkRecord>> {
+  async updateLocal(key: string, input: { notes?: unknown; reviewNote?: unknown; acknowledgeChanges?: unknown; summary?: unknown; issues?: unknown; issueProgress?: unknown; currentIssue?: unknown; archived?: unknown }): Promise<WorkResult<WorkRecord>> {
     const connection = await this.work.getConnection();
     return this.work.exclusive(async () => {
       const record = await this.work.get(key);
@@ -581,6 +581,11 @@ export class WorkService {
         const change = input.issueProgress as { id?: unknown; progress?: unknown } | null;
         if (!local.issues || !change || !local.issues.issues.some(issue => issue.id === change.id) || !['todo', 'in-progress', 'done'].includes(change.progress as string)) return fail(400, 'Choose an issue and its progress.');
         local.issues = { ...local.issues, issues: local.issues.issues.map(issue => issue.id === change.id ? { ...issue, progress: change.progress as 'todo' | 'in-progress' | 'done' } : issue) };
+      }
+      if (input.archived !== undefined) {
+        // Local only: archiving keeps every result, note and issue, and changes nothing in WE-ADP.
+        if (typeof input.archived !== 'boolean') return fail(400, 'Archived is true or false.');
+        local.archivedAt = input.archived ? this.work.timestamp() : null;
       }
       // Acknowledging keeps when each criterion changed, so earlier evidence still does not count afterwards.
       next = { ...record, local, ...(input.acknowledgeChanges === true ? { requirementsChangedAt: null, criteriaSince: revisionSince(record) } : {}) };

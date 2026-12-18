@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import type { CSSProperties, ReactNode } from 'react';
 import { AppShell } from '@/components/shell/app-shell';
+import { ModeProvider } from '@/components/shell/mode-switch';
+import { pageMode } from '@/lib/server/work/mode';
 import { PRE_PAINT } from '@/components/shell/pre-paint';
 import { DEFAULT_LOCALE, LOCALE_INFO } from '@/lib/i18n';
 import './globals.css';
@@ -25,14 +27,15 @@ const fonts = {
   '--font-mono': '"JetBrains Mono", "Cascadia Code", "Cascadia Mono", "SF Mono", Menlo, Consolas, ui-monospace, monospace',
 } as CSSProperties;
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const mode = await pageMode();
   return (
     <html lang={LOCALE_INFO[DEFAULT_LOCALE].tag} className="font-sans" style={fonts} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PRE_PAINT }} />
       </head>
       <body className="min-h-dvh bg-background text-foreground antialiased">
-        <AppShell>{children}</AppShell>
+        <ModeProvider mode={mode}><AppShell>{children}</AppShell></ModeProvider>
       </body>
     </html>
   );

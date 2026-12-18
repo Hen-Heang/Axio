@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { Briefcase, User } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { MODE_CHANGED, MODE_COOKIE, modeFromCookieHeader, type Mode } from '@/lib/mode';
@@ -9,6 +9,10 @@ import { RECORDS_CHANGED } from '@/lib/workspace-tree';
 
 /** Written on every switch so other tabs (which share the cookie) hear a 'storage' event. */
 const MODE_SIGNAL = 'axio-mode-signal';
+/** This tab's own last switch, so a change made in another tab can be told apart. */
+const OWN_SWITCH = 'axio-mode-own';
+/** Set when this tab followed a switch made in another tab: the mode it was in before. */
+export const FOLLOWED_FROM = 'axio-mode-followed-from';
 
 function subscribe(onChange: () => void) {
   const fromOtherTab = (event: StorageEvent) => { if (event.key === MODE_SIGNAL) onChange(); };
@@ -22,12 +26,23 @@ function subscribe(onChange: () => void) {
   };
 }
 
+/**
+ * The mode the server rendered this page in. Hydration starts from it, so a page loaded in
+ * Work mode does not first read as Personal and then render itself a second time.
+ */
+const RenderedMode = createContext<Mode>('personal');
+export function ModeProvider({ mode, children }: { mode: Mode; children: ReactNode }) {
+  return <RenderedMode.Provider value={mode}>{children}</RenderedMode.Provider>;
+}
+
 export function useMode(): Mode {
-  return useSyncExternalStore(subscribe, () => modeFromCookieHeader(document.cookie), () => 'personal');
+  const rendered = useContext(RenderedMode);
+  return useSyncExternalStore(subscribe, () => modeFromCookieHeader(document.cookie), () => rendered);
 }
 
 export function setMode(mode: Mode): void {
   document.cookie = `${MODE_COOKIE}=${mode}; path=/; max-age=31536000; samesite=strict`;
+  try { window.sessionStorage.setItem(OWN_SWITCH, mode); window.sessionStorage.removeItem(FOLLOWED_FROM); } catch { /* storage blocked */ }
   try { window.localStorage.setItem(MODE_SIGNAL, `${mode}:${Date.now()}`); } catch { /* storage blocked: other tabs catch up on focus */ }
   window.dispatchEvent(new Event(MODE_CHANGED));
   window.dispatchEvent(new Event(RECORDS_CHANGED));
@@ -47,6 +62,8 @@ export function ModeSwitch() {
   const rendered = useRef(mode);
   useEffect(() => {
     if (rendered.current === mode) return;
+    // Switched in another tab: remember what this tab was in, so the page can say so.
+    try { if (window.sessionStorage.getItem(OWN_SWITCH) !== mode) window.sessionStorage.setItem(FOLLOWED_FROM, rendered.current); } catch { /* storage blocked */ }
     rendered.current = mode;
     window.dispatchEvent(new Event(RECORDS_CHANGED));
     router.refresh();

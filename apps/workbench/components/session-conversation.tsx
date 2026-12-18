@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { SessionEvent, SessionRecord } from '@ax-harness/core';
 import type { TurnHistory } from '@/lib/client/types';
@@ -11,6 +11,7 @@ import { Markdown } from '@/components/markdown';
 import { toolLine, toolLineText } from '@/lib/tool-line';
 import { SessionStatusIndicator } from '@/components/session-status-indicator';
 import { status as statusOf, type Status } from '@/lib/session-status';
+import { isLongReply, turnSummary, type TurnSummary } from '@/lib/turn-summary';
 
 /**
  * A session as a conversation: each turn's prompt, then what the client said and
@@ -185,6 +186,53 @@ const TURN_STATUS: Record<TurnStatus, { text: string; mark: Status; shown: boole
  * While a turn streams and the end of the conversation is out of view, one button
  * scrolls to it. An IntersectionObserver decides, so nothing runs per frame or per event.
  */
+/** What the turn's tools did, from the recorded events only; the reply below is unchanged. */
+function SummaryRow({ summary }: { summary: TurnSummary }) {
+  const items: { label: string; values: string[]; tone?: string }[] = [
+    { label: 'Files changed', values: summary.changed },
+    { label: 'Files read', values: summary.read },
+    { label: 'Commands run', values: summary.commands },
+    { label: 'Failed steps', values: summary.failed, tone: 'text-destructive' },
+    { label: 'Not allowed in read-only mode', values: summary.refused, tone: 'text-warning' },
+  ].filter(item => item.values.length);
+  return (
+    <details className="group/summary rounded-md border border-border/70 px-2.5 py-1.5 text-xs" data-testid="turn-summary">
+      <summary className="cursor-pointer list-none text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <span className="font-medium text-foreground">Summary</span>
+        {/* A finished turn is a response, never "Completed"; the turn's own status already says so. */}
+        {summary.outcome === 'failed' ? <span className="text-destructive"> · Ended with an error</span> : null}
+        {items.map(item => <span key={item.label} className={item.tone}> · {item.label.toLowerCase()} {item.values.length}</span>)}
+        <span className="sr-only"> (recorded tool events; show details)</span>
+      </summary>
+      <dl className="mt-1.5 grid gap-1.5">
+        {items.map(item => (
+          <div key={item.label} className="grid gap-0.5">
+            <dt className={cn('text-muted-foreground', item.tone)}>{item.label}</dt>
+            <dd><ul className="grid gap-0.5">{item.values.slice(0, 20).map(value => <li key={value} className="break-all font-mono">{value}</li>)}{item.values.length > 20 ? <li className="text-muted-foreground">and {item.values.length - 20} more</li> : null}</ul></dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-1.5 text-muted-foreground">From the events Claude Code reported in this turn. The reply is shown in full below.</p>
+    </details>
+  );
+}
+
+/** A long reply, folded to its start until asked; the full text stays on the page and in Copy. */
+function LongReply({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="grid gap-1">
+      <div id={id} className={cn('relative', !open && 'max-h-96 overflow-hidden after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-16 after:bg-gradient-to-t after:from-background')}>
+        <Markdown text={text} />
+      </div>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)} className="justify-self-start rounded text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {open ? 'Show less' : 'Show the full reply'}
+      </button>
+    </div>
+  );
+}
+
 function JumpToLatest({ active }: { active: boolean }) {
   const end = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
@@ -283,6 +331,7 @@ export function Conversation({
         const reply = running ? '' : replyText(events);
         const facts = running ? null : turnFacts(events);
         const lastTools = shown.findLastIndex(block => block.type === 'tools');
+        const summary = running ? null : turnSummary(events);
         return (
           <li key={turn.index} className="group/turn grid gap-2">
             <Prompt text={turn.prompt} kind={turn.kind} />
@@ -296,9 +345,10 @@ export function Conversation({
                 {turn.exitCode !== null && turn.exitCode !== 0 ? <span className="text-destructive">exit {turn.exitCode}</span> : null}
                 {doing ? <span className="min-w-0 truncate">· {doing}</span> : null}
               </div>
+              {summary ? <SummaryRow summary={summary} /> : null}
               {shown.map((block, index) =>
                 block.type === 'text' ? (
-                  <Markdown key={index} text={block.text} />
+                  !running && isLongReply(block.text) ? <LongReply key={index} text={block.text} /> : <Markdown key={index} text={block.text} />
                 ) : block.type === 'tools' ? (
                   <ToolGroup key={index} uses={block.uses} results={block.results} live={running && index === lastTools} />
                 ) : (

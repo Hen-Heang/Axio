@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { ApprovalStore, approvalState, isActionId, validPort } from '../lib/server/actions/approvals';
 import { resolveLaunch, type Exists } from '../lib/server/actions/command';
-import { detectActions } from '../lib/server/actions/detect';
+import { detectActions, gradleModules } from '../lib/server/actions/detect';
 import { availableApps } from '../lib/server/open-app';
 
 /*
@@ -78,7 +78,8 @@ test('a Spring Boot Gradle project uses the wrapper in the form of each platform
     'gradlew.bat': '@echo off\n',
   };
   const mac = await detectActions(await project(files), 'darwin');
-  assert.deepEqual(ids(mac), ['gradle:bootRun', 'gradle:test', 'gradle:build']);
+  // The whole build first, then each included module's own test and build.
+  assert.deepEqual(ids(mac), ['gradle:bootRun', 'gradle:test', 'gradle:build', 'gradle:api:test', 'gradle:api:build', 'gradle:core:test', 'gradle:core:build']);
   assert.equal(mac.actions[0]!.display, './gradlew bootRun');
   assert.deepEqual(mac.actions[0]!.program, { file: 'gradlew', inProject: true, args: ['bootRun'] });
   const windows = await detectActions(await project(files), 'win32');
@@ -188,4 +189,25 @@ test('installed applications are found at their usual places only', async () => 
     ['idea', 'C:\\Program Files\\JetBrains\\IntelliJ IDEA 2026.1\\bin\\idea64.exe'],
   ]);
   assert.deepEqual((await availableApps('darwin', {}, '/Users/me', probe())).map(app => app.id), ['files'], 'absent apps are not offered');
+});
+
+test('Gradle modules are read from settings as text, in both DSLs, never evaluated', () => {
+  assert.deepEqual(gradleModules(`rootProject.name = 'shop'\ninclude ':orders-api', 'billing'\ninclude 'tools:lint-rules'\n`), [':orders-api', ':billing', ':tools:lint-rules']);
+  assert.deepEqual(gradleModules('include(\n  ":api",\n  ":core"\n)\nincludeBuild("../plugins")\n'), [':api', ':core']);
+  // Comments, computed names and anything that is not a plain path are left out.
+  assert.deepEqual(gradleModules('// include ":old"\n/* include ":gone" */\ninclude(":ok")\ninclude(name)\ninclude ":bad name", ":$x", "../up"\n'), [':ok']);
+  assert.equal(gradleModules(Array.from({ length: 60 }, (_, i) => `include ":m${i}"`).join('\n')).length, 40);
+});
+
+test('a module check runs only that module, with the wrapper, as an exact command', async () => {
+  const root = await project({ 'settings.gradle': "include ':shop-orders'\n", 'build.gradle': 'plugins { id "java" }\n', 'gradlew.bat': '@echo off\n' });
+  const windows = await detectActions(root, 'win32');
+  const moduleTest = windows.actions.find(action => action.id === 'gradle:shop-orders:test')!;
+  assert.equal(moduleTest.display, 'gradlew.bat :shop-orders:test');
+  assert.deepEqual(moduleTest.program, { file: 'gradlew.bat', inProject: true, args: [':shop-orders:test'] });
+  assert.equal(moduleTest.module, ':shop-orders');
+  assert.equal(isActionId(moduleTest.id), true);
+  // Resolvable on Windows through cmd with validated tokens only.
+  const launch = await resolveLaunch(moduleTest.program, 'C:\\work\\shop', 'win32', { ComSpec: 'C:\\Windows\\System32\\cmd.exe' }, present('C:\\work\\shop\\gradlew.bat'));
+  assert.equal(launch.ok, true);
 });
