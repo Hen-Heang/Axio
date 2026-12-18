@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { phaseTitle } from '@ax-harness/core';
-import { refused, store } from '@/lib/server/context';
+import { refused, store, work } from '@/lib/server/context';
 import { requestFilter } from '@/lib/server/work/scope';
 import { templateSummary } from '@/lib/server/workspace';
 import type { PaletteIndex } from '@/lib/palette';
@@ -19,7 +19,7 @@ const MAX_SESSIONS = 100;
 export async function GET(request: Request) {
   const denied = refused(request);
   if (denied) return denied;
-  const { keep } = await requestFilter(request);
+  const { keep, mode } = await requestFilter(request);
   const [{ projects: allProjects }, { tasks: allTasks }, { sessions: allSessions }, { templates }] = await Promise.all([
     store().listProjects(),
     store().listTasks(),
@@ -48,6 +48,17 @@ export async function GET(request: Request) {
         status: sessionStatusLabel(session), updatedAt: session.updatedAt,
       })),
     templates: templates.map(template => ({ id: template.id, title: template.title, phase: templateSummary(template).phaseTitle, builtIn: template.builtIn })),
+    mode,
   };
+  if (mode === 'work') {
+    // Local records only: opening the palette never contacts WE-ADP.
+    const { records } = await work().listRecords().catch(() => ({ records: [] }));
+    const taskProject = new Map(tasks.map(task => [task.id, task.projectId]));
+    index.trds = records.map(record => {
+      const taskId = record.local.taskId;
+      const workspace = taskId && record.local.projectId && taskProject.get(taskId) === record.local.projectId ? taskId : null;
+      return { key: record.key, externalId: record.externalId, title: record.remote?.title ?? record.externalId, status: record.remote?.status ?? null, workspace };
+    });
+  }
   return NextResponse.json(index, { headers: { 'cache-control': 'no-store' } });
 }

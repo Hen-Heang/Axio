@@ -72,8 +72,8 @@ test('the composer asks about the project, sends with an icon, and the views rea
   const id = await manualSession(page, task!.id, 'First question.', 'An answer.');
   await page.goto(`/tasks/${task!.id}?session=${id}`);
 
-  const field = page.getByLabel('Ask anything about this project');
-  await expect(field).toHaveAttribute('placeholder', 'Ask anything about this project...');
+  const field = page.getByLabel('Ask about this task');
+  await expect(field).toHaveAttribute('placeholder', 'Ask about this task...');
   await expect(page.getByText('Next prompt')).toHaveCount(0);
   const send = page.getByRole('button', { name: 'Add to the conversation' });
   await expect(send).toBeDisabled();
@@ -88,8 +88,8 @@ test('the composer asks about the project, sends with an icon, and the views rea
   // The draft survives a reload.
   await page.waitForTimeout(400);
   await page.reload();
-  await expect(page.getByLabel('Ask anything about this project')).toHaveValue('Which tests exist?');
-  await page.getByLabel('Ask anything about this project').fill('');
+  await expect(page.getByLabel('Ask about this task')).toHaveValue('Which tests exist?');
+  await page.getByLabel('Ask about this task').fill('');
   expect(await axe(page)).toEqual([]);
 });
 
@@ -172,7 +172,7 @@ test('one check runs on its own: it fails with its output, Ask AI to fix only dr
   // Ask AI to fix: the failure goes to the composer as a draft; nothing is sent.
   await unit.getByRole('button', { name: 'Ask AI to fix' }).click();
   await expect(page.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
-  const composer = page.getByLabel('Ask anything about this project');
+  const composer = page.getByLabel('Ask about this task');
   await expect(composer).toHaveValue(/The "Unit tests" check failed \(exit code 1\) running `node check\.mjs`/);
   await expect(composer).toHaveValue(/Do not change any file until I approve it\./);
   await expect(page.getByRole('list', { name: 'Conversation', exact: true }).getByRole('listitem')).toHaveCount(1);
@@ -192,7 +192,7 @@ test('one check runs on its own: it fails with its output, Ask AI to fix only dr
   await expect(page.getByTestId('check-state-build')).toHaveText('Not run');
   await taskView(page, 'Agent');
   await expect(page.getByRole('list', { name: 'Conversation', exact: true })).toContainText('There is one test, in check.mjs.');
-  await expect(page.getByLabel('Ask anything about this project')).toHaveValue(/check failed/);
+  await expect(page.getByLabel('Ask about this task')).toHaveValue(/check failed/);
 });
 
 test('a manual conversation continues with Claude Code, carrying the earlier turns as visible context', async ({ page }) => {
@@ -206,7 +206,7 @@ test('a manual conversation continues with Claude Code, carrying the earlier tur
   await expect(page.getByText('Earlier conversation', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(page.getByLabel('Earlier conversation sent with your message')).toContainText('You: Which tests exist?');
-  await page.getByLabel('Ask anything about this project').fill('Now look at check.mjs.');
+  await page.getByLabel('Ask about this task').fill('Now look at check.mjs.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
 
   const conversation = page.getByRole('list', { name: 'Conversation', exact: true });

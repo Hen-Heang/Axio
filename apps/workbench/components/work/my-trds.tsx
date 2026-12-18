@@ -15,6 +15,7 @@ import { EmptyState, ErrorState, PageBody, PageHeader, StatusIndicator, Toolbar,
 import { IconButton, MoreMenu } from '@/components/icon-button';
 import { ConnectionStatus } from './connection-status';
 import { ImportTrdDialog } from './import-trd-dialog';
+import { TrdPreview } from './trd-preview';
 
 export interface MyTrdsProps {
   rows: TrdRow[];
@@ -94,6 +95,10 @@ const RECENT_COMPLETED = 5;
 /** Refresh in the background when entering Work mode, at most this often. */
 const BACKGROUND_REFRESH_MS = 15 * 60 * 1000;
 const BACKGROUND_KEY = 'axio-work-background-refresh';
+/** The search, filter and sort, kept for this browser tab so returning to My TRDs keeps them. */
+const VIEW_KEY = 'axio-my-trds-view';
+/** At most this many TRDs in Continue working. */
+const CONTINUE_LIMIT = 3;
 
 /** Up and Down move between TRD titles, like a list. */
 function moveFocus(event: KeyboardEvent<HTMLTableSectionElement>) {
@@ -115,13 +120,53 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
   const [query, setQuery] = useState('');
   // Open work first. With none, the page says so and shows the latest completed TRDs.
   const hasActive = rows.some(row => matchesFilter(row, 'active'));
-  const [filter, setFilter] = useState<FilterId>(hasActive ? 'active' : 'done');
+  // Until the person picks a filter, it follows the list: open work when there is any.
+  const [chosenFilter, setFilter] = useState<FilterId | null>(null);
+  const filter: FilterId = chosenFilter ?? (hasActive ? 'active' : 'done');
   const [showAllCompleted, setShowAllCompleted] = useState(false);
   const [sort, setSort] = useState<SortId>('updated');
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const previewRow = preview ? rows.find(row => row.key === preview) ?? null : null;
+
+  // Restore the last search, filter and sort of this tab once, after the first paint.
+  const restored = useRef(false);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      restored.current = true;
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? 'null') as { query?: string; filter?: FilterId; sort?: SortId } | null;
+        if (!saved) return;
+        if (typeof saved.query === 'string') setQuery(saved.query);
+        if (saved.filter && FILTERS.some(entry => entry.id === saved.filter)) setFilter(saved.filter);
+        if (saved.sort) setSort(saved.sort);
+      } catch { /* unreadable: keep the defaults */ }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+  useEffect(() => {
+    if (!restored.current) return;
+    try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ query, filter: chosenFilter ?? undefined, sort })); } catch { /* storage blocked */ }
+  }, [query, chosenFilter, sort]);
+
+  // Open TRDs that already have a workspace, most recently updated first.
+  const continuing = useMemo(() => sortRows(rows.filter(row => row.workspace && !row.missing && row.status?.toUpperCase() !== 'DONE'), 'updated').slice(0, CONTINUE_LIMIT), [rows]);
+
+  /** Space on a focused title opens a quick look; Enter follows the link as usual. */
+  function onRowKey(event: KeyboardEvent<HTMLTableSectionElement>) {
+    const target = event.target as HTMLElement;
+    const key = target.closest<HTMLElement>('[data-row-key]')?.dataset['rowKey'];
+    if (event.key === ' ' && key && target.matches('a[data-trd-title]')) {
+      event.preventDefault();
+      returnFocus.current = target;
+      setPreview(key);
+      return;
+    }
+    moveFocus(event);
+  }
 
   const matching = useMemo(() => sortRows(rows.filter(row => matchesFilter(row, filter) && matchesSearch(row, query)), sort), [rows, filter, query, sort]);
   // Only the recent completed TRDs until asked, so history does not fill the first screen.
@@ -205,6 +250,26 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
         {unreadable ? <ErrorState>{unreadable} stored TRD record{unreadable === 1 ? ' is' : 's are'} unreadable and not listed.</ErrorState> : null}
         {error || syncError ? <ErrorState action={configured ? <Button type="button" size="sm" variant="outline" onClick={refresh} disabled={refreshing}>Retry</Button> : null}>{error ?? syncError}</ErrorState> : null}
 
+        {continuing.length && !query.trim() ? (
+          <section aria-labelledby="continue-working" className="grid gap-1.5" data-testid="continue-working">
+            <h2 id="continue-working" className="text-[0.6875rem] font-medium tracking-[0.06em] text-muted-foreground uppercase">Continue working</h2>
+            <ul className="grid gap-1">
+              {continuing.map(row => (
+                <li key={row.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted/50">
+                  <span className="grid min-w-0 gap-0.5">
+                    <span className="flex min-w-0 items-baseline gap-2"><span className="shrink-0 font-mono text-meta text-muted-foreground">{row.externalId}</span><span className="text-read truncate leading-normal font-medium" title={row.title}>{row.title}</span></span>
+                    <span className="truncate text-meta text-muted-foreground">
+                      {[row.localProject, row.total ? `${row.verified}/${row.total} verified` : null, row.dueDate ? `Due ${row.dueDate}` : null].filter(Boolean).join(' · ')}
+                      {row.next ? <> · Next: <span className="text-foreground">{row.next.label}</span></> : null}
+                    </span>
+                  </span>
+                  <Link href={`/tasks/${row.workspace}`} className="inline-flex h-control-compact items-center rounded-md border px-3 text-body-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Continue ${row.externalId}`}>Continue</Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         <Toolbar>
           <label className="relative min-w-56 flex-1 sm:max-w-md">
             <span className="sr-only">Search TRDs</span>
@@ -266,12 +331,12 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
                 <th scope="col" className="hidden w-48 py-2 pr-2 font-medium xl:table-cell">Local progress</th>
               </tr>
             </thead>
-            <tbody onKeyDown={moveFocus}>
+            <tbody onKeyDown={onRowKey}>
               {shown.map(row => {
                 const done = row.status?.toUpperCase() === 'DONE';
                 const project = row.localProject ?? row.externalProject;
                 return (
-                  <tr key={row.key} className={cn('border-b border-border/60 transition-colors hover:bg-muted/50', done && 'text-muted-foreground')}>
+                  <tr key={row.key} data-row-key={row.key} className={cn('border-b border-border/60 transition-colors hover:bg-muted/50', done && 'text-muted-foreground')}>
                     <td className="py-3 pr-3 pl-2 align-top">
                       <Link href={`/work/${row.key}`} title="View requirements" aria-label={`${row.externalId}: view requirements`} className="rounded-sm font-mono text-meta whitespace-nowrap text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">{row.externalId}</Link>
                       {row.provider === 'manual' ? <span className="block text-meta text-muted-foreground">Manual</span> : null}
@@ -322,6 +387,7 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
           </button>
         ) : null}
         {importDialog}
+        <TrdPreview row={previewRow} onClose={() => { setPreview(null); returnFocus.current?.focus(); }} />
       </PageBody>
     </>
   );

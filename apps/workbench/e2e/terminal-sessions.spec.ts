@@ -29,8 +29,9 @@ async function addTask(page: Page, projectId: string, title: string): Promise<st
   return ((await created.json()) as { task: { id: string } }).task.id;
 }
 
+/** The whole sidebar: the tree is in Main, the Terminal link at the bottom. */
 function sidebar(page: Page) {
-  return page.getByRole('navigation', { name: 'Main' });
+  return page.getByRole('complementary', { name: 'Axio' });
 }
 
 function tabs(page: Page) {

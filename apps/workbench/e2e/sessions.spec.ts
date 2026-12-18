@@ -143,7 +143,7 @@ test('the scenario: investigate, follow up, result, take checks, approve the pla
   await expect(page).toHaveURL(/\?session=session-[0-9a-f]{10}$/);
 
   // Follow-up in the same conversation.
-  await page.getByLabel('Ask anything about this project').fill('Refunds are out of scope.');
+  await page.getByLabel('Ask about this task').fill('Refunds are out of scope.');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(conversation).toContainText('Understood: refunds stay out of scope');
   await expect(conversation.getByText('turn 2', { exact: true })).toBeVisible();
@@ -198,21 +198,21 @@ test('a running turn can be stopped, and a stopped session cannot continue', asy
   await setClaude(page, true);
   const { task } = await seed(page, 'Stop service', { task: { title: 'Slow task' } });
   await page.goto(`/tasks/${task!.id}`);
-  await page.getByLabel('Ask anything about this project').fill('FAKE:SLOW investigate');
+  await page.getByLabel('Ask about this task').fill('FAKE:SLOW investigate');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   const conversation = page.getByRole('list', { name: 'Conversation', exact: true });
   await expect(conversation).toContainText('Reading the order service first.');
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(conversation).toContainText('Stopped by you.');
   await expect(page.getByText('This session was stopped. Start a new session to continue.')).toBeVisible();
-  await expect(page.getByLabel('Ask anything about this project')).toHaveCount(0);
+  await expect(page.getByLabel('Ask about this task')).toHaveCount(0);
 });
 
 test('a failing client is shown as failed, with its own message', async ({ page }) => {
   await setClaude(page, true);
   const { task } = await seed(page, 'Fail service', { task: { title: 'Failing task' } });
   await page.goto(`/tasks/${task!.id}`);
-  await page.getByLabel('Ask anything about this project').fill('FAKE:FAIL investigate');
+  await page.getByLabel('Ask about this task').fill('FAKE:FAIL investigate');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   const conversation = page.getByRole('list', { name: 'Conversation', exact: true });
   await expect(conversation).toContainText('Failed');
@@ -226,12 +226,12 @@ test('a client that is not signed in cannot be continued', async ({ page }) => {
   await setClaude(page, true);
   const { task } = await seed(page, 'Login service', { task: { title: 'Login task' } });
   await page.goto(`/tasks/${task!.id}`);
-  await page.getByLabel('Ask anything about this project').fill('FAKE:NOLOGIN');
+  await page.getByLabel('Ask about this task').fill('FAKE:NOLOGIN');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Conversation', exact: true })).toContainText('Please run /login');
   // The conversation cannot continue, and the composer says why.
-  await expect(page.getByLabel('Ask anything about this project')).toBeDisabled();
-  await expect(page.getByLabel('Ask anything about this project')).toHaveAttribute('placeholder', /cannot be continued\. Start a new conversation/);
+  await expect(page.getByLabel('Ask about this task')).toBeDisabled();
+  await expect(page.getByLabel('Ask about this task')).toHaveAttribute('placeholder', /cannot be continued\. Start a new conversation/);
   await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
 });
 
@@ -274,7 +274,7 @@ test('a reply renders as Markdown, and its HTML and links stay inert', async ({ 
   const { task } = await seed(page, 'Markdown service', { task: { title: 'Markdown task' } });
   await page.goto(`/tasks/${task!.id}`);
   await page.getByLabel('Assistant').selectOption('manual');
-  await page.getByLabel('Ask anything about this project').fill('Review the order endpoint.');
+  await page.getByLabel('Ask about this task').fill('Review the order endpoint.');
   await page.getByRole('button', { name: 'Start manual session' }).click();
   const reply = [
     '## Findings',
@@ -361,7 +361,7 @@ test('unsent text is kept per session across reloads and pages, and cleared when
   const second = await start();
 
   await page.goto(`/tasks/${task!.id}?session=${first}`);
-  const composer = page.getByLabel('Ask anything about this project');
+  const composer = page.getByLabel('Ask about this task');
   await composer.fill('Half-written follow-up');
   await page.reload();
   await expect(composer).toHaveValue('Half-written follow-up');
@@ -467,11 +467,11 @@ test('split view keeps two sessions side by side, each with its own conversation
   expect(besideBox.x, 'the panes sit side by side').toBeGreaterThan(mainBox.x + mainBox.width - 1);
 
   // Each pane has its own composer and draft; acting in one leaves the other alone.
-  await mainPane.getByLabel('Ask anything about this project').fill('A draft in the main pane');
+  await mainPane.getByLabel('Ask about this task').fill('A draft in the main pane');
   await besidePane.getByLabel('Paste the reply').fill('Review: one blocking finding.');
   await besidePane.getByRole('button', { name: 'Record reply' }).click();
   await expect(besideList).toContainText('Review: one blocking finding.');
-  await expect(mainPane.getByLabel('Ask anything about this project')).toHaveValue('A draft in the main pane');
+  await expect(mainPane.getByLabel('Ask about this task')).toHaveValue('A draft in the main pane');
   await expect(mainList).not.toContainText('Review: one blocking finding.');
   expect(await axe(page), 'task page in split view').toEqual([]);
 
@@ -479,7 +479,7 @@ test('split view keeps two sessions side by side, each with its own conversation
   await besidePane.getByRole('button', { name: 'Close this session' }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${work!.id}\\?session=${main}$`));
   await expect(besidePane).toHaveCount(0);
-  await expect(mainPane.getByLabel('Ask anything about this project')).toHaveValue('A draft in the main pane');
+  await expect(mainPane.getByLabel('Ask about this task')).toHaveValue('A draft in the main pane');
 
   // A session that does not exist is not shown.
   await page.goto(`/tasks/${work!.id}?session=${main}&beside=session-0000000000`);

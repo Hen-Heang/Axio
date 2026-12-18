@@ -156,8 +156,8 @@ test('Atlas and Birch keep separate drafts and targets across every view', async
   await expect(mainPane.getByText('To Atlas checkout fails · Atlas')).toBeVisible();
   await expect(besidePane.getByText('To Birch invoice export · Birch')).toBeVisible();
 
-  await mainPane.getByLabel('Ask anything about this project').fill('Atlas draft: check the payment client');
-  await besidePane.getByLabel('Ask anything about this project').fill('Birch draft: confirm the CSV columns');
+  await mainPane.getByLabel('Ask about this task').fill('Atlas draft: check the payment client');
+  await besidePane.getByLabel('Ask about this task').fill('Birch draft: confirm the CSV columns');
 
   const done = watchForWork(page);
   const { agent, terminal, changes, verify } = views(page);
@@ -167,13 +167,13 @@ test('Atlas and Birch keep separate drafts and targets across every view', async
   await agent.click();
   expect(done()).toEqual([]);
   await expect(page).toHaveURL(`${ORIGIN}/tasks/${atlas!.id}?session=${main}&beside=${other}`);
-  await expect(mainPane.getByLabel('Ask anything about this project')).toHaveValue('Atlas draft: check the payment client');
-  await expect(besidePane.getByLabel('Ask anything about this project')).toHaveValue('Birch draft: confirm the CSV columns');
+  await expect(mainPane.getByLabel('Ask about this task')).toHaveValue('Atlas draft: check the payment client');
+  await expect(besidePane.getByLabel('Ask about this task')).toHaveValue('Birch draft: confirm the CSV columns');
 
   // Sending in one pane leaves the other's draft and conversation alone.
   await besidePane.getByRole('button', { name: 'Add to the conversation' }).click();
   await expect(besidePane.getByRole('list', { name: 'Conversation beside' })).toContainText('Birch draft: confirm the CSV columns');
-  await expect(mainPane.getByLabel('Ask anything about this project')).toHaveValue('Atlas draft: check the payment client');
+  await expect(mainPane.getByLabel('Ask about this task')).toHaveValue('Atlas draft: check the payment client');
   await expect(mainPane.getByRole('list', { name: 'Conversation', exact: true })).not.toContainText('Birch draft');
 
   // A link to a session in Verify keeps that view.
@@ -197,7 +197,7 @@ test('a running stream keeps one connection while views change, and can still be
   await setClaude(page, true);
   const { task } = await seed(page, 'Stream service', { task: { title: 'Stream task' } });
   await page.goto(`/tasks/${task!.id}`);
-  await page.getByLabel('Ask anything about this project').fill('FAKE:SLOW investigate');
+  await page.getByLabel('Ask about this task').fill('FAKE:SLOW investigate');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   const conversation = page.getByRole('list', { name: 'Conversation', exact: true });
   await expect(conversation).toContainText('Reading the order service first.');
@@ -389,7 +389,7 @@ test('Alt+1 to Alt+4 switch views without any request, and leave typing alone', 
 
   // From inside the composer the chord still switches (Alt+digit types nothing on
   // Windows or Linux), and the draft is kept.
-  const composer = page.getByLabel('Ask anything about this project');
+  const composer = page.getByLabel('Ask about this task');
   await composer.fill('Half-written follow-up');
   await composer.press('Alt+3');
   await expect(tabs.changes).toHaveAttribute('aria-selected', 'true');

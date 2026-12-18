@@ -48,7 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         data-collapsible
         aria-label="Axio"
-        className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex collapsed:w-14"
+        className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex collapsed:w-12"
       >
         <div className="flex h-header shrink-0 items-center justify-between gap-2 px-3 collapsed:justify-center collapsed:px-0">
           <div className="min-w-0 collapsed:hidden"><Brand /></div>

@@ -25,23 +25,26 @@ Named surface tokens are mapped onto the shadcn names, so `bg-background`, `bg-m
 | Token | Dark | Light | Used for |
 | --- | --- | --- | --- |
 | `--app-background` | `#101113` | `#ffffff` | page |
-| `--sidebar-background` | `#151619` | `#f7f7f8` | sidebar |
-| `--surface` | `#1b1d21` | `#ffffff` | cards, popovers |
+| `--sidebar-background` | `#141517` | `#f7f7f8` | sidebar |
+| `--surface` | `#191b1f` | `#ffffff` | cards, popovers |
 | `--surface-hover` | `#22252a` | `#f1f1f3` | hover, `bg-muted` |
 | `--surface-selected` | `#292d35` | `#e9e9ee` | selected nav row |
-| `--border-subtle` | `#2c2f35` | `#e6e6ea` | dividers |
-| `--text-primary` | `#e8e9ed` | `#18181b` | text |
-| `--text-secondary` | `#a1a6b0` | `#5b5b66` | secondary text |
-| `--accent-color` | `#9299ff` | `#4f46e5` | the one accent: focus, current item, primary action |
-| `--success-color` | `#54c995` | `#166534` | passed, ready |
-| `--warning-color` | `#e3b65b` | `#8a5300` | blocked, needs attention |
-| `--danger-color` | `#f08080` | `#c42b2b` | failed, errors |
+| `--border-subtle` | `#2a2d32` | `#e6e6ea` | dividers |
+| `--text-primary` | `#ecedef` | `#18181b` | text |
+| `--text-secondary` | `#a1a7b0` | `#5b5b66` | secondary text |
+| `--accent-color` | `#818cf8` | `#4f46e5` | the one accent: focus, current item, primary action |
+| `--success-color` | `#4ade80` | `#166534` | passed, ready |
+| `--warning-color` | `#fbbf24` | `#8a5300` | blocked, needs attention |
+| `--danger-color` | `#f87171` | `#c42b2b` | failed, errors |
 
 Measured contrast (WCAG 2.2, computed from the hex values): every text colour above
 meets **4.5:1** on every surface above, in both themes. Weakest pairs: dark danger on
-selected 5.33, light success on selected 5.89 (light success was darkened from
+selected 4.99, dark accent on selected 4.63, light success on selected 5.89 (light success was darkened from
 `#15803d` for this). Session status marks keep their own `--status-*` colours, held to
 3:1 as graphics.
+
+Motion: `--motion-fast` 150 ms with `--ease-out`, for state changes only; reduced
+motion turns every transition off.
 
 Rules: one accent. Semantic colours only for states. Low contrast is never how
 something is made quiet; spacing and weight are.
@@ -60,7 +63,7 @@ something is made quiet; spacing and weight are.
 | `measure` | 80ch | caps a reading column, so long lines stay scannable on wide windows |
 
 Spacing follows 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48. Size tokens are Tailwind
-spacing keys: `w-sidebar` 228, `h-header` 52, `h-nav` 34, `h-control` 34,
+spacing keys: `w-sidebar` 248 (collapsed rail 48), `h-header` 52, `h-nav` 34, `h-control` 34,
 `h-control-compact` 30, `h-input` 36. The shared `Button` keeps its showcase scale;
 in Axio, CSS sets `default` to 34 px and `sm` to 30 px.
 

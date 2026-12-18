@@ -11,13 +11,17 @@ export interface PaletteIndex {
   tasks: { id: string; title: string; projectName: string; status: string; phase: string; updatedAt: string }[];
   sessions: { id: string; taskId: string; taskTitle: string; label: string; status: string; updatedAt: string }[];
   templates: { id: string; title: string; phase: string; builtIn: boolean }[];
+  /** Work mode only: the person's TRDs, from local records (never fetched from WE-ADP here). */
+  trds?: { key: string; externalId: string; title: string; status: string | null; workspace: string | null }[];
+  /** The mode the index was read for, so the palette offers the switch to the other one. */
+  mode?: 'work' | 'personal';
 }
 
-export const GROUPS = ['Commands', 'Projects', 'Tasks', 'Sessions', 'Templates', 'Settings', 'Engineering'] as const;
+export const GROUPS = ['Commands', 'TRDs', 'Projects', 'Tasks', 'Sessions', 'Templates', 'Settings', 'Engineering'] as const;
 export type PaletteGroup = (typeof GROUPS)[number];
 
 /** Actions that change only this browser's display, never a record. */
-export type PaletteAction = 'add-project' | 'new-session' | 'open-settings' | 'theme-system' | 'theme-light' | 'theme-dark' | 'toggle-sidebar' | 'toggle-task-panel' | 'view-agent' | 'view-terminal' | 'view-changes' | 'view-verify';
+export type PaletteAction = 'add-project' | 'new-session' | 'open-settings' | 'theme-system' | 'theme-light' | 'theme-dark' | 'toggle-sidebar' | 'toggle-task-panel' | 'view-agent' | 'view-terminal' | 'view-changes' | 'view-verify' | 'mode-work' | 'mode-personal';
 
 export interface PaletteEntry {
   id: string;
@@ -78,6 +82,15 @@ export function paletteEntries(index: PaletteIndex | null, engineering: readonly
     })),
   ];
   if (!index) return entries;
+  if (index.mode) {
+    const other = index.mode === 'work' ? 'personal' : 'work';
+    entries.push({ id: `cmd:mode-${other}`, group: 'Commands', label: other === 'work' ? 'Switch to Work' : 'Switch to Personal', detail: other === 'work' ? 'TRDs and company projects' : 'Your own projects', keywords: 'mode workspace context switch company personal work', action: other === 'work' ? 'mode-work' : 'mode-personal' });
+  }
+  for (const trd of index.trds ?? []) {
+    // A TRD with a workspace resumes it; otherwise its requirements open.
+    entries.push({ id: `trd:${trd.key}`, group: 'TRDs', label: trd.title, detail: `${trd.externalId}${trd.status ? ` · ${trd.status}` : ''}${trd.workspace ? ' · resume workspace' : ''}`, keywords: `${trd.externalId} trd requirement`, href: trd.workspace ? `/tasks/${trd.workspace}` : `/work/${trd.key}` });
+    if (trd.workspace) entries.push({ id: `trd-req:${trd.key}`, group: 'TRDs', label: `Requirements: ${trd.title}`, detail: trd.externalId, keywords: `${trd.externalId} trd view requirements acceptance criteria`, href: `/work/${trd.key}` });
+  }
   for (const project of index.projects) {
     entries.push({ id: `project:${project.id}`, group: 'Projects', label: project.name, detail: 'Switch project', keywords: 'switch open', href: `/projects/${project.id}` });
     // Opens the project's actions, where the exact command is shown and confirmed; nothing runs from here.
