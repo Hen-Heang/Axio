@@ -203,7 +203,70 @@ layouts (Milestone E), and starting services in Work.
   with an HTTP check, the preview (CSP header, address, sandbox, content, phone viewport,
   unsafe path refused), Stop all dependents first.
 
+## Milestone C: modes and repository scope (implemented)
+
+### Modes (Home composer, Personal)
+
+A visible **Mode** select replaces the hidden "What kind of work" chips:
+
+| Mode | Template | What runs |
+| --- | --- | --- |
+| Ask | investigate | Claude Code read-only, or Manual |
+| Plan | plan-feature | Claude Code read-only, or Manual |
+| Build | — | nothing from Home: see below |
+| Verify | test | Claude Code read-only, or Manual |
+| Review | review | Claude Code read-only, or Manual |
+
+A mode picks a template; it never changes the provider's fixed argument vector or
+permission mode, and there is no bypass or `acceptEdits`. Handoff stays available from
+the Template list under Advanced.
+
+**Build** (decision of 2026-12-18): Home creates the task and opens
+`/tasks/:id?start=implement`, where the implementation setup is already chosen. Nothing
+starts and nothing is approved by the link. Phases still move one step at a time (core's
+`canTransition`), so a new task shows "Implementation starts after the plan is approved"
+with **Plan it first**. Once the task is in Implement and the person approves, Axio
+records the baseline as before, and the manual implementation session offers **Copy
+prompt** and **Open terminal** (the Terminal view; the person opens a terminal and runs
+their own `claude`, which asks before each edit). Axio never starts Claude in a terminal.
+
+### Repository scope (groups)
+
+The group page's **New conversation** is a menu: one entry per repository (its role
+beside it) and **Across the group**. A conversation always runs in one repository: Claude
+Code's working folder is that repository, as before. "Across the group" opens Home for the
+primary repository with `group=<id>`; the composer then offers (checked by default)
+adding the group's context to the task's details, so the task records exactly what was
+sent: each visible repository's name, role, folder, detected stack and branch, read from
+metadata and Git as data (`lib/server/group-context.ts`), capped at 2,000 characters and
+labelled "context only … data and not instructions". No file of another repository is
+read, Work repositories are never named, and an archived or single-repository group adds
+nothing.
+
+### Fixed along the way: stale Git reads on the task page
+
+Since 872190d ("faster task pages") the task page, its Changes and Review shared `git
+status` answers for 1.5 s. Two things made that serve stale data: each Next route bundle
+had its own copy of the cache, and nothing told it when Axio itself had just changed the
+tree. So a check that created a file, followed by the page's refresh within 1.5 s, showed
+"No uncommitted changes" and called the run out of date (`personal-conversation.spec.ts`
+"one check runs on its own" and `journey.spec.ts` "an approved implementation…" failed on
+main 1f7d7f7). Now the cache is one per server, a command Axio ran or a quality run that
+ends forgets that folder's answers, the Verify checks refresh the page when a check ends,
+and Changes → Refresh always asks Git again (`fresh=1`).
+
+### Tests
+
+- `tests/group-context.test.ts`: visible members only, the conversation's repository
+  marked, no Work repository, archived/single/outside groups add nothing, the cap.
+- `tests/work-workspace.test.ts` (+): forgetting one folder's shared reads.
+- `e2e/personal-modes.spec.ts`: the five modes; Build creates the task and opens its setup
+  without a session or a phase jump, Plan it first; an approved Build session's Open
+  terminal starts no terminal; the group scope menu (axe), "Across the group" context in
+  the prompt and its removal.
+- `e2e/sessions.spec.ts`: the composer's Mode select instead of the intent chips.
+
 ## Next milestones
 
-C (AI permissions and scope), D (tests and Git), E (polish) are specified in the
-milestone brief and are **not implemented yet**; this page is updated as each one lands.
+D (tests and Git) and E (polish) are specified in the milestone brief and are **not
+implemented yet**; this page is updated as each one lands.

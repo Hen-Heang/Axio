@@ -84,10 +84,8 @@ test('Home starts a session from a draft, previews its prompt, and creates nothi
   await expect(prompt).toHaveValue(/Reject a quantity of zero with HTTP 400\./);
   await expect(prompt).toHaveValue(/Composer service/);
 
-  // An intent picks a template and nothing else; implementation is not offered here.
-  await expect(composer.getByRole('radio', { name: 'Implement' })).toBeDisabled();
-  await composer.locator('label').filter({ hasText: /^Plan$/ }).click();
-  await expect(composer.getByRole('radio', { name: 'Plan', exact: true })).toBeChecked();
+  // A mode picks a template and nothing else; the assistant stays read-only.
+  await composer.getByLabel('Mode', { exact: true }).selectOption('plan');
   await expect(composer.getByLabel('Template', { exact: true })).toHaveValue('plan-feature');
   await expect(prompt).toHaveValue(/plan/i);
   await prompt.fill(`${await prompt.inputValue()}\nKeep the change small.`);
@@ -416,7 +414,7 @@ test('the Prompt Library searches, filters, previews against a task, and starts 
   // A template chosen in the library opens Advanced options, so the choice is visible.
   await expect(composer.getByRole('button', { name: 'Advanced options' })).toHaveAttribute('aria-expanded', 'true');
   await expect(composer.getByLabel('Template', { exact: true })).toHaveValue('plan-feature');
-  await expect(composer.getByRole('radio', { name: 'Plan' })).toBeChecked();
+  await expect(composer.getByLabel('Mode', { exact: true })).toHaveValue('plan');
 
   // The composer's browser finds and chooses a template too, and marks the suggested one.
   await composer.getByRole('button', { name: 'Browse templates' }).click();

@@ -59,7 +59,7 @@ const BRANCH_SHORT: Record<string, string> = { base: 'base branch', 'other-task'
  * context sit in a details drawer. The view is read on the client, so switching it never
  * reloads this page or anything it started.
  */
-export default async function TaskPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ session?: string | string[]; beside?: string | string[]; view?: string | string[] }> }) {
+export default async function TaskPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ session?: string | string[]; beside?: string | string[]; view?: string | string[]; start?: string | string[] }> }) {
   const access = await pageAccess();
   if (!access.ok) return <Denied reason={access.reason} />;
 
@@ -270,6 +270,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           projectName={project?.name ?? task.projectId}
           focus={focus}
           work={Boolean(trd)}
+          startImplement={query.start === 'implement' && !trd}
         />
       </div>
       {besidePane ? (

@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Eye, GitBranch, MessageSquare, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Eye, GitBranch, MessageSquare, Plus, X } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
-import { DropdownMenuItem } from '@ax-harness/reference/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@ax-harness/reference/components/ui/dropdown-menu';
 import { AddProjectButton } from '@/components/add-project-dialog';
 import { Dialog } from '@/components/dialog';
 import { Field, FormError, Select, TextInput } from '@/components/fields';
@@ -68,9 +68,29 @@ export function GroupWorkspace({ group, profiles, available, services }: { group
         </div>
         <div className="flex items-center gap-1">
           {group.primaryProjectId ? (
-            <Button asChild size="sm">
-              <Link href={`/?project=${group.primaryProjectId}&new=1`}><MessageSquare aria-hidden />New conversation</Link>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm"><MessageSquare aria-hidden />New conversation<ChevronDown aria-hidden /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>Where it works</DropdownMenuLabel>
+                {group.members.map(member => (
+                  <DropdownMenuItem key={member.projectId} asChild>
+                    <Link href={`/?project=${member.projectId}&new=1`}>
+                      {member.name}<span className="ml-auto pl-3 text-xs text-muted-foreground">{GROUP_ROLE_OPTIONS.find(option => option.value === member.role)?.label}</span>
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
+                {group.members.length > 1 ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem asChild>
+                      <Link href={`/?project=${group.primaryProjectId}&new=1&group=${group.id}`}>Across the group<span className="ml-auto pl-3 text-xs text-muted-foreground">in {group.members.find(member => member.projectId === group.primaryProjectId)?.name}</span></Link>
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : null}
           <MoreMenu label="More for this group">
             <DropdownMenuItem onSelect={() => setRenaming(group.name)}>Rename…</DropdownMenuItem>

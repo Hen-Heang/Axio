@@ -16,6 +16,7 @@ import { MyProjects } from '@/components/my-projects';
 import { NewGroupButton } from '@/components/new-group-dialog';
 import { providerStatus, templateSummaries } from '@/lib/server/workspace';
 import { trdRow } from '@/lib/server/work/rows';
+import { groupContext } from '@/lib/server/group-context';
 import { pageFilter } from '@/lib/server/work/scope';
 import { MyTrds } from '@/components/work/my-trds';
 import { HomeRunning } from '@/components/running-list';
@@ -90,7 +91,7 @@ function ContinueList({ entries }: { entries: FeedEntry[] }) {
  * they were working on. Everything listed is derived from the records; nothing here is
  * stored.
  */
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ project?: string | string[]; template?: string | string[]; new?: string | string[] }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ project?: string | string[]; template?: string | string[]; new?: string | string[]; group?: string | string[] }> }) {
   const access = await pageAccess();
   if (!access.ok) return <Denied reason={access.reason} />;
 
@@ -126,6 +127,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const chosenProject = typeof requested === 'string' && projects.some(project => project.id === requested) ? requested : null;
   // The Prompt Library's "Use in a new session" names the template to start with.
   const chosenTemplate = typeof params.template === 'string' && templates.some(template => template.id === params.template) ? params.template : null;
+  // A group's "Across the group" conversation: bounded context about its repositories.
+  const chosenGroup = typeof params.group === 'string' && chosenProject ? groupList.groups.find(group => group.id === params.group) ?? null : null;
+  const context = chosenGroup && chosenProject ? await groupContext(chosenGroup, new Map(allProjects.map(project => [project.id, project])), keep, store().home, chosenProject) : null;
 
   return (
     <>
@@ -142,7 +146,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         ) : (
           <>
             <HomeComposer
-              key={`${chosenProject ?? 'default'}:${chosenTemplate ?? ''}`}
+              key={`${chosenProject ?? 'default'}:${chosenTemplate ?? ''}:${context?.groupId ?? ''}`}
+              groupContext={context}
               projects={projects.map(({ id, name }) => ({ id, name }))}
               defaultProjectId={chosenProject ?? latestProject}
               explicitProject={chosenProject !== null}
