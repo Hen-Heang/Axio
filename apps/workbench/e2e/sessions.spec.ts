@@ -44,7 +44,7 @@ test('settings explain the terms question and switch Claude Code on and off', as
 test('Home can create just the task from pasted text and opens it', async ({ page }) => {
   await seed(page, 'Capture service');
   await page.goto('/');
-  await page.getByLabel('What are you working on?').fill('Add order cancellation\nPENDING and PAID orders can be cancelled.\nRefunds are out of scope.');
+  await page.getByLabel('What do you want to build today?').fill('Add order cancellation\nPENDING and PAID orders can be cancelled.\nRefunds are out of scope.');
   await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Capture service' });
   // Create task only sits behind Advanced options.
   await page.getByRole('button', { name: 'Advanced options' }).click();
@@ -57,7 +57,7 @@ test('Home can create just the task from pasted text and opens it', async ({ pag
 
   await page.goto('/');
   await expect(page.getByRole('list', { name: 'Continue working' })).toContainText('Add order cancellation');
-  await expect(page.getByLabel('What are you working on?'), 'the draft is cleared once used').toHaveValue('');
+  await expect(page.getByLabel('What do you want to build today?'), 'the draft is cleared once used').toHaveValue('');
 });
 
 test('Home starts a session from a draft, previews its prompt, and creates nothing until then', async ({ page }) => {
@@ -69,7 +69,7 @@ test('Home starts a session from a draft, previews its prompt, and creates nothi
   await page.goto(`/?project=${project.id}`);
   const composer = page.getByRole('form', { name: 'Start a session' });
   await expect(composer.getByLabel('Project', { exact: true })).toHaveValue(project.id);
-  await composer.getByLabel('What are you working on?').fill('Validate order quantities\nReject a quantity of zero with HTTP 400.');
+  await composer.getByLabel('What do you want to build today?').fill('Validate order quantities\nReject a quantity of zero with HTTP 400.');
 
   // Quick Start shows only the essentials; the prompt and the kind of work are behind Advanced options.
   await expect(composer.getByLabel('Prompt to send')).toBeHidden();
@@ -96,7 +96,7 @@ test('Home starts a session from a draft, previews its prompt, and creates nothi
   // Leaving the draft creates nothing, and the text is still there on return.
   await page.goto('/tasks');
   await page.goto('/');
-  await expect(composer.getByLabel('What are you working on?')).toHaveValue('Validate order quantities\nReject a quantity of zero with HTTP 400.');
+  await expect(composer.getByLabel('What do you want to build today?')).toHaveValue('Validate order quantities\nReject a quantity of zero with HTTP 400.');
   expect(await count()).toBe(before);
 
   // Claude Code is off, so the session is manual; starting opens the conversation.
@@ -115,7 +115,7 @@ test('Home starts a session from a draft, previews its prompt, and creates nothi
   await expect(attention).toContainText('Awaiting your pasted reply');
   await expect(attention.getByRole('link', { name: /Validate order quantities/ })).toHaveAttribute('href', /\?session=session-/);
   await expect(page.getByRole('list', { name: 'Continue working' }).getByText('Validate order quantities')).toHaveCount(0);
-  await expect(page.getByLabel('What are you working on?')).toHaveValue('');
+  await expect(page.getByLabel('What do you want to build today?')).toHaveValue('');
   expect(await axe(page), 'home with a composer and feeds').toEqual([]);
 });
 
@@ -343,7 +343,7 @@ test('a personal template can be written, saved and used', async ({ page }) => {
   const composer = page.getByRole('form', { name: 'Start a session' });
   await expect(composer.getByLabel('Template', { exact: true })).toHaveValue('e2e-template');
   await composer.getByLabel('Project', { exact: true }).selectOption({ label: 'Template service' });
-  await composer.getByLabel('What are you working on?').fill('Templated task');
+  await composer.getByLabel('What do you want to build today?').fill('Templated task');
   await expect(composer.getByLabel('Prompt to send')).toHaveValue('Goal: Templated task');
 });
 

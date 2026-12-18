@@ -236,7 +236,7 @@ export function HomeComposer({
       onSubmit={event => { event.preventDefault(); void start(); }}
       className="grid gap-3 rounded-xl border bg-card p-3 shadow-xs"
     >
-      <label htmlFor="home-text" className="px-1 text-base font-semibold">What are you working on?</label>
+      <label htmlFor="home-text" className="px-1 text-base font-semibold">What do you want to build today?</label>
       <TextArea
         ref={textArea}
         id="home-text"

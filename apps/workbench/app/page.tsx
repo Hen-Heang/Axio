@@ -10,7 +10,10 @@ import { isActive } from '@/components/task-summary';
 import { Unreadable } from '@/components/unreadable';
 import { formatWhen } from '@/lib/format';
 import { homeFeed, type FeedEntry } from '@/lib/home-feed';
-import { pageAccess, store, work } from '@/lib/server/context';
+import { groups, pageAccess, store, work } from '@/lib/server/context';
+import { myProjects } from '@/lib/server/my-projects';
+import { MyProjects } from '@/components/my-projects';
+import { NewGroupButton } from '@/components/new-group-dialog';
 import { providerStatus, templateSummaries } from '@/lib/server/workspace';
 import { trdRow } from '@/lib/server/work/rows';
 import { pageFilter } from '@/lib/server/work/scope';
@@ -94,17 +97,24 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const { mode, keep } = await pageFilter();
   if (mode === 'work') return <WorkHome />;
 
-  const [{ projects: allProjects, unreadable }, { tasks: allTasks, unreadable: unreadableTasks }, { sessions: allSessions }, templates, providers] = await Promise.all([
+  const [{ projects: allProjects, unreadable }, { tasks: allTasks, unreadable: unreadableTasks }, { sessions: allSessions }, templates, providers, groupList] = await Promise.all([
     store().listProjects(),
     store().listTasks(),
     store().listSessions(),
     templateSummaries(),
     providerStatus(),
+    groups().list(),
   ]);
   // Personal Home lists personal projects only; company projects live under Work.
   const projects = allProjects.filter(project => keep(project.id));
   const tasks = allTasks.filter(task => keep(task.projectId));
   const sessions = allSessions.filter(session => keep(session.projectId));
+  const lastActivity = new Map<string, string>();
+  for (const record of [...tasks, ...sessions]) {
+    if ((lastActivity.get(record.projectId) ?? '') < record.updatedAt) lastActivity.set(record.projectId, record.updatedAt);
+  }
+  const rows = await myProjects({ projects: allProjects, groups: groupList.groups, keep, home: store().home, lastActivity });
+  const ungrouped = rows.filter(row => row.kind === 'project').map(row => ({ id: row.key, name: row.name }));
   const feed = homeFeed(projects, tasks, sessions, new Map(templates.map(template => [template.id, template.title])));
   // Quick Start defaults to the project of the most recent work.
   const latest = [...feed.attention, ...feed.continue].sort((a, b) => b.at.localeCompare(a.at))[0];
@@ -158,6 +168,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               ) : (
                 <p className="text-sm text-muted-foreground">{feed.attention.length > 0 ? 'Nothing else open.' : 'No open tasks. Describe one above to start.'}</p>
               )}
+            </Section>
+
+            <Section title="My projects" id="projects-heading" actions={<NewGroupButton projects={ungrouped} />}>
+              {groupList.unreadable ? <p role="alert" className="mb-2 text-sm text-destructive">Project groups could not be read (groups.json). It was left as it is.</p> : null}
+              <MyProjects rows={rows} />
             </Section>
 
             <HomeRunning />
