@@ -118,6 +118,17 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   the other loopback name (so Axio's cookie is not sent), with `frame-src` limited to
   loopback. Axio never proxies an app or strips its headers. See
   `docs/axio-personal-workspace.md`.
+- **Stage and commit** (Personal only): by the person's decision of 2026-12-18, a Personal
+  repository's changed files can be staged or unstaged on a click, each file chosen by the
+  person (never "stage all"), and what is staged can be committed only after a
+  confirmation that shows the repository, branch and staged files; the commit is refused
+  if the staged set or HEAD changed since. Through core's closed git operations (`add`,
+  `unstage` = `restore --staged`, `commit` with the message on stdin), no shell, with the
+  token, API keys and the Axio server's own variables withheld from hooks. Hooks and
+  signing run as the repository says. Credential-like paths are never staged or
+  unstaged by Axio, and a commit that includes one is refused. No push, pull request,
+  reset, clean, checkout, discard or force exists. Work projects and Work mode are refused
+  on the server. See `docs/axio-personal-workspace.md`.
 - **Open in app**: by the same decision, a registered project folder can be opened on a
   click in Finder or File Explorer, VS Code or IntelliJ IDEA, found only at their usual
   install locations and started with the folder as the one variable argument, no shell.

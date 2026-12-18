@@ -82,7 +82,7 @@ test('the composer asks about the project, sends with an icon, and the views rea
   await expect(send).toBeEnabled();
 
   const tabs = page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab');
-  await expect(tabs).toHaveText(['Agent', 'Changes', 'Verify', 'Terminal']);
+  await expect(tabs).toHaveText(['Agent', 'Changes', 'Tests', 'Terminal']);
   // Each view keeps its shortcut: Terminal is still Alt+2.
   await expect(page.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-keyshortcuts', 'Alt+2');
 

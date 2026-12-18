@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_VIEW, parseView, viewSearch, withView, WORKSPACE_VIEWS, viewForShortcut, type ShortcutKey } from '../lib/workspace-view';
+import { DEFAULT_VIEW, parseView, viewDescription, viewLabel, viewSearch, withView, WORKSPACE_VIEWS, viewForShortcut, type ShortcutKey } from '../lib/workspace-view';
 
 test('the four views parse, old names map to their successors, anything else is Agent', () => {
   assert.deepEqual([...WORKSPACE_VIEWS], ['agent', 'changes', 'verify', 'terminal']);
@@ -58,4 +58,13 @@ test('Alt+1 to Alt+4 choose Agent, Terminal, Changes and Verify by key position'
   assert.equal(viewForShortcut(key('Digit1', { repeat: true }), pc), null);
   assert.equal(viewForShortcut(key('Digit1'), { mac: false, editing: true }), 'agent', 'Alt+digit types nothing on Windows or Linux');
   assert.equal(viewForShortcut(key('Digit1'), { mac: true, editing: true }), null, 'Option+digit types a character on a Mac');
+});
+
+test('a Personal task names the Verify view Tests; its id and link stay verify', () => {
+  assert.equal(viewLabel('verify'), 'Verify');
+  assert.equal(viewLabel('verify', true), 'Tests');
+  assert.notEqual(viewDescription('verify', true), viewDescription('verify'));
+  for (const view of ['agent', 'changes', 'terminal'] as const) assert.equal(viewLabel(view, true), viewLabel(view));
+  assert.equal(parseView('verify'), 'verify');
+  assert.equal(parseView('tests'), DEFAULT_VIEW, 'there is no separate tests view to link to');
 });

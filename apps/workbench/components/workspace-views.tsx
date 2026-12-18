@@ -9,7 +9,7 @@ import { useMode } from '@/components/shell/mode-switch';
 import { TaskInspector, type InspectorPanel } from '@/components/task-inspector';
 import { goToView } from '@/lib/client/workspace-view';
 import { t } from '@/lib/i18n';
-import { parseView, VIEW_DESCRIPTION, VIEW_LABEL, VIEW_SHORTCUT, viewForShortcut, WORKSPACE_VIEWS, type WorkspaceView } from '@/lib/workspace-view';
+import { parseView, VIEW_SHORTCUT, viewDescription, viewForShortcut, viewLabel, WORKSPACE_VIEWS, type WorkspaceView } from '@/lib/workspace-view';
 
 /*
  * One task workspace, four views over it: Agent (the conversation), Terminal, Changes
@@ -94,7 +94,7 @@ function useViewShortcuts(current: WorkspaceView) {
 }
 
 /** The Agent / Changes / Verify / Terminal switcher in the workspace header, as ARIA tabs. */
-export function ViewSwitcher() {
+export function ViewSwitcher({ personal = false }: { personal?: boolean }) {
   const view = useView();
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   useViewShortcuts(view);
@@ -129,7 +129,7 @@ export function ViewSwitcher() {
             aria-controls={panelId(item)}
             tabIndex={selected ? 0 : -1}
             aria-keyshortcuts={VIEW_SHORTCUT[item].label}
-            title={t('views.tabTitle', { label: VIEW_LABEL[item], description: VIEW_DESCRIPTION[item], shortcut: VIEW_SHORTCUT[item].label })}
+            title={t('views.tabTitle', { label: viewLabel(item, personal), description: viewDescription(item, personal), shortcut: VIEW_SHORTCUT[item].label })}
             onClick={() => choose(index)}
             onKeyDown={event => onKey(event, index)}
             className={cn(
@@ -139,7 +139,7 @@ export function ViewSwitcher() {
           >
             <Icon className="size-4 shrink-0" aria-hidden />
             {/* The name stays in the accessibility tree where only the icon shows. */}
-            <span className="max-xl:sr-only">{VIEW_LABEL[item]}</span>
+            <span className="max-xl:sr-only">{viewLabel(item, personal)}</span>
           </button>
         );
       })}

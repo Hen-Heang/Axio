@@ -121,8 +121,10 @@ export async function expectLifecycle(page: Page, title: string, step?: number):
 }
 
 /** Chooses a workspace view: Agent, Terminal, Changes or Verify. */
-export async function taskView(page: Page, name: 'Agent' | 'Terminal' | 'Changes' | 'Verify'): Promise<void> {
-  const tab = page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name, exact: true });
+export async function taskView(page: Page, name: 'Agent' | 'Terminal' | 'Changes' | 'Verify' | 'Tests'): Promise<void> {
+  // One view: a Personal task names it Tests, a Work task Verify. Its id is `verify` either way.
+  const label = name === 'Verify' || name === 'Tests' ? /^(Verify|Tests)$/ : name;
+  const tab = page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', typeof label === 'string' ? { name: label, exact: true } : { name: label });
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }

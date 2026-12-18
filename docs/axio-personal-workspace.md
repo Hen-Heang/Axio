@@ -266,7 +266,71 @@ and Changes → Refresh always asks Git again (`fresh=1`).
   the prompt and its removal.
 - `e2e/sessions.spec.ts`: the composer's Mode select instead of the intent chips.
 
+## Milestone D: tests and Git (implemented)
+
+### Tests (the Verify view, renamed in Personal)
+
+A Personal task's Verify tab reads **Tests**. Only the label changes: the view id, the
+`?view=verify` links, Alt+4 and every stored choice stay the same, and Work keeps
+"Verify". The view keeps the project checks (approved once, run on a click, as before)
+and adds **Test reports**: on a click, the read-only finder of
+`docs/axio-work-completion.md` reads JUnit XML a build already wrote (build/test-results,
+target/surefire-reports, target/failsafe-reports of the root and named modules) and the
+explorer groups it by repository → module → suite, failures first, with a filter by outcome
+and name. A suite opens by itself when it first shows a failure. A found report is never
+called current; it shows when it was written and "Revision unknown" or "Written before
+the last commit or checkout". The group page shows the same explorer for every member, one
+repository per section. Nothing runs to produce a report.
+
+### Stage and commit (decision of 2026-12-18)
+
+In a Personal task's Changes view and on a Personal project page, **Stage and commit**
+shows the branch, upstream and ahead/behind, then the staged and not-staged files:
+
+- The person ticks files and chooses **Stage selected** or **Unstage selected**. There is
+  no "stage all". Each path must be one Git lists as changed now. Unstage is
+  `git restore --staged -- <paths>`: the file on disk never changes.
+- **Review commit…** reads the staged set again and opens a confirmation that shows the
+  repository (name and folder), branch, message and the staged files. **Commit N files**
+  sends that exact list and HEAD. The server refuses when either changed (for example,
+  something was staged outside Axio), when HEAD is detached, when there are conflicts, or
+  when a staged path looks like a credential.
+- The commit is core's `commit` operation (`--file=-`, the message on stdin). The
+  repository's hooks and signing run as configured, with Axio's token, API keys and the
+  Axio server's own variables withheld. A hook that refuses is reported with its output,
+  and the index stays as it was.
+- Credential-like paths (core's `isSecretPath`) are never passed to Git by Axio, in either
+  direction. Such a file shows "use your own Git".
+- No push, pull request, reset, clean, checkout, discard or force exists in this code
+  path. One Git operation runs per repository at a time.
+- `GET/POST /api/projects/:id/git` answers only in Personal mode and only for a Personal
+  project (409 `other-mode` otherwise), after the token, Host and Origin checks.
+
+Core gains one operation, `unstage` (`restore --staged`, exact paths after `--`), and its
+git client gains an optional environment overlay, so a caller can withhold variables from
+hooks; core's fixed git settings always win.
+
+### Tests
+
+- `harness/tests/git-delivery.test.ts` (+): the `unstage` vector, with no forced or
+  destructive argument.
+- `tests/git-commit.test.ts`: real scratch repositories. Exact staging; refusals
+  (credential, unchanged, `*`, `..`, empty) change nothing; unstage leaves the file; a
+  commit refused after something else was staged; a confirmed commit records only those
+  files; stale HEAD, empty message, nothing staged; a hook sees neither the token nor an
+  API key; a refusing hook keeps the index; a credential staged elsewhere blocks the
+  commit; detached HEAD.
+- `tests/test-explorer.test.ts`: grouping, ordering, freshness, filters.
+- `tests/workspace-view.test.ts` (+): the Tests label; `verify` stays the id.
+- `e2e/git-commit.spec.ts`: stage → confirm (axe) → cancel commits nothing → commit 1
+  file, not pushed, unstaged work untouched → unstage; API refusals, stale commit, foreign
+  Origin, a Work project and Work mode.
+- `e2e/personal-tests.spec.ts`: the Tests tab, an old `?view=verify` link, the explorer,
+  its filter and axe.
+- `e2e/workspace-views.spec.ts`: Changes' diff stays read-only; the stage panel stages
+  nothing by itself.
+
 ## Next milestones
 
-D (tests and Git) and E (polish) are specified in the milestone brief and are **not
-implemented yet**; this page is updated as each one lands.
+E (polish: measured performance, accessibility and responsive widths, Explain changes) is
+specified in the milestone brief and is **not implemented yet**.

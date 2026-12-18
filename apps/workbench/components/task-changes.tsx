@@ -209,7 +209,7 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
           {snapshot.baseline.truncated ? <p>More than 2000 paths changed; the comparison is incomplete.</p> : null}
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">{hasBaseline ? 'The baseline could not be compared with the current tree.' : 'No baseline yet, so these changes may predate this task.'} Approving an implementation session records one, or record it now. Axio only reads Git status and file contents; it never stages, switches, resets or edits files.</p>
+        <p className="text-xs text-muted-foreground">{hasBaseline ? 'The baseline could not be compared with the current tree.' : 'No baseline yet, so these changes may predate this task.'} Approving an implementation session records one, or record it now. This view only reads Git status and file contents; it never stages, switches, resets or edits files.</p>
       )}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" size="sm" variant="outline" onClick={() => void recordBaseline()} disabled={baselineBusy}>

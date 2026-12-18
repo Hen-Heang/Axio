@@ -1,3 +1,4 @@
+import { GitCommitPanel } from '@/components/git-commit';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { phaseTitle } from '@ax-harness/core';
@@ -64,6 +65,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
               </RowList>
             )}
           </Section>
+
+          {workProjects.has(project.id) ? null : <GitCommitPanel projectId={project.id} projectName={project.name} root={project.root} />}
         </div>
 
         <aside aria-label="About this project" className="grid grid-cols-1 content-start gap-6 xl:border-l xl:pl-6">

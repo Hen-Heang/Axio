@@ -1,5 +1,6 @@
 'use client';
 
+import { TestExplorer } from '@/components/test-explorer';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
@@ -161,6 +162,8 @@ export function GroupWorkspace({ group, profiles, available, services }: { group
         )}
         <p className="mt-2 text-xs text-muted-foreground">Order is the order repositories are listed in; services start by their dependencies. Removing a repository from the group never touches its folder.</p>
       </Section>
+
+      {group.members.length > 0 ? <TestExplorer repositories={group.members.map(member => ({ id: member.projectId, name: member.name }))} /> : null}
 
       <Section title="Add a repository" id="group-add-heading">
         <div className="flex flex-wrap items-center gap-2">

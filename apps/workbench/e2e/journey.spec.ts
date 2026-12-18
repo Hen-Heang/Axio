@@ -323,7 +323,7 @@ test('an approved implementation is compared with its baseline, verified, accept
   await expect(evidence.getByRole('region', { name: 'Acceptance checklist' })).toContainText('Observed: gate Unit tests');
   // Open Handoff lands on the Handoff section of the Verify view, with focus there.
   await evidence.getByRole('region', { name: 'Ready to hand off' }).getByRole('button', { name: 'Open Handoff' }).click();
-  await expect(page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Verify' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Tests' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Handoff', exact: true })).toBeFocused();
   expect(await axe(page), 'task page with evidence cards').toEqual([]);
 
@@ -465,7 +465,7 @@ test('decision cards ask for each decision in the conversation, through the cont
   await expect(verification).toContainText('No quality run yet');
   await expect(verification.getByRole('button', { name: /Run|Accept/ })).toHaveCount(0);
   await verification.getByRole('button', { name: 'Open Verify' }).click();
-  await expect(page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Verify' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Tests' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Project checks', exact: true })).toBeFocused();
   await expect(page.getByRole('region', { name: 'Project checks', exact: true })).toBeVisible();
 

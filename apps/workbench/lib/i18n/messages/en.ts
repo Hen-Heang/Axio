@@ -11,6 +11,8 @@ export const en = {
     terminal: { label: 'Terminal', description: 'This task’s terminals, in its repository' },
     changes: { label: 'Changes', description: 'Changed files and their diffs, read-only' },
     verify: { label: 'Verify', description: 'Acceptance checks, evidence and handoff' },
+    /** Personal tasks call the same view Tests; its id and links stay `verify`. */
+    tests: { label: 'Tests', description: 'Run this project’s checks and see what passed' },
     tabTitle: '{label}: {description} ({shortcut})',
   },
   shortcuts: {
