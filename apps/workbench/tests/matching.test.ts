@@ -173,3 +173,18 @@ test('service: suggest from a Work scan folder, confirm (registers it as Work), 
   await rename(join(workScan, 'acme-root'), join(workScan, 'acme-root-moved'));
   assert.equal((await work.match((await work.get(key))!)).state, 'missing');
 });
+
+test('an exact Git remote match beats a remembered choice whose own remote is a different repository', () => {
+  // The mirror was confirmed once for this external project; the TRD names the original repository.
+  const mirror = candidate('acme-mirror', { projectId: 'p-mirror', modules: ['acme-api', 'acme-core'], remote: 'mirror.example.com/42/acme-mirror', identity: 'path:e:\\work\\acme-mirror' });
+  const original = candidate('acme-orders', { projectId: 'p-orders', remote: 'git.example.com/acme/acme-orders', identity: 'git.example.com/acme/acme-orders' });
+  const project = { id: 'acme/acme-orders', name: 'acme/acme-orders', repository: 'https://git.example.com/acme/acme-orders' };
+  const result = matchRepository(input([mirror, original], { project, projectMapping: { projectId: 'p-mirror', module: null } }));
+  assert.equal(result.state, 'suggested');
+  assert.equal(result.candidates[0]!.candidate.name, 'acme-orders');
+  assert.ok(!result.candidates.some(entry => entry.candidate.name === 'acme-mirror'), 'the contradicted memory still counted');
+  // Without a remote to contradict it, the memory still suggests the mirror.
+  const noRemote = matchRepository(input([{ ...mirror, remote: null }], { project, projectMapping: { projectId: 'p-mirror', module: null } }));
+  assert.equal(noRemote.candidates[0]?.candidate.name, 'acme-mirror');
+  assert.match(noRemote.candidates[0]!.reasons[0]!, /Previously connected/);
+});

@@ -47,7 +47,9 @@ confirm:
   starts a new task.
 - Remembered project mappings to it are forgotten, and so are its approved commands.
 - A Work project stays Work for its leftover tasks, which never show in Personal mode.
-- Removal is refused while one of its terminals or services is still running.
+- Its terminals in Axio are closed, and services Axio runs for it are stopped, before it is
+  removed; the dialog says so. If a service does not stop within ten seconds, nothing is
+  removed. Programs Axio did not start are never touched.
 
 If the folder is under a scan folder, it shows again under **Available**, and you can add
 it again later.
@@ -60,6 +62,11 @@ Deterministic (`apps/workbench/lib/work/matching.ts`), no AI and no tokens. Stro
    identity is unchanged).
 2. Your confirmed mapping for the same WE-ADP project, with its module.
 3. Your confirmed mapping for the same WE-ADP project.
+
+   Rules 2 and 3 are memory, not evidence: they do not count for a folder whose own Git
+   remote is a different repository from the one the TRD names. A folder whose remote
+   matches is suggested instead.
+
 4. The repository named by the TRD matches the repository's Git remote.
 5. The TRD names a module the repository declares (`include` in settings.gradle,
    `<module>` in pom.xml).

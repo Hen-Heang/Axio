@@ -184,7 +184,7 @@ function RemoveProjectDialog({ row, projectId, mode, onClose, onRemoved }: { row
   async function remove() {
     setBusy(true);
     setError(null);
-    const reply = await send('DELETE', `/api/projects/${encodeURIComponent(projectId)}`, undefined);
+    const reply = await send('DELETE', `/api/projects/${encodeURIComponent(projectId)}?close=1`, undefined);
     setBusy(false);
     if (reply.ok) onRemoved();
     else setError(reply.error);
@@ -212,6 +212,7 @@ function RemoveProjectDialog({ row, projectId, mode, onClose, onRemoved }: { row
           <li>The folder and its files stay on this computer. Axio does not touch them.</li>
           <li>{row.openTasks === 1 ? 'Its open task is kept' : `Its tasks are kept (${row.openTasks} open)`}, without a project.</li>
           {mode === 'work' ? <li>TRDs connected to it go back to <strong>Needs repository</strong>. Their notes and results stay.</li> : null}
+          <li>Its terminals in Axio are closed, and services Axio runs for it are stopped.</li>
           <li>Approved commands for it are forgotten.</li>
         </ul>
         <p className="text-muted-foreground">You can add the folder again later.</p>

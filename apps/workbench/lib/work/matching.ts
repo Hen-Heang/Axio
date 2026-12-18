@@ -113,26 +113,34 @@ function providerNames(project: MatchInput['project']): string[] {
   return [project.repository, project.name, project.id].filter((value): value is string => !!value?.trim()).map(lastSegment);
 }
 
+/**
+ * Whether the candidate's Git remote is the repository the TRD names: true, false, or
+ * null when it cannot tell (the TRD names none, or the folder has no remote).
+ */
+function remoteMatches(input: MatchInput, candidate: RepoCandidate): boolean | null {
+  const repository = input.project.repository?.trim();
+  if (!repository || !candidate.remote) return null;
+  const wanted = sanitizeRemote(repository);
+  // A TRD naming a full URL or path must match it entirely; a bare name matches the remote's last part.
+  const bare = !/[/:]/.test(repository);
+  return (!!wanted && wanted === candidate.remote) || (bare && lastSegment(candidate.remote) === normalizeName(repository));
+}
+
 function rankCandidate(input: MatchInput, candidate: RepoCandidate): RankedCandidate | null {
   const reasons: Array<{ rank: number; text: string }> = [];
   let chosenModule: string | null = null;
   const mapping = input.projectMapping;
-  if (mapping && candidate.projectId === mapping.projectId && (!mapping.identity || mapping.identity === candidate.identity)) {
+  const remote = remoteMatches(input, candidate);
+  // A remembered choice is a hint, not evidence: when the folder's own Git remote is a
+  // different repository from the one the TRD names, the memory does not count.
+  if (mapping && remote !== false && candidate.projectId === mapping.projectId && (!mapping.identity || mapping.identity === candidate.identity)) {
     reasons.push(mapping.module
       ? { rank: 2, text: `Previously connected for this ${input.project.name ?? 'external'} project, module ${mapping.module}.` }
       : { rank: 3, text: `Previously connected for this ${input.project.name ?? 'external'} project.` });
     chosenModule = mapping.module;
   }
   const names = providerNames(input.project);
-  const repository = input.project.repository?.trim();
-  if (repository && candidate.remote) {
-    const wanted = sanitizeRemote(repository);
-    // A TRD naming a full URL or path must match it entirely; a bare name matches the remote's last part.
-    const bare = !/[/:]/.test(repository);
-    if ((wanted && wanted === candidate.remote) || (bare && lastSegment(candidate.remote) === normalizeName(repository))) {
-      reasons.push({ rank: 4, text: `Its Git remote matches the repository ${repository} named in the TRD.` });
-    }
-  }
+  if (remote) reasons.push({ rank: 4, text: `Its Git remote matches the repository ${input.project.repository!.trim()} named in the TRD.` });
   for (const name of names) {
     const found = candidate.modules.find(path => lastSegment(path) === name);
     if (found) {
