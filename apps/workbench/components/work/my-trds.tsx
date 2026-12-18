@@ -44,7 +44,8 @@ function OfficialStatus({ status }: { status: string | null }) {
 function ReviewNote({ row }: { row: TrdRow }) {
   if (!reviewAttention(row)) return null;
   const label = row.review === 'failed' || row.review === 'pending' || row.review === 'unknown' ? REVIEW_STATE_LABEL[row.review] : `Revision ${row.revisionRound}`;
-  return <span title={row.reviewReason} className={cn('text-meta', row.review === 'failed' ? 'text-destructive' : 'text-warning')}>{label}</span>;
+  // Amber only when it waits on the person; a review waiting on WE-ADP stays quiet.
+  return <span title={row.reviewReason} className={cn('text-meta', row.review === 'failed' ? 'text-destructive' : row.review === 'pending' ? 'text-muted-foreground' : 'text-warning')}>{label}</span>;
 }
 
 /** Axio's own progress; untouched TRDs show a dash rather than a row of 0/N. */
@@ -255,7 +256,7 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
         ) : (
           <table className="w-full table-fixed text-sm">
             <caption className="sr-only">Assigned TRDs</caption>
-            <thead className="border-b text-left text-meta text-muted-foreground">
+            <thead className="border-b text-left text-[0.6875rem] tracking-[0.06em] text-muted-foreground uppercase">
               <tr>
                 <th scope="col" className="w-34 py-2 pr-3 pl-2 font-medium">TRD</th>
                 <th scope="col" className="py-2 pr-3 font-medium">Title</th>
@@ -282,11 +283,11 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
                         data-trd-title
                         data-resumes={row.workspace ? 'workspace' : 'trd'}
                         title={row.workspace ? `Resume workspace: ${row.title}` : row.title}
-                        className={cn('text-ko line-clamp-2 rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring', done ? 'text-muted-foreground' : 'text-foreground')}
+                        className={cn('text-read line-clamp-2 rounded-sm leading-normal font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring', done ? 'text-muted-foreground' : 'text-foreground')}
                       >
                         {row.title}
                       </Link>
-                      <span className="mt-0.5 flex flex-wrap gap-x-3 text-meta text-muted-foreground">
+                      <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-muted-foreground">
                         <ReviewNote row={row} />
                         {/* What the hidden columns hold, on narrower windows. */}
                         {project ? <span className="xl:hidden">{project}</span> : null}
@@ -307,7 +308,7 @@ export function MyTrds({ rows, state, message, demo, configured, lastSyncedAt, s
                     <td className="hidden py-3 pr-3 align-top text-body-sm text-muted-foreground tabular-nums 2xl:table-cell">{row.dueDate ?? '—'}</td>
                     <td className="hidden py-3 pr-2 align-top xl:table-cell">
                       <LocalProgress row={row} />
-                      {row.next ? <span className="mt-1 block text-meta text-muted-foreground" data-next-action={row.next.id}>Next: <span className="text-foreground">{row.next.label}</span></span> : null}
+                      {row.next ? <span className="mt-1.5 block text-body-sm text-muted-foreground" data-next-action={row.next.id}>Next: <span className="font-medium text-foreground">{row.next.label}</span></span> : null}
                     </td>
                   </tr>
                 );
