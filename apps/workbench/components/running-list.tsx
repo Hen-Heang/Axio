@@ -29,7 +29,7 @@ function Uptime({ service }: { service: ServiceView }) {
   return <span className="tabular-nums">{formatElapsed(end - new Date(service.startedAt).getTime())}</span>;
 }
 
-function Logs({ id, live }: { id: string; live: boolean }) {
+export function ServiceLogs({ id, live }: { id: string; live: boolean }) {
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -96,7 +96,7 @@ export function ServiceRow({ service, showProject = true, controls = true }: { s
       </div>
       {service.message ? <p className={cn('text-xs', service.state === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{service.message}</p> : null}
       {error ? <ErrorState>{error}</ErrorState> : null}
-      {logs ? <Logs id={service.id} live={live} /> : null}
+      {logs ? <ServiceLogs id={service.id} live={live} /> : null}
     </li>
   );
 }

@@ -109,6 +109,15 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   program holds, keeps output in memory only, and ends everything when it stops. A
   service is "running" only once its port answers. A test run here is not verification
   evidence. See `docs/axio-running-services.md`.
+- **Group services and live preview** (Personal only): by the person's decision of
+  2026-12-18, a Personal project group can start, stop and restart its members' approved
+  run commands together, in dependency order with readiness checks (port, HTTP path, log
+  text, or the person's confirmation), through the same ServiceManager and approvals —
+  never a command from a request, never a second runner, never a silent restart. A running
+  service Axio started with a confirmed loopback port may be shown in a sandboxed frame on
+  the other loopback name (so Axio's cookie is not sent), with `frame-src` limited to
+  loopback. Axio never proxies an app or strips its headers. See
+  `docs/axio-personal-workspace.md`.
 - **Open in app**: by the same decision, a registered project folder can be opened on a
   click in Finder or File Explorer, VS Code or IntelliJ IDEA, found only at their usual
   install locations and started with the folder as the one variable argument, no shell.

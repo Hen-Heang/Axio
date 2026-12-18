@@ -47,7 +47,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
             </p>
           </div>
 
-          <ProjectActions projectId={project.id} />
+          <ProjectActions projectId={project.id} embedPreview={!workProjects.has(project.id)} />
 
           {resume ? <ResumeCard view={resume} projectId={project.id} /> : null}
 

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Eye, GitBranch, MessageSquare, Plus, X } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { DropdownMenuItem } from '@ax-harness/reference/components/ui/dropdown-menu';
@@ -36,7 +36,7 @@ function gitLine(profile: RepoProfile | undefined): string | null {
  * The group's repositories, in order, with their role, stack and Git state. Every change
  * here edits Axio's own record of the group; nothing in a repository is touched.
  */
-export function GroupWorkspace({ group, profiles, available }: { group: GroupView; profiles: Record<string, RepoProfile>; available: Choice[] }) {
+export function GroupWorkspace({ group, profiles, available, services }: { group: GroupView; profiles: Record<string, RepoProfile>; available: Choice[]; services?: ReactNode }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +93,8 @@ export function GroupWorkspace({ group, profiles, available }: { group: GroupVie
       ) : null}
       <FormError message={error} />
 
+      {services}
+
       <Section title="Repositories" id="group-repositories-heading">
         {group.members.length === 0 ? (
           <EmptyState title="No repositories yet">Add a registered Personal repository below.</EmptyState>
@@ -137,7 +139,7 @@ export function GroupWorkspace({ group, profiles, available }: { group: GroupVie
             })}
           </ol>
         )}
-        <p className="mt-2 text-xs text-muted-foreground">Order is the order services are listed and started in. Removing a repository from the group never touches its folder.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Order is the order repositories are listed in; services start by their dependencies. Removing a repository from the group never touches its folder.</p>
       </Section>
 
       <Section title="Add a repository" id="group-add-heading">

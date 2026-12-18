@@ -33,6 +33,10 @@ const config: NextConfig = {
       source: '/:path*',
       headers: [
         { key: 'X-Frame-Options', value: 'DENY' },
+        // Frames on Axio's pages (the Personal live preview) may load only loopback HTTP,
+        // including any navigation inside them, so a link in a previewed app cannot pull
+        // a remote site in. Nothing may frame Axio itself.
+        { key: 'Content-Security-Policy', value: "frame-src http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'" },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'no-referrer' },
         { key: 'Cache-Control', value: 'no-store' },

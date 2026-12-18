@@ -112,8 +112,98 @@ shows that it belongs to Personal and reads nothing.
   Work is hidden and refused, every group route and the page refuse in Work mode, no
   access without the token.
 
+## Milestone B: run and preview (implemented)
+
+### Readiness
+
+A service Axio started now carries `readiness`, `ready` and `readyAt` besides its state
+(`lib/server/services.ts`, `lib/readiness.ts`). A process alone is never ready:
+
+| Kind | Ready when |
+| --- | --- |
+| `port` (default, as before) | a port it announced or was given accepts a TCP connection |
+| `http` | that port also answers a GET of a path (`/…`, no `//`, no spaces) below 500; redirects are not followed |
+| `log` | its output contains a line of plain text (matched exactly, across output chunks; not a pattern) |
+| `manual` | the person presses **Mark ready** (`POST /api/services/:id {op:'ready'}`) |
+
+The timeout is 5–900 s (default 180 s). When it passes, the service keeps running and is
+reported as not ready with the reason; nothing is stopped or restarted. A restart keeps the
+readiness it started with. With the default `port` kind the Running list still says
+"Running", so Work's lists read as before; a custom check shows "Not ready yet" and then
+"Ready".
+
+### Group services
+
+Each group member may have a `service` entry in `groups.json` (additive; older files read
+as before): `actionId` (one of its project's run commands — the approval stays per
+project, with its digest), `dependsOn` (other members), `readiness` and `timeoutSeconds`.
+A dependency outside the group, on itself, or forming a cycle is refused; removing a member
+drops the dependencies on it; a damaged entry falls back to safe defaults.
+
+`lib/server/group-services.ts` (`GroupRunner`) runs `POST /api/groups/:id/services
+{op: start|stop|restart, projectIds?}` (Personal only, 409 in Work; the request names
+repositories, never commands):
+
+- **start**: dependencies first; one starts only when everything it depends on is ready;
+  at most two start at once. Choosing one repository brings what it depends on. A member
+  already running and ready is reused, never started twice. One that fails (for example a
+  port already in use — never freed) or is not ready in time makes its dependents
+  "Not started"; nothing already running is stopped because of it.
+- **stop**: exactly what was chosen, dependents first, each waited for. Only processes
+  Axio started (the ServiceManager knows no others). Graceful: SIGTERM to the process
+  group, SIGKILL after 3 s (Windows: `taskkill /T /F`).
+- one operation per group at a time; the latest operation's steps are kept in memory and
+  shown under each row. `GET /api/groups/:id/services` returns the members' services and
+  that operation.
+
+The group page has a **Services** section: Start all, Stop all, Preview, Restart all (in
+More); per repository its state, command, readiness, dependencies, confirmed address,
+Start/Stop/Restart, copy address, logs (memory only) and **Service settings** (command,
+"Starts after", "Ready when", timeout). It polls every 1 s while something starts, 3 s
+while something runs, 10 s otherwise, and never while the tab is hidden.
+
+### Live preview
+
+`components/live-preview.tsx` and `lib/preview.ts`, on the group page (Preview) and on a
+Personal project page (**Preview here**; Work keeps the external link only):
+
+- Only a service Axio started whose port a connection confirmed, on loopback, port
+  1024–65535. The address field takes a path on that application only (starts with `/`,
+  no `//`, scheme, backslash, spaces or control characters).
+- The frame uses the loopback name Axio is **not** open on (`localhost` when Axio is on
+  `127.0.0.1`), so the browser never sends Axio's host-only access cookie to the app, and
+  the app is a different origin from Axio, whose API refuses its Origin.
+- `sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"`
+  (no top navigation), `referrerpolicy="no-referrer"`. Axio's pages now send
+  `Content-Security-Policy: frame-src http://localhost:* http://127.0.0.1:*;
+  frame-ancestors 'none'`, so a link inside the app cannot load a remote site into the
+  frame. Axio never proxies, rewrites or strips an app's own headers: an app that refuses
+  framing stays blank, and **Open in browser** is offered.
+- Back/Forward walk Axio's own list of addresses typed or reloaded here (a cross-origin
+  frame's history is not readable). Reload, copy address, open in browser.
+- Viewports: Desktop 1440×900, Laptop 1280×800, Tablet 820×1180, iPhone 15 Pro Max
+  430×932 (a CSS viewport simulation, not the device), Custom (320–3840 × 320–2400);
+  Fit (never enlarged) or 100%.
+- Nothing is mounted while the preview is closed.
+
+Not implemented in B: a split view with the conversation, a docked terminal and remembered
+layouts (Milestone E), and starting services in Work.
+
+### Tests
+
+- `tests/services.test.ts` (+3): port/HTTP/log/manual readiness with real processes,
+  restart keeping readiness, a stopped service not ready, readiness validation.
+- `tests/group-services.test.ts` (4): order, the two-at-once limit, failure and timeout
+  skipping dependents without stopping anything, reuse instead of a second start,
+  selection bringing dependencies, stop order, one operation at a time.
+- `tests/groups.test.ts` (+1): service settings, cycles, bounds, removal, damaged entries.
+- `tests/preview.test.ts` (3): loopback-only addresses, the other loopback name, unsafe
+  paths, viewports and fitting, no top navigation.
+- `e2e/group-services.spec.ts`: settings dialog (axe), a cycle refused, Start all in order
+  with an HTTP check, the preview (CSP header, address, sandbox, content, phone viewport,
+  unsafe path refused), Stop all dependents first.
+
 ## Next milestones
 
-B (run and preview), C (AI permissions and scope), D (tests and Git), E (polish) are
-specified in the milestone brief and are **not implemented yet**; this page is updated as
-each one lands.
+C (AI permissions and scope), D (tests and Git), E (polish) are specified in the
+milestone brief and are **not implemented yet**; this page is updated as each one lands.
