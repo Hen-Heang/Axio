@@ -2,6 +2,7 @@ import { guardTask } from '@/lib/server/work/scope';
 import { NextResponse } from 'next/server';
 import { isIdentifier } from '@ax-harness/core';
 import { refused, store } from '@/lib/server/context';
+import { forgetDisplayGitReads } from '@/lib/server/git-reads';
 import { taskChanges } from '@/lib/server/task-changes';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,7 @@ export async function GET(request: Request, { params }: Context) {
     return NextResponse.json({ error: 'The selected file path is invalid.' }, { status: 400 });
   }
 
+  if (url.searchParams.get('fresh') === '1') forgetDisplayGitReads(project.root);
   const review = await store().getReview(id);
   const result = await taskChanges(project, store().home, selectedPath, review.ok ? review.value.baseline : null);
   if (!result.ok) {

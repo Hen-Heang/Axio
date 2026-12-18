@@ -163,7 +163,7 @@ test('Home keeps Quick Start to the essentials and lists what needs attention fi
   await page.goto('/');
   const quick = page.getByRole('form', { name: 'Start a session' });
   // Visible: the task, the project, the assistant, Advanced options and Start. Nothing else.
-  await expect(quick.getByLabel('What are you working on?')).toBeVisible();
+  await expect(quick.getByLabel('What do you want to build today?')).toBeVisible();
   await expect(quick.getByLabel('Project', { exact: true })).toBeVisible();
   await expect(quick.getByLabel('Assistant')).toBeVisible();
   await expect(quick.getByRole('button', { name: 'Advanced options' })).toBeVisible();

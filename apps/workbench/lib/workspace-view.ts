@@ -29,6 +29,18 @@ export const VIEW_DESCRIPTION: Record<WorkspaceView, string> = {
   verify: t('views.verify.description'),
 };
 
+/**
+ * A Personal task names the Verify view "Tests" (Milestone D). Only the label changes:
+ * the id, `?view=verify`, the shortcut and every stored link stay the same.
+ */
+export function viewLabel(view: WorkspaceView, personal = false): string {
+  return personal && view === 'verify' ? t('views.tests.label') : VIEW_LABEL[view];
+}
+
+export function viewDescription(view: WorkspaceView, personal = false): string {
+  return personal && view === 'verify' ? t('views.tests.description') : VIEW_DESCRIPTION[view];
+}
+
 /** Views renamed in V2.3: an old link still opens the view that took its place. */
 const RENAMED: Record<string, WorkspaceView> = { code: 'changes', review: 'verify' };
 

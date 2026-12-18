@@ -211,3 +211,45 @@ test('a module check runs only that module, with the wrapper, as an exact comman
   const launch = await resolveLaunch(moduleTest.program, 'C:\\work\\shop', 'win32', { ComSpec: 'C:\\Windows\\System32\\cmd.exe' }, present('C:\\work\\shop\\gradlew.bat'));
   assert.equal(launch.ok, true);
 });
+
+test('discovery finds Spring Boot in a Gradle module, counts modules, and never follows a module link', async () => {
+  const { mkdtemp, mkdir, writeFile, symlink, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { detectActions } = await import('../lib/server/actions/detect');
+  const base = await mkdtemp(join(tmpdir(), 'ax-detect-modules-'));
+  try {
+    const root = join(base, 'repo');
+    await mkdir(join(root, 'api'), { recursive: true });
+    await mkdir(join(root, 'core'), { recursive: true });
+    await writeFile(join(root, 'settings.gradle'), "rootProject.name = 'demo'\ninclude 'api', 'core'\n");
+    await writeFile(join(root, 'build.gradle'), "plugins { id 'java' }\n");
+    await writeFile(join(root, 'api', 'build.gradle'), "plugins { id 'org.springframework.boot' version '3.5.0' }\n");
+    await writeFile(join(root, 'Dockerfile'), 'FROM scratch\n');
+    const found = await detectActions(root, 'darwin');
+    assert.ok(found.found.includes('Spring Boot, Gradle'), found.found.join(' | '));
+    assert.ok(found.found.includes('Gradle multi-module (2 modules)'));
+    assert.ok(found.found.includes('Dockerfile (not built by Axio)'));
+    assert.ok(found.actions.some(action => action.id === 'gradle:bootRun'));
+
+    // The same Boot plugin reached only through a linked module folder is not read.
+    const outside = join(base, 'outside');
+    await mkdir(outside);
+    await writeFile(join(outside, 'build.gradle'), "plugins { id 'org.springframework.boot' }\n");
+    const linked = join(base, 'linked');
+    await mkdir(linked);
+    await writeFile(join(linked, 'settings.gradle'), "include 'api'\n");
+    await writeFile(join(linked, 'build.gradle'), "plugins { id 'java' }\n");
+    await symlink(outside, join(linked, 'api'));
+    const viaLink = await detectActions(linked, 'darwin');
+    assert.ok(viaLink.found.includes('Gradle'), viaLink.found.join(' | '));
+    assert.equal(viaLink.actions.some(action => action.id === 'gradle:bootRun'), false);
+
+    const vue = join(base, 'vue');
+    await mkdir(vue);
+    await writeFile(join(vue, 'package.json'), JSON.stringify({ dependencies: { vue: '3', vite: '5' }, scripts: { dev: 'vite' } }));
+    assert.ok((await detectActions(vue, 'darwin')).found.includes('Vue (npm)'));
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});

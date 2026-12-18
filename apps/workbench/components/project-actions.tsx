@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useState } from 'react';
-import { ChevronDown, ExternalLink, FlaskConical, Loader2, Play, RotateCw, ShieldCheck, Square } from 'lucide-react';
+import { ChevronDown, ExternalLink, Eye, EyeOff, FlaskConical, Loader2, Play, RotateCw, ShieldCheck, Square } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@ax-harness/reference/components/ui/dropdown-menu';
 import { Dialog } from '@/components/dialog';
@@ -10,6 +10,7 @@ import { MoreMenu } from '@/components/icon-button';
 import { ErrorState } from '@/components/page';
 import { get, send } from '@/lib/client/api';
 import { approvalNote, hostLabel, isLive, mainService, type ActionView, type ServiceView } from '@/lib/services-view';
+import { LivePreview } from './live-preview';
 import { RunningList } from './running-list';
 import { announceServices, useServices } from './use-services';
 
@@ -94,7 +95,12 @@ async function approveAction(projectId: string, action: ActionView, port: string
   return reply.ok ? true : reply.error;
 }
 
-export function ProjectActions({ projectId }: { projectId: string }) {
+/**
+ * `embedPreview` (Personal only) adds the in-page live preview of the project's running
+ * service; Work keeps opening it in the browser.
+ */
+export function ProjectActions({ projectId, embedPreview = false }: { projectId: string; embedPreview?: boolean }) {
+  const [showPreview, setShowPreview] = useState(false);
   const [data, setData] = useState<ActionsReply | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [apps, setApps] = useState<App[]>([]);
@@ -168,6 +174,11 @@ export function ProjectActions({ projectId }: { projectId: string }) {
                 <a href={running.url!} target="_blank" rel="noreferrer"><ExternalLink aria-hidden />Preview<span className="sr-only"> {host} (opens a new tab)</span></a>
               </Button>
             ) : null}
+            {host && embedPreview ? (
+              <Button variant="outline" size="sm" aria-pressed={showPreview} onClick={() => setShowPreview(value => !value)}>
+                {showPreview ? <EyeOff aria-hidden /> : <Eye aria-hidden />}{showPreview ? 'Close preview' : 'Preview here'}
+              </Button>
+            ) : null}
             <Button variant="outline" size="sm" disabled={busy === running.id || running.state === 'stopping'} onClick={() => void serviceOp(running, 'restart')}><RotateCw aria-hidden />Restart</Button>
             <Button variant="outline" size="sm" disabled={busy === running.id || running.state === 'stopping'} onClick={() => void serviceOp(running, 'stop')}><Square aria-hidden />Stop</Button>
           </>
@@ -209,6 +220,7 @@ export function ProjectActions({ projectId }: { projectId: string }) {
       {error ? (
         <ErrorState action={error.url ? <a className="underline underline-offset-4" href={error.url} target="_blank" rel="noreferrer">Open {error.url.replace('http://', '')}</a> : undefined}>{error.text}</ErrorState>
       ) : null}
+      {embedPreview && showPreview && running && host ? <LivePreview candidates={[{ service: running, name: 'this project' }]} /> : null}
       {mine.length > 0 ? <RunningList services={mine} showProject={false} controlsHiddenFor={running?.id ?? null} /> : null}
       {data && data.actions.length === 0 && data.found.length === 0 ? (
         <p className="text-xs text-muted-foreground">Axio found no package.json, Gradle or Maven build here. You can still open a terminal from a task.</p>

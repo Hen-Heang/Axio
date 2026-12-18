@@ -58,7 +58,7 @@ test('Home’s project picker adds a project, chooses it, and keeps the draft', 
   const root = await freshRepo('picker-new');
   await page.goto('/');
   const composer = page.getByRole('form', { name: 'Start a session' });
-  const draft = composer.getByLabel('What are you working on?');
+  const draft = composer.getByLabel('What do you want to build today?');
   await draft.fill('Keep this draft\nwhile adding a project');
   await composer.getByLabel('Project', { exact: true }).selectOption({ label: '+ Add project…' });
 
@@ -101,7 +101,7 @@ test('the command palette opens Add project, and Alt+N opens a focused composer'
 
   await page.keyboard.press('Alt+n');
   await expect(page).toHaveURL(/\/\?new=1$/);
-  await expect(page.getByLabel('What are you working on?')).toBeFocused();
+  await expect(page.getByLabel('What do you want to build today?')).toBeFocused();
 });
 
 test('Browse walks folders by name and fills the path; nothing is added until Add project', async ({ page }) => {

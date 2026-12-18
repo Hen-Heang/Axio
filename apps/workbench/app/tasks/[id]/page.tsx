@@ -8,6 +8,8 @@ import { Denied } from '@/components/denied';
 import { TaskContext, type LifecycleContext } from '@/components/task-context';
 import { NextAction, TaskDetails } from '@/components/task-editor';
 import { TaskChanges } from '@/components/task-changes';
+import { GitCommitPanel } from '@/components/git-commit';
+import { TestExplorer } from '@/components/test-explorer';
 import { CodeSurface } from '@/components/code-surface';
 import { ProjectFiles } from '@/components/project-files';
 import { AttachCliRun, TaskVerification } from '@/components/task-verification';
@@ -59,7 +61,7 @@ const BRANCH_SHORT: Record<string, string> = { base: 'base branch', 'other-task'
  * context sit in a details drawer. The view is read on the client, so switching it never
  * reloads this page or anything it started.
  */
-export default async function TaskPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ session?: string | string[]; beside?: string | string[]; view?: string | string[] }> }) {
+export default async function TaskPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ session?: string | string[]; beside?: string | string[]; view?: string | string[]; start?: string | string[] }> }) {
   const access = await pageAccess();
   if (!access.ok) return <Denied reason={access.reason} />;
 
@@ -242,6 +244,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       } : null}
       branch={{ name: branch, warning: situation?.message ?? null, short: situation ? BRANCH_SHORT[situation.kind] ?? null : null }}
       taskStatus={task.status}
+      personal={personal}
       terminals={project !== null}
     />
   );
@@ -270,6 +273,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           projectName={project?.name ?? task.projectId}
           focus={focus}
           work={Boolean(trd)}
+          startImplement={query.start === 'implement' && !trd}
         />
       </div>
       {besidePane ? (
@@ -297,6 +301,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   const changes = project ? (
     <div className="grid min-w-0 gap-6">
       <CodeSurface key={task.id} changes={<TaskChanges taskId={task.id} layout="main" />} files={<ProjectFiles taskId={task.id} />} />
+      {personal ? <GitCommitPanel projectId={project.id} projectName={project.name} root={project.root} /> : null}
       <RecordedOutput run={state?.run ?? null} />
     </div>
   ) : (
@@ -318,6 +323,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   const personalVerify = personal && project && plan ? (
     <div className="mx-auto grid w-full max-w-4xl min-w-0 gap-6">
       <TaskVerification project={project} taskId={task.id} plan={plan} personal />
+      <TestExplorer repositories={[{ id: project.id, name: project.name }]} />
       <PersonalVerifySummary
         changed={reviewFacts.changed}
         files={changedFiles.slice(0, 8).map(file => file.path)}

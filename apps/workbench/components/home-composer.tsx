@@ -33,6 +33,21 @@ import { splitCapture } from '@/lib/capture';
 
 type Intent = 'investigate' | 'plan' | 'implement' | 'review' | 'verify' | 'handoff';
 
+/**
+ * The modes the person chooses between. Ask, Plan, Verify and Review start Claude Code
+ * read-only (or a manual session); Build is never started from here: it creates the task
+ * and opens its implementation setup, where the person approves changes, Axio records
+ * the baseline, and the person's own client edits in a task terminal. A mode picks a
+ * template and a path; it never widens the assistant's permissions.
+ */
+export const MODES: { id: Intent; label: string; option: string }[] = [
+  { id: 'investigate', label: 'Ask', option: 'Ask · read-only' },
+  { id: 'plan', label: 'Plan', option: 'Plan · read-only' },
+  { id: 'implement', label: 'Build', option: 'Build · your Claude in a terminal' },
+  { id: 'verify', label: 'Verify', option: 'Verify · read-only' },
+  { id: 'review', label: 'Review', option: 'Review · read-only' },
+];
+
 const INTENTS: { id: Intent; label: string }[] = [
   { id: 'investigate', label: 'Investigate' },
   { id: 'plan', label: 'Plan' },
@@ -55,8 +70,11 @@ export function HomeComposer({
   initialTemplateId = null,
   templates,
   providers,
+  groupContext = null,
 }: {
   projects: { id: string; name: string }[];
+  /** "Across the group": bounded context about a Personal group's repositories, for the named project. */
+  groupContext?: { groupName: string; projectId: string; text: string } | null;
   defaultProjectId: string | null;
   /** The project was named in the link (a project's New session): keep it. */
   explicitProject?: boolean;
@@ -132,7 +150,11 @@ export function HomeComposer({
     setPreference(LAST_PROVIDER_KEY, value);
   }
 
-  const { title, description } = splitCapture(text);
+  const { title, description: typed } = splitCapture(text);
+  const [withGroup, setWithGroup] = useState(true);
+  const groupApplies = groupContext !== null && groupContext.projectId === projectId && withGroup;
+  // The group's context is part of the task's details, so the task records what was sent.
+  const description = groupApplies ? [typed, groupContext!.text].filter(Boolean).join('\n\n') : typed;
   const chosen = templates.find(template => template.id === templateId);
   // Only the chosen template's blanks are sent; values typed for others stay in the form.
   const chosenInputs = Object.fromEntries((chosen?.inputs ?? []).map(name => [name, inputs[name] ?? '']));
@@ -159,8 +181,11 @@ export function HomeComposer({
   const current = title && rendered?.template.id === templateId ? rendered : null;
   const prompt = edited ?? current?.text ?? '';
   const missing = current?.missing ?? [];
-  const canStart = Boolean(title && projectId && templateId && current && missing.length === 0 && prompt.trim()) && !busy
-    && (provider === 'manual' || claudeUsable);
+  const building = intent === 'implement';
+  const canStart = building
+    ? Boolean(title && projectId) && !busy
+    : Boolean(title && projectId && templateId && current && missing.length === 0 && prompt.trim()) && !busy
+      && (provider === 'manual' || claudeUsable);
 
   function chooseIntent(next: Intent) {
     setIntent(next);
@@ -179,6 +204,17 @@ export function HomeComposer({
 
   async function start() {
     if (!canStart) return;
+    if (building) {
+      // Build: the task, then its implementation setup. Nothing starts and nothing is approved here.
+      setBusy(true);
+      setError(null);
+      const task = await createTask();
+      setBusy(false);
+      if (!task) return;
+      setText('');
+      router.push(`/tasks/${task.id}?start=implement`);
+      return;
+    }
     setBusy(true);
     setError(null);
     setCreatedTask(null);
@@ -224,6 +260,7 @@ export function HomeComposer({
 
   // What stands between the person and Start, in one short line.
   const status = !title ? null
+    : building ? 'Build opens the task’s implementation setup: you approve changes there, Axio records the baseline, and your own Claude edits in a terminal, asking before each edit.'
     : previewError ? previewError
       : !current ? 'Preparing the prompt…'
         : missing.length ? `The template needs ${missing.join(', ')}.`
@@ -236,7 +273,7 @@ export function HomeComposer({
       onSubmit={event => { event.preventDefault(); void start(); }}
       className="grid gap-3 rounded-xl border bg-card p-3 shadow-xs"
     >
-      <label htmlFor="home-text" className="px-1 text-base font-semibold">What are you working on?</label>
+      <label htmlFor="home-text" className="px-1 text-base font-semibold">What do you want to build today?</label>
       <TextArea
         ref={textArea}
         id="home-text"
@@ -250,6 +287,12 @@ export function HomeComposer({
       />
       <p id="home-text-hint" className="sr-only">The first line becomes the task’s name; the rest is kept as its details. Nothing is saved until you start. Control or Command and Enter starts.</p>
 
+      {groupContext && groupContext.projectId === projectId ? (
+        <label className="flex items-start gap-2 px-1 text-xs text-muted-foreground">
+          <input type="checkbox" className="mt-0.5 size-4" checked={withGroup} onChange={event => setWithGroup(event.target.checked)} />
+          <span>Across the group “{groupContext.groupName}”: add its repositories’ names, folders and stacks as context. The assistant still works only in this project’s folder.</span>
+        </label>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="home-project" className="sr-only">Project</label>
         <Select id="home-project" value={projectId} onChange={event => chooseProject(event.target.value)} className="h-8 w-auto max-w-56 min-w-0 font-medium">
@@ -257,8 +300,12 @@ export function HomeComposer({
           {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
           <option value={ADD_PROJECT}>+ Add project…</option>
         </Select>
+        <label htmlFor="home-mode" className="sr-only">Mode</label>
+        <Select id="home-mode" value={MODES.some(mode => mode.id === intent) ? intent : 'investigate'} onChange={event => chooseIntent(event.target.value as Intent)} className="h-8 w-auto max-w-60 min-w-0">
+          {MODES.map(mode => <option key={mode.id} value={mode.id}>{mode.option}</option>)}
+        </Select>
         <label htmlFor="home-provider" className="sr-only">Assistant</label>
-        <Select id="home-provider" value={provider} onChange={event => chooseProvider(event.target.value as 'claude-code' | 'manual')} className="h-8 w-auto max-w-52 min-w-0">
+        <Select id="home-provider" value={provider} hidden={building} onChange={event => chooseProvider(event.target.value as 'claude-code' | 'manual')} className="h-8 w-auto max-w-52 min-w-0">
           <option value="claude-code" disabled={!claudeUsable}>Claude Code · read-only{claudeUsable ? '' : ' (unavailable)'}</option>
           <option value="manual">Manual · copy and paste</option>
         </Select>
@@ -277,7 +324,7 @@ export function HomeComposer({
         </button>
         <div className="ml-auto flex items-center gap-2">
           <Button type="submit" size="sm" disabled={!canStart} title="Ctrl+Enter or ⌘+Enter" aria-keyshortcuts="Control+Enter Meta+Enter">
-            {busy ? 'Starting…' : provider === 'manual' ? 'Start manual session' : 'Start with Claude Code'}
+            {busy ? 'Starting…' : building ? 'Create task and set up Build' : provider === 'manual' ? 'Start manual session' : 'Start with Claude Code'}
           </Button>
         </div>
       </div>
@@ -302,40 +349,9 @@ export function HomeComposer({
       ) : null}
 
       <div id="home-advanced" hidden={!advanced} className="grid gap-4 border-t pt-3">
-        <fieldset className="grid gap-2">
-          <legend className="mb-1 text-sm font-medium">What kind of work</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {INTENTS.map(option => {
-              const unavailable = option.id === 'implement';
-              const selected = intent === option.id;
-              return (
-                <label
-                  key={option.id}
-                  title={unavailable ? 'Implementation starts on the task page once its plan is approved.' : undefined}
-                  className={cn(
-                    'relative inline-flex h-7 items-center rounded-full border px-3 text-sm transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring',
-                    selected ? 'border-primary bg-primary/10 font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
-                    unavailable && 'cursor-not-allowed opacity-60 hover:text-muted-foreground',
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="home-intent"
-                    value={option.id}
-                    checked={selected}
-                    disabled={unavailable}
-                    onChange={() => chooseIntent(option.id)}
-                    className="sr-only"
-                  />
-                  {option.label}
-                </label>
-              );
-            })}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Picks a template only; the assistant’s permissions do not change. Implementation starts on the task page once its plan is approved.
-          </p>
-        </fieldset>
+        <p className="text-xs text-muted-foreground">
+          The mode picks a template; the assistant’s permissions never widen. Claude Code always runs read-only here; Build edits only through your own client, after you approve.
+        </p>
 
         <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
           <Field label="Template" htmlFor="home-template">

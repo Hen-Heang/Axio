@@ -18,6 +18,12 @@ export interface GitClientOptions {
   runner?: ProgramRunner;
   /** Per-call ceiling for local operations. Network operations get their own. */
   timeoutSeconds?: number;
+  /**
+   * Changes to the inherited environment, for operations that run the repository's own
+   * hooks (commit): a value of `undefined` withholds a variable. The fixed git settings
+   * below always win.
+   */
+  env?: NodeJS.ProcessEnv;
 }
 
 const NETWORK_OPS = new Set<GitOperation['op']>(['push', 'remote-branch']);
@@ -32,7 +38,7 @@ export function gitClient(root: string, options: GitClientOptions = {}): GitClie
       return runner('git', gitArgv(operation), {
         cwd: root,
         timeoutSeconds,
-        env: GIT_ENV,
+        env: { ...options.env, ...GIT_ENV },
         ...(call.stdin === undefined ? {} : { stdin: call.stdin }),
         ...(call.maxOutputBytes === undefined ? {} : { maxOutputBytes: call.maxOutputBytes }),
       });

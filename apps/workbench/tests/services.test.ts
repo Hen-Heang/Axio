@@ -226,3 +226,61 @@ test('a service never inherits the Axio server\'s port, mode, token, keys or npm
   });
   assert.deepEqual(env, { PATH: '/usr/bin', HOME: '/home/me', LANG: 'en_US.UTF-8', JAVA_HOME: '/opt/jdk' });
 });
+
+test('readiness: a port alone is ready by default; an HTTP check waits for its path; a process alone never is', async () => {
+  const plain = await setup('serve');
+  const started = await plain.manager.start(plain.projectId, 'node:dev');
+  assert.ok(started.ok);
+  assert.equal(started.value.ready, false, 'a process that just started is not ready');
+  const ready = await until(() => { const info = state(plain.manager, started.value.id); return info.ready && info; });
+  assert.equal(ready.readiness, 'port');
+  assert.ok(ready.readyAt);
+  plain.manager.stop(ready.id);
+
+  const health = await setup('health', { env: { HEALTHY_AFTER_MS: '600' } });
+  const checked = await health.manager.start(health.projectId, 'node:dev', { readiness: { kind: 'http', path: '/health' } });
+  assert.ok(checked.ok);
+  // The port answers before /health does: running, not yet ready.
+  const running = await until(() => { const info = state(health.manager, checked.value.id); return info.state === 'running' && info; });
+  assert.equal(running.ready, false);
+  const healthy = await until(() => { const info = state(health.manager, checked.value.id); return info.ready && info; });
+  assert.equal(healthy.state, 'running');
+  // A restart keeps the readiness it started with.
+  const restarted = await health.manager.restart(healthy.id);
+  assert.ok(restarted.ok);
+  assert.equal(restarted.value.readiness, 'http');
+  await until(() => state(health.manager, restarted.value.id).ready);
+  health.manager.stop(restarted.value.id);
+  await until(() => state(health.manager, restarted.value.id).state === 'stopped');
+  assert.equal(state(health.manager, restarted.value.id).ready, false, 'a stopped service is not ready');
+});
+
+test('readiness: log text split across output chunks, and manual confirmation by the person', async () => {
+  const worker = await setup('worker', { readyTimeoutMs: 5_000 });
+  const started = await worker.manager.start(worker.projectId, 'node:dev', { readiness: { kind: 'log', text: 'worker ready to take jobs' } });
+  assert.ok(started.ok);
+  const ready = await until(() => { const info = state(worker.manager, started.value.id); return info.ready && info; });
+  assert.equal(ready.portConfirmed, false, 'a worker can be ready without a port');
+  worker.manager.stop(ready.id);
+
+  const manual = await setup('serve');
+  const waiting = await manual.manager.start(manual.projectId, 'node:dev', { readiness: { kind: 'manual' } });
+  assert.ok(waiting.ok);
+  await until(() => state(manual.manager, waiting.value.id).state === 'running');
+  await sleep(200);
+  assert.equal(state(manual.manager, waiting.value.id).ready, false, 'a port does not confirm a manual service');
+  const confirmed = manual.manager.confirmReady(waiting.value.id);
+  assert.ok(confirmed.ok && confirmed.value.ready);
+  manual.manager.stop(waiting.value.id);
+  await until(() => state(manual.manager, waiting.value.id).state === 'stopped');
+  assert.equal(manual.manager.confirmReady(waiting.value.id).ok, false, 'a stopped service cannot be confirmed');
+});
+
+test('readiness settings are validated', async () => {
+  const { parseReadiness } = await import('../lib/server/services');
+  assert.deepEqual(parseReadiness(undefined), { kind: 'port' });
+  assert.deepEqual(parseReadiness({ kind: 'http', path: '/actuator/health' }), { kind: 'http', path: '/actuator/health' });
+  for (const bad of [{ kind: 'http', path: 'actuator' }, { kind: 'http', path: '//evil.example/x' }, { kind: 'http', path: '/a b' }, { kind: 'log', text: '' }, { kind: 'log', text: 'a\nb' }, { kind: 'shell' }, 'port']) {
+    assert.equal(parseReadiness(bad), null, JSON.stringify(bad));
+  }
+});

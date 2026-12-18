@@ -47,7 +47,8 @@ test('a reply of only "hi" is a response ready: never Completed, never verified,
   // Verify: the check is still unrun; nothing was recorded as evidence.
   await taskView(page, 'Verify');
   await expect(page.getByRole('region', { name: 'Project checks: not run' }).or(page.getByText('Unrun').first())).toBeVisible();
-  await expect(page.getByText(/passed/i)).toHaveCount(0);
+  // Nothing claims a pass ("1 acceptance check has not passed" under Advanced is the opposite).
+  await expect(page.getByText(/(?<!not )passed/i)).toHaveCount(0);
 });
 
 test('Personal opens a task with the details drawer put away, and a saved choice is kept', async ({ page }, info) => {
@@ -81,7 +82,7 @@ test('the composer asks about the project, sends with an icon, and the views rea
   await expect(send).toBeEnabled();
 
   const tabs = page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab');
-  await expect(tabs).toHaveText(['Agent', 'Changes', 'Verify', 'Terminal']);
+  await expect(tabs).toHaveText(['Agent', 'Changes', 'Tests', 'Terminal']);
   // Each view keeps its shortcut: Terminal is still Alt+2.
   await expect(page.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-keyshortcuts', 'Alt+2');
 

@@ -59,7 +59,8 @@ function views(page: Page) {
     agent: list.getByRole('tab', { name: 'Agent' }),
     terminal: list.getByRole('tab', { name: 'Terminal' }),
     changes: list.getByRole('tab', { name: 'Changes' }),
-    verify: list.getByRole('tab', { name: 'Verify' }),
+    // A Personal task calls the view Tests, a Work task Verify; the same view either way.
+    verify: list.getByRole('tab', { name: /^(Verify|Tests)$/ }),
   };
 }
 
@@ -243,7 +244,12 @@ test('Changes shows changed paths and a recorded diff, read-only, with no baseli
   // There is nothing here that writes a project file or runs a command.
   const main = page.getByRole('tabpanel', { name: 'Changes' });
   await expect(main).toBeVisible();
-  await expect(main.getByRole('button', { name: /Run|Stage|Commit|Save|Discard/ })).toHaveCount(0);
+  // The diff itself is read-only. Staging and committing live in their own panel (Personal,
+  // decision of 2026-12-18), which stages nothing by itself and offers no discard.
+  const panel = main.getByTestId('git-commit');
+  await expect(panel).toBeVisible();
+  await expect(main.getByRole('button', { name: /Run|Save|Discard|Reset|Push/ })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Stage selected' })).toBeDisabled();
   expect(await axe(page), 'changes view').toEqual([]);
   git(root, 'status', '--porcelain=v1');
   expect(spawnSync('git', ['diff', '--cached', '--name-only'], { cwd: root, encoding: 'utf8' }).stdout.trim()).toBe('');

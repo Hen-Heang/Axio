@@ -20,6 +20,7 @@ import { FormError, TextArea } from '@/components/fields';
 import { get, preview, send } from '@/lib/client/api';
 import { useDraft } from '@/lib/client/drafts';
 import type { ProviderStatus, RenderedTemplate, SessionDetail, TemplateSummary } from '@/lib/client/types';
+import { goToView } from '@/lib/client/workspace-view';
 import { withView } from '@/lib/workspace-view';
 import { formatWhen } from '@/lib/format';
 import { conversationState } from '@/lib/session-status';
@@ -131,6 +132,7 @@ export function SessionWorkspace({
   otherProject = false,
   focus = null,
   work = false,
+  startImplement = false,
 }: {
   task: TaskRecord;
   sessions: SessionRecord[];
@@ -141,6 +143,8 @@ export function SessionWorkspace({
   focus?: ConversationFocus | null;
   /** A TRD (Work) task: only the starts that fit its stage are offered. */
   work?: boolean;
+  /** Build from Home: open the implementation setup. Nothing starts or is approved by this. */
+  startImplement?: boolean;
   resultSchema: unknown;
   /** The decision the task waits on; the first is offered as one contextual action. */
   decisions?: DecisionCard[];
@@ -174,7 +178,7 @@ export function SessionWorkspace({
   const [detail, setDetail] = useState<SessionDetail | null>(initial);
   const [starting, setStarting] = useState(initial === null);
   // The suggested start chosen in the composer; a decision card can choose Implement.
-  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(() => (startImplement && initial === null ? SUGGESTIONS.find(item => item.id === 'implement') ?? null : null));
   const setUpImplementation = () => {
     setStarting(true);
     setSuggestion(SUGGESTIONS.find(item => item.id === 'implement') ?? null);
@@ -479,7 +483,14 @@ export function SessionWorkspace({
                 onSubmit={() => act('reply', { reply }, () => setReply(''))}
                 busy={busy}
                 target={target}
-                left={<Button type="button" variant="ghost" size="sm" onClick={() => void copy(lastTurn.prompt, 'Prompt copied.')}>Copy prompt</Button>}
+                left={(
+                  <>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => void copy(lastTurn.prompt, 'Prompt copied.')}>Copy prompt</Button>
+                    {session.approval ? (
+                      <Button type="button" variant="ghost" size="sm" title="Opens the Terminal view. Open a terminal there and run your own claude: it asks before each edit." onClick={() => goToView('terminal')}>Open terminal</Button>
+                    ) : null}
+                  </>
+                )}
                 submitLabel="Record reply"
               />
             ) : session.status === 'cancelled' ? null : clientRunning ? (
@@ -782,7 +793,11 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
               <span className="text-muted-foreground">The task’s requirement and checks are sent with your message.</span>
             </div>
             {implementBlocked ? (
-              <p className="text-xs text-warning">Implementation starts after the plan is approved. <button type="button" onClick={() => openDetails('context')} className="underline outline-none focus-visible:ring-2 focus-visible:ring-ring">View workflow</button></p>
+              <p className="text-xs text-warning">
+                Implementation starts after the plan is approved.{' '}
+                {available.some(item => item.id === 'plan') ? <><button type="button" onClick={() => setSuggestion(SUGGESTIONS.find(item => item.id === 'plan') ?? null)} className="underline outline-none focus-visible:ring-2 focus-visible:ring-ring">Plan it first</button>{' · '}</> : null}
+                <button type="button" onClick={() => openDetails('context')} className="underline outline-none focus-visible:ring-2 focus-visible:ring-ring">View workflow</button>
+              </p>
             ) : null}
             {template?.inputs.length ? <TemplateInputs names={template.inputs} values={inputs} onChange={setInputs} missing={missing} /> : null}
             {showContext ? (

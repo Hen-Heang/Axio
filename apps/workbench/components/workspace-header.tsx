@@ -52,7 +52,7 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export function WorkspaceHeader({ title, project, trd, branch, taskStatus, terminals }: {
+export function WorkspaceHeader({ title, project, trd, branch, taskStatus, terminals, personal = false }: {
   title: string;
   project: { id: string; name: string } | null;
   trd: HeaderTrd | null;
@@ -60,6 +60,8 @@ export function WorkspaceHeader({ title, project, trd, branch, taskStatus, termi
   taskStatus: string;
   /** Whether the task has a project, so the terminal toggle has something to show. */
   terminals: boolean;
+  /** A Personal task: the Verify view reads "Tests". */
+  personal?: boolean;
 }) {
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
@@ -131,7 +133,7 @@ export function WorkspaceHeader({ title, project, trd, branch, taskStatus, termi
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {note ? <span role="status" className="mr-1 max-w-56 truncate text-xs text-muted-foreground">{note}</span> : null}
-        <ViewSwitcher />
+        <ViewSwitcher personal={personal} />
         <span className="mx-1 h-5 w-px bg-border" aria-hidden />
         {terminals ? <TerminalDockToggle /> : null}
         <DetailsToggle />

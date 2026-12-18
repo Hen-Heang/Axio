@@ -24,6 +24,7 @@ export type GitQuery =
   | { op: 'remote-head'; remote: string }
   | { op: 'remote-mirror'; remote: string }
   | { op: 'status' }
+  | { op: 'status-branch' }
   | { op: 'staged' }
   | { op: 'diff'; path: string; cached?: boolean }
   | { op: 'diff-untracked'; path: string }
@@ -37,12 +38,13 @@ export type GitQuery =
 export type GitMutation =
   | { op: 'switch-create'; branch: string }
   | { op: 'add'; paths: readonly string[] }
+  | { op: 'unstage'; paths: readonly string[] }
   | { op: 'commit' }
   | { op: 'push'; remote: string; branch: string };
 
 export type GitOperation = GitQuery | GitMutation;
 
-export const GIT_MUTATIONS: readonly GitMutation['op'][] = ['switch-create', 'add', 'commit', 'push'];
+export const GIT_MUTATIONS: readonly GitMutation['op'][] = ['switch-create', 'add', 'unstage', 'commit', 'push'];
 
 /**
  * Options applied to every invocation.
@@ -95,6 +97,8 @@ export function gitArgv(operation: GitOperation): string[] {
     case 'remote-mirror':
       return [...GLOBAL, 'config', '--get', `remote.${remote(operation.remote)}.mirror`];
     case 'status': return [...GLOBAL, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'];
+    // Branch, upstream, ahead/behind and each path's index and work-tree state, read-only.
+    case 'status-branch': return [...GLOBAL, 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--no-renames'];
     case 'staged': return [...GLOBAL, 'diff', '--cached', '--name-only', '-z', '--no-renames'];
     case 'diff': return [
       ...GLOBAL, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--unified=3',
@@ -119,6 +123,11 @@ export function gitArgv(operation: GitOperation): string[] {
     case 'add': {
       if (operation.paths.length === 0) throw new Error('Refusing to build git add with no paths.');
       return [...GLOBAL, 'add', '--', ...operation.paths.map(path)];
+    }
+    // Takes exact paths out of the index and leaves the working tree untouched.
+    case 'unstage': {
+      if (operation.paths.length === 0) throw new Error('Refusing to build git restore with no paths.');
+      return [...GLOBAL, 'restore', '--staged', '--', ...operation.paths.map(path)];
     }
     // The message arrives on stdin, so no part of it is ever an argument.
     case 'commit': return [...GLOBAL, 'commit', '--file=-', '--cleanup=whitespace'];

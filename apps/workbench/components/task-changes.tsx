@@ -47,8 +47,12 @@ interface Snapshot {
   baseline: { capturedAt: string; headMoved: boolean; cleared: string[]; uncompared: number; truncated: boolean } | null;
 }
 
-async function loadChanges(taskId: string, file?: string): Promise<Snapshot> {
-  const query = file ? `?file=${encodeURIComponent(file)}` : '';
+async function loadChanges(taskId: string, file?: string, fresh = false): Promise<Snapshot> {
+  const params = new URLSearchParams();
+  if (file) params.set('file', file);
+  // Refresh asks Git again, never a status read a moment ago for the page.
+  if (fresh) params.set('fresh', '1');
+  const query = params.size ? `?${params}` : '';
   const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/changes${query}`, { cache: 'no-store' });
   const body = await response.json() as Snapshot | { error?: string };
   if (!response.ok) {
@@ -109,13 +113,13 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
 
   const loadReview = useCallback(() => get<{ review: TaskReviewRecord }>(`/api/tasks/${encodeURIComponent(taskId)}/review`), [taskId]);
 
-  async function refresh(path = selected ?? undefined) {
+  async function refresh(path = selected ?? undefined, fresh = false) {
     const request = ++requestSequence.current;
     setLoading(true);
     setError(null);
     if (path) setSnapshot(current => current ? { ...current, diff: null } : current);
     try {
-      const next = await loadChanges(taskId, path);
+      const next = await loadChanges(taskId, path, fresh);
       if (request !== requestSequence.current) return;
       setSnapshot(next);
       if (path && !next.diff) setSelected(null);
@@ -191,7 +195,7 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
             Read-only Git snapshot{snapshot?.branch ? ` · ${snapshot.branch}` : ''}{snapshot?.head ? ` · ${snapshot.head.slice(0, 8)}` : ''}
           </p>
         </div>
-        <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-md border px-3 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+        <button type="button" onClick={() => void refresh(undefined, true)} disabled={loading} className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-md border px-3 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
           <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
           Refresh
         </button>
@@ -205,7 +209,7 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
           {snapshot.baseline.truncated ? <p>More than 2000 paths changed; the comparison is incomplete.</p> : null}
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">{hasBaseline ? 'The baseline could not be compared with the current tree.' : 'No baseline yet, so these changes may predate this task.'} Approving an implementation session records one, or record it now. Axio only reads Git status and file contents; it never stages, switches, resets or edits files.</p>
+        <p className="text-xs text-muted-foreground">{hasBaseline ? 'The baseline could not be compared with the current tree.' : 'No baseline yet, so these changes may predate this task.'} Approving an implementation session records one, or record it now. This view only reads Git status and file contents; it never stages, switches, resets or edits files.</p>
       )}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" size="sm" variant="outline" onClick={() => void recordBaseline()} disabled={baselineBusy}>

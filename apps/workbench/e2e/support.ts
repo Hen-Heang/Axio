@@ -121,8 +121,10 @@ export async function expectLifecycle(page: Page, title: string, step?: number):
 }
 
 /** Chooses a workspace view: Agent, Terminal, Changes or Verify. */
-export async function taskView(page: Page, name: 'Agent' | 'Terminal' | 'Changes' | 'Verify'): Promise<void> {
-  const tab = page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name, exact: true });
+export async function taskView(page: Page, name: 'Agent' | 'Terminal' | 'Changes' | 'Verify' | 'Tests'): Promise<void> {
+  // One view: a Personal task names it Tests, a Work task Verify. Its id is `verify` either way.
+  const label = name === 'Verify' || name === 'Tests' ? /^(Verify|Tests)$/ : name;
+  const tab = page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', typeof label === 'string' ? { name: label, exact: true } : { name: label });
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
@@ -149,4 +151,25 @@ export async function openAdvanced(page: Page): Promise<void> {
   const advanced = page.getByTestId('verify-advanced');
   if ((await advanced.getAttribute('open')) === null) await advanced.locator('summary').click();
   await expect(advanced).toHaveAttribute('open', '');
+}
+
+/** The page never scrolls sideways, and nothing pokes out unless it sits in its own scroll container. */
+export async function noSidewaysScroll(page: Page, label: string) {
+  const result = await page.evaluate(() => {
+    const root = document.documentElement;
+    const contained = (element: Element) => {
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const overflowX = getComputedStyle(parent).overflowX;
+        if (overflowX === 'auto' || overflowX === 'scroll' || overflowX === 'hidden') return true;
+      }
+      return false;
+    };
+    const escapees = [...document.querySelectorAll('body *')]
+      .filter(element => element.getBoundingClientRect().right > root.clientWidth + 1 && !contained(element))
+      .map(element => `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 40)}`)
+      .slice(0, 5);
+    return { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth, escapees };
+  });
+  expect(result.scrollWidth, `${label} scrolls sideways`).toBeLessThanOrEqual(result.clientWidth + 1);
+  expect(result.escapees, `${label} has content outside the viewport`).toEqual([]);
 }
