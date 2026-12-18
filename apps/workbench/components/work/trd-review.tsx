@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { send } from '@/lib/client/api';
 import type { WorkRecord } from '@/lib/work/types';
-import { isFailing, REVIEW_SCOPE_LABEL, REVIEW_STATE_LABEL, type ReviewStatus } from '@/lib/work/review-state';
+import { isFailing, isPending, REVIEW_SCOPE_LABEL, REVIEW_STATE_LABEL, type ReviewStatus } from '@/lib/work/review-state';
 
 /**
  * Review feedback from WE-ADP, verbatim, with the person's own local remediation note
@@ -28,9 +28,14 @@ export function TrdReview({ record, status }: { record: WorkRecord; status: Revi
   }
 
   const summary = record.review.summary;
+  // Judged, failing, or noted by the person: shown. Not judged by WE-ADP yet: folded.
+  const indexed = items.map((item, index) => ({ item, index }));
+  const notJudged = ({ item, index }: (typeof indexed)[number]) => (!item.verdict?.trim() || isPending(item.verdict)) && !item.reason?.trim() && !record.local.reviewNotes[String(index)];
+  const attention = indexed.filter(entry => !notJudged(entry));
+  const waiting = indexed.filter(notJudged);
   return (
     <div className="grid gap-3">
-      <section aria-label="Review status" className={cn('grid gap-1 rounded-md border px-3 py-2 text-sm', status.state === 'failed' ? 'border-destructive/40 bg-destructive/5' : status.state === 'unknown' || status.state === 'pending' ? 'border-amber-500/40 bg-amber-500/5' : 'bg-muted/30')}>
+      <section aria-label="Review status" className={cn('grid gap-1 rounded-md border px-3 py-2 text-sm', status.state === 'failed' ? 'border-destructive/40 bg-destructive/5' : status.state === 'unknown' ? 'border-amber-500/40 bg-amber-500/5' : 'bg-muted/30')}>
         <p><span className="font-medium">{REVIEW_STATE_LABEL[status.state]}</span> <span className="text-muted-foreground">· {status.reason}</span></p>
         {summary ? (
           <p className="text-xs text-muted-foreground tabular-nums">
@@ -45,8 +50,24 @@ export function TrdReview({ record, status }: { record: WorkRecord; status: Revi
           <div className="rounded-md border bg-muted/20 p-3 text-sm whitespace-pre-wrap break-words">{record.review.reworkPrompt}</div>
         </section>
       ) : null}
-      <ul className="grid gap-2">
-        {items.map((item, index) => {
+      {/* Items needing attention are listed; the ones WE-ADP has not judged yet fold into one line. */}
+      {attention.length ? <ul className="grid gap-2">{attention.map(renderItem)}</ul> : null}
+      {waiting.length ? (
+        <details className="group rounded-md border px-3 py-2" data-testid="review-waiting" open={attention.length === 0 && waiting.length <= 3}>
+          <summary className="cursor-pointer text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span className="font-medium">{waiting.length} item{waiting.length === 1 ? '' : 's'} not judged yet</span>
+            <span className="text-muted-foreground"> · nothing to do until WE-ADP reviews {waiting.length === 1 ? 'it' : 'them'}</span>
+          </summary>
+          <ul className="mt-2 grid gap-2">{waiting.map(renderItem)}</ul>
+        </details>
+      ) : null}
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      <p className="text-xs text-muted-foreground">After a fix, record the criterion again in Verify. Marking an item addressed does not tell WE-ADP anything.</p>
+    </div>
+  );
+
+  function renderItem({ item, index }: { item: (typeof items)[number]; index: number }) {
+          {
           const local = record.local.reviewNotes[String(index)];
           const failing = isFailing(item.verdict);
           return (
@@ -58,7 +79,7 @@ export function TrdReview({ record, status }: { record: WorkRecord; status: Revi
                 {item.at ? <span className="text-muted-foreground">{item.at.slice(0, 10)}</span> : null}
                 {local?.addressed ? <span className="rounded bg-muted px-1.5 py-0.5">Addressed locally</span> : null}
               </div>
-              <p className="text-sm break-words">{item.text}</p>
+              <p className="text-read measure">{item.text}</p>
               {item.reason ? <p className="text-sm break-words text-muted-foreground">{failing ? 'Reviewer' : 'Evidence'}: {item.reason}</p> : null}
               <ReviewNoteEditor
                 initial={local?.note ?? ''}
@@ -67,12 +88,8 @@ export function TrdReview({ record, status }: { record: WorkRecord; status: Revi
               />
             </li>
           );
-        })}
-      </ul>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      <p className="text-xs text-muted-foreground">After a fix, record the criterion again in Verify. Marking an item addressed does not tell WE-ADP anything.</p>
-    </div>
-  );
+          }
+  }
 }
 
 /**

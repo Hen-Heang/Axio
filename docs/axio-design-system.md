@@ -56,11 +56,21 @@ something is made quiet; spacing and weight are.
 | `text-body-sm` | 13 | secondary lines |
 | `text-meta` | 12 | metadata, the minimum size |
 | `text-ko` | | `word-break: keep-all` for Korean titles |
+| `text-read` | 14 / 1.7 | requirement and criterion prose: taller line for Hangul, `keep-all`, tabular numbers |
+| `measure` | 80ch | caps a reading column, so long lines stay scannable on wide windows |
 
 Spacing follows 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48. Size tokens are Tailwind
 spacing keys: `w-sidebar` 228, `h-header` 52, `h-nav` 34, `h-control` 34,
 `h-control-compact` 30, `h-input` 36. The shared `Button` keeps its showcase scale;
 in Axio, CSS sets `default` to 34 px and `sm` to 30 px.
+
+Reading rules (learned from RexDesk's dense, quiet workspace, patterns only):
+hierarchy comes from weight and ink/muted colour before size; mono only for IDs,
+branches and machine text; long prose capped at 80ch; amber means "waits on you" and
+nothing else, so a review that only waits on WE-ADP is neutral grey; long lists show
+one line per item and reveal detail on request (criteria show *Expected*; Given and
+How to verify behind "Show conditions and checks"; review items WE-ADP has not judged
+fold into one line).
 
 Fonts are local only: Inter (then Segoe UI and platform faces), Pretendard or Noto Sans
 KR or Malgun Gothic for Korean, Noto Sans Khmer for Khmer, and JetBrains Mono for code.

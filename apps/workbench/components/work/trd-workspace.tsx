@@ -23,7 +23,7 @@ import { RequirementText } from './requirement-text';
 import { CopyText, TrdContextPanel } from './trd-context';
 import { TrdReview } from './trd-review';
 import { TrdSummary } from './trd-summary';
-import { CriterionText, TrdVerify } from './trd-verify';
+import { TrdVerify } from './trd-verify';
 import { RepositoryPanel } from './repository-panel';
 import { TrdIssues } from './trd-issues';
 import { resumeIssue, storedIssues, type CriterionState } from '@/lib/work/issues';
@@ -236,6 +236,7 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
   const criteria = remote?.acceptanceCriteria ?? [];
   const branch = branchSituation({ current: repository?.available ? repository.branch : null, expected: remote?.branch, externalId: record.externalId });
   const [focus, setFocus] = useState<string | null>(null);
+  const [showConditions, setShowConditions] = useState(false);
   const issues = storedIssues(record.local.issues);
   const currentIssue = issues ? resumeIssue(issues) : null;
   const since = revisionSince(record);
@@ -327,7 +328,7 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
               {officialStatusLabel(record.provider, remote?.status) ? (
                 <span className="rounded border px-1.5 py-0.5" title={record.provider === 'demo' ? 'Synthetic status from demo data.' : 'Official status in WE-ADP. Axio never changes it.'}>{officialStatusLabel(record.provider, remote?.status)}</span>
               ) : null}
-              {props.review.state !== 'none' ? <span className={cn('rounded px-1.5 py-0.5', props.review.state === 'failed' ? 'bg-destructive/10 text-destructive' : props.review.state === 'unknown' || props.review.state === 'pending' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'bg-muted')} title={props.review.reason}>{REVIEW_STATE_LABEL[props.review.state]}</span> : null}
+              {props.review.state !== 'none' ? <span className={cn('rounded px-1.5 py-0.5', props.review.state === 'failed' ? 'bg-destructive/10 text-destructive' : props.review.state === 'unknown' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'bg-muted text-muted-foreground')} title={props.review.reason}>{REVIEW_STATE_LABEL[props.review.state]}</span> : null}
               {record.provider === 'demo' ? <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-800 dark:text-amber-200">Demo data</span> : null}
               {record.provider === 'manual' ? <span className="rounded border px-1.5 py-0.5" title="Imported by hand. A manual task has no official WE-ADP status.">Manual task</span> : null}
               {remote?.revisionRound ? <span className="text-amber-700 dark:text-amber-300">Revision {remote.revisionRound}</span> : null}
@@ -435,7 +436,6 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
               {TAB_LABEL[entry]}
               {entry === 'verify' && criteria.length ? <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{readiness.verified}/{readiness.total}</span> : null}
               {entry === 'overview' && props.unresolvedReview ? <span className="ml-1.5 text-xs text-destructive tabular-nums" title="Review items not addressed">{props.unresolvedReview}</span> : null}
-              {entry === 'overview' && !props.unresolvedReview && (props.review.state === 'unknown' || props.review.state === 'pending') ? <span className="ml-1.5 text-xs text-amber-700 dark:text-amber-300" title={props.review.reason}>{props.review.state === 'unknown' ? '?' : '…'}</span> : null}
             </button>
           ))}
         </div>
@@ -451,11 +451,28 @@ export function TrdWorkspace(props: TrdWorkspaceProps) {
               </section>
               <TrdIssues record={record} states={states} onVerify={id => { setFocus(id); setTab('verify'); }} />
               {criteria.length ? (
-                <section aria-label="Acceptance criteria" className="grid gap-1">
-                  <h2 className="text-sm font-semibold">Acceptance criteria</h2>
-                  <ul className="divide-y rounded-md border text-sm">
-                    {criteria.map(criterion => <li key={criterion.id} className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2 px-3 py-2"><span className="font-mono text-xs">{criterion.id}</span><span className="break-words"><CriterionText criterion={criterion} /></span></li>)}
-                  </ul>
+                <section aria-label="Acceptance criteria" className="grid gap-2">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h2 className="text-sm font-semibold">Acceptance criteria <span className="font-normal text-muted-foreground tabular-nums">· {criteria.length}</span></h2>
+                    {criteria.some(criterion => criterion.given || criterion.verifyMethod) ? (
+                      <button type="button" aria-pressed={showConditions} onClick={() => setShowConditions(value => !value)} className="rounded-sm text-body-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                        {showConditions ? 'Hide conditions and checks' : 'Show conditions and checks'}
+                      </button>
+                    ) : null}
+                  </div>
+                  {/* One line of what is expected per criterion; Given and How to verify on request. */}
+                  <ol className="divide-y divide-border/70 border-y border-border/70">
+                    {criteria.map(criterion => (
+                      <li key={criterion.id} className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-3 py-2.5">
+                        <span className="pt-0.5 font-mono text-meta text-muted-foreground">{criterion.id}</span>
+                        <div className="measure grid gap-1">
+                          <p className="text-read text-foreground">{criterion.expected ?? criterion.text}</p>
+                          {showConditions && criterion.given ? <p className="text-read text-body-sm text-muted-foreground"><span className="mr-1.5 font-medium text-foreground/80">Given</span>{criterion.given}</p> : null}
+                          {showConditions && criterion.verifyMethod ? <p className="text-read text-body-sm text-muted-foreground"><span className="mr-1.5 font-medium text-foreground/80">How to verify</span>{criterion.verifyMethod}</p> : null}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
                 </section>
               ) : null}
               <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
