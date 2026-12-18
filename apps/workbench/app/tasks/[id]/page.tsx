@@ -403,7 +403,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
         <p className="text-xs text-muted-foreground" data-testid="lifecycle">Lifecycle: <span className="font-medium text-foreground" data-testid="lifecycle-state">{phaseTitle(task.phase)}</span> · step {position + 1} of {ids.length}</p>
         <NextAction task={task} options={phaseOptions.filter(option => option.id !== task.phase)} compact />
       </section>
-      {project ? <p className="text-xs text-muted-foreground" data-testid="drawer-where"><span className="font-medium text-foreground">{project.name}</span> · {branch ?? 'branch unknown'}{trd ? <> · {sourceLabel(trd.provider)} <span className="font-mono">{trd.externalId}</span></> : null}</p> : null}
+      {project && trd ? <p className="text-xs text-muted-foreground" data-testid="drawer-where"><span className="font-medium text-foreground">{project.name}</span> · {branch ?? 'branch unknown'} · {sourceLabel(trd.provider)} <span className="font-mono">{trd.externalId}</span></p> : null}
       {trd ? (
         <details className="group rounded-md border px-3 py-2" data-testid="drawer-context">
           <summary className="cursor-pointer text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">Technical context for an assistant</summary>
