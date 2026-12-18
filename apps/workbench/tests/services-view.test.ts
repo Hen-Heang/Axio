@@ -37,3 +37,11 @@ test('a changed command says so before it runs again', () => {
   assert.match(approvalNote({ approval: 'new' })!, /asks again if it changes/);
   assert.equal(approvalNote({ approval: 'approved' }), null);
 });
+
+test('a service with its own readiness check is Ready only once it passes; the default keeps "Running"', () => {
+  const service = { state: 'running' as const, service: true, exitCode: null };
+  assert.deepEqual(stateLabel({ ...service, readiness: 'port', ready: true }), { label: 'Running', tone: 'success' });
+  assert.deepEqual(stateLabel({ ...service, readiness: 'http', ready: false }), { label: 'Not ready yet', tone: 'running' });
+  assert.deepEqual(stateLabel({ ...service, readiness: 'http', ready: true }), { label: 'Ready', tone: 'success' });
+  assert.deepEqual(stateLabel({ ...service, state: 'unhealthy', readiness: 'log', ready: false }), { label: 'Not ready', tone: 'warning' });
+});

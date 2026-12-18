@@ -15,8 +15,11 @@ export function groupView(group: ProjectGroup, projects: ReadonlyMap<string, Wor
   for (const member of group.members) {
     const project = projects.get(member.projectId);
     if (!project || !keep(member.projectId)) continue;
-    members.push({ projectId: member.projectId, role: member.role, name: project.name, root: project.root });
+    members.push({ projectId: member.projectId, role: member.role, name: project.name, root: project.root, service: member.service ? { ...member.service, dependsOn: [...member.service.dependsOn] } : null });
   }
+  // A dependency on a member Personal cannot see is not shown (it is still recorded).
+  const visible = new Set(members.map(member => member.projectId));
+  for (const member of members) if (member.service) member.service.dependsOn = member.service.dependsOn.filter(id => visible.has(id));
   const shown = (id: string | null) => (id && members.some(member => member.projectId === id) ? id : null);
   return {
     id: group.id, name: group.name, members,

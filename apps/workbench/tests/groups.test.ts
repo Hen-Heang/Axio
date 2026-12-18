@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { WorkbenchProject } from '@ax-harness/core';
 import { groupView } from '../lib/server/group-view';
-import { GroupStore, parseGroups, suggestRole } from '../lib/server/groups';
+import { GroupStore, parseGroups, startOrder, suggestRole } from '../lib/server/groups';
 
 const PERSONAL = new Set(['web', 'api', 'worker', 'blog']);
 async function fixture(t: { after(fn: () => Promise<void>): void }) {
@@ -118,4 +118,42 @@ test('a role is suggested from discovered metadata only', () => {
   assert.equal(suggestRole(['Gradle wrapper', 'Spring Boot']), 'backend');
   assert.equal(suggestRole(['Vue (npm)']), 'frontend');
   assert.equal(suggestRole(['Docker Compose (not started by Axio)']), 'other');
+});
+
+test('service settings: a command, dependencies inside the group without cycles, readiness and a bounded timeout', async t => {
+  const { home, store } = await fixture(t);
+  const created = await store.create({ name: 'Shop', members: [{ projectId: 'web' }, { projectId: 'api' }, { projectId: 'worker' }] });
+  assert.ok(created.ok);
+  const id = created.value.id;
+  const set = (body: Record<string, unknown>) => store.apply(id, { op: 'service', ...body } as never);
+
+  assert.ok((await set({ projectId: 'api', actionId: 'gradle:bootRun', readiness: { kind: 'http', path: '/actuator/health' }, timeoutSeconds: 120 })).ok);
+  assert.ok((await set({ projectId: 'web', actionId: 'node:dev', dependsOn: ['api'] })).ok);
+  assert.ok((await set({ projectId: 'worker', actionId: 'node:dev', dependsOn: ['api'], readiness: { kind: 'log', text: 'worker ready' } })).ok);
+
+  for (const bad of [
+    { projectId: 'api', dependsOn: ['web'] },
+    { projectId: 'api', dependsOn: ['api'] },
+    { projectId: 'api', dependsOn: ['blog'] },
+    { projectId: 'api', actionId: 'rm -rf /' },
+    { projectId: 'api', readiness: { kind: 'http', path: 'http://evil.example' } },
+    { projectId: 'api', timeoutSeconds: 1 },
+    { projectId: 'api', timeoutSeconds: 10_000 },
+    { projectId: 'blog', actionId: 'node:dev' },
+  ]) assert.equal((await set(bad)).ok, false, JSON.stringify(bad));
+
+  const group = (await store.get(id))!;
+  assert.deepEqual(startOrder(group.members), ['api', 'web', 'worker']);
+  assert.deepEqual(group.members.find(member => member.projectId === 'api')!.service, { actionId: 'gradle:bootRun', dependsOn: [], readiness: { kind: 'http', path: '/actuator/health' }, timeoutSeconds: 120 });
+
+  // Removing a member drops what depended on it; the file keeps the rest.
+  assert.ok((await store.apply(id, { op: 'remove', projectId: 'api' })).ok);
+  const after = (await store.get(id))!;
+  assert.deepEqual(after.members.map(member => member.service?.dependsOn), [[], []]);
+  const raw = await readFile(join(home, 'groups.json'), 'utf8');
+  assert.match(raw, /worker ready/);
+
+  // A damaged service entry falls back to safe defaults instead of failing the group.
+  const parsed = parseGroups(JSON.stringify({ schemaVersion: 1, groups: [{ ...JSON.parse(raw).groups[0], members: [{ projectId: 'web', role: 'frontend', service: { actionId: '../x', dependsOn: ['ghost', 'web'], readiness: { kind: 'shell' }, timeoutSeconds: -1 } }] }] }));
+  assert.deepEqual(parsed.groups[0]!.members[0]!.service, { actionId: null, dependsOn: [], readiness: { kind: 'port' }, timeoutSeconds: 180 });
 });

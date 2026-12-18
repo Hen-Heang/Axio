@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 type Context = { params: Promise<{ id: string }> };
 
-const OPERATIONS = new Set(['rename', 'add', 'remove', 'role', 'move', 'primary', 'preview', 'archive', 'restore']);
+const OPERATIONS = new Set(['rename', 'add', 'remove', 'role', 'move', 'primary', 'preview', 'service', 'archive', 'restore']);
 
 export async function GET(request: Request, { params }: Context) {
   const denied = refused(request);

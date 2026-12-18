@@ -1,13 +1,23 @@
 import type { StatusCounts } from './git-status';
 import type { GroupRoleName as GroupRole } from './group-roles';
+import type { Readiness } from './readiness';
 
 /** Shapes the group page shows; built on the server (lib/server/group-view.ts, repo-profile.ts). */
+
+export interface MemberServiceView {
+  actionId: string | null;
+  /** Only members Personal mode can see. */
+  dependsOn: string[];
+  readiness: Readiness;
+  timeoutSeconds: number;
+}
 
 export interface GroupMemberView {
   projectId: string;
   role: GroupRole;
   name: string;
   root: string;
+  service: MemberServiceView | null;
 }
 
 export interface GroupView {

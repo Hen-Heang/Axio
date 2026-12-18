@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { isIdentifier } from '@ax-harness/core';
 import { readBounded, writeAtomic } from './store';
 import { GROUP_ROLE_OPTIONS, type GroupRoleName } from '../group-roles';
+import { parseReadiness, type Readiness } from '../readiness';
+import { isActionId } from './actions/approvals';
 
 /*
  * Personal project groups: one logical project made of registered local repositories
@@ -25,9 +27,28 @@ export const MAX_MEMBERS = 8;
 export const MAX_NAME = 80;
 const FILE_LIMIT = 256 * 1024;
 
+/**
+ * How a member runs as part of the group. `actionId` names one of its approved run
+ * commands (the approval itself stays per project); `dependsOn` names other members that
+ * must be ready first. Nothing here is a command line: what runs still comes from the
+ * repository's metadata and the person's approval.
+ */
+export interface MemberService {
+  actionId: string | null;
+  dependsOn: string[];
+  readiness: Readiness;
+  /** How long readiness may take before the service is reported as not ready. */
+  timeoutSeconds: number;
+}
+
+export const DEFAULT_TIMEOUT_SECONDS = 180;
+export const MIN_TIMEOUT_SECONDS = 5;
+export const MAX_TIMEOUT_SECONDS = 900;
+
 export interface GroupMember {
   projectId: string;
   role: GroupRole;
+  service?: MemberService;
 }
 
 export interface ProjectGroup {
@@ -52,6 +73,7 @@ export type GroupOperation =
   | { op: 'move'; projectId: unknown; index: unknown }
   | { op: 'primary'; projectId: unknown }
   | { op: 'preview'; projectId: unknown }
+  | { op: 'service'; projectId: unknown; actionId?: unknown; dependsOn?: unknown; readiness?: unknown; timeoutSeconds?: unknown }
   | { op: 'archive' }
   | { op: 'restore' };
 
@@ -85,8 +107,11 @@ function parseGroup(value: unknown): ProjectGroup | null {
     const member = entry as Partial<GroupMember> | null;
     if (!member || !isIdentifier(member.projectId) || seen.has(member.projectId)) continue;
     seen.add(member.projectId);
-    members.push({ projectId: member.projectId, role: isRole(member.role) ? member.role : 'other' });
+    const service = parseService(member.service);
+    members.push({ projectId: member.projectId, role: isRole(member.role) ? member.role : 'other', ...(service ? { service } : {}) });
   }
+  // A dependency on a repository no longer in the group is dropped.
+  for (const entry of members) if (entry.service) entry.service.dependsOn = entry.service.dependsOn.filter(id => seen.has(id) && id !== entry.projectId);
   const member = (id: unknown) => (typeof id === 'string' && seen.has(id) ? id : null);
   return {
     id: group.id, name, members,
@@ -95,6 +120,37 @@ function parseGroup(value: unknown): ProjectGroup | null {
     archivedAt: typeof group.archivedAt === 'string' ? group.archivedAt : null,
     createdAt: group.createdAt, updatedAt: group.updatedAt,
   };
+}
+
+function parseService(value: unknown): MemberService | null {
+  if (!value || typeof value !== 'object') return null;
+  const item = value as Partial<MemberService>;
+  const readiness = parseReadiness(item.readiness);
+  const timeout = item.timeoutSeconds;
+  return {
+    actionId: isActionId(item.actionId) ? item.actionId : null,
+    dependsOn: Array.isArray(item.dependsOn) ? [...new Set(item.dependsOn.filter(isIdentifier))].slice(0, MAX_MEMBERS) : [],
+    readiness: readiness ?? { kind: 'port' },
+    timeoutSeconds: typeof timeout === 'number' && Number.isInteger(timeout) && timeout >= MIN_TIMEOUT_SECONDS && timeout <= MAX_TIMEOUT_SECONDS ? timeout : DEFAULT_TIMEOUT_SECONDS,
+  };
+}
+
+/** The members in an order where every dependency comes first, or null when they form a cycle. */
+export function startOrder(members: readonly GroupMember[]): string[] | null {
+  const order: string[] = [];
+  const state = new Map<string, 'visiting' | 'done'>();
+  const byId = new Map(members.map(member => [member.projectId, member]));
+  const visit = (id: string): boolean => {
+    if (state.get(id) === 'done') return true;
+    if (state.get(id) === 'visiting') return false;
+    state.set(id, 'visiting');
+    for (const dependency of byId.get(id)?.service?.dependsOn ?? []) if (byId.has(dependency) && !visit(dependency)) return false;
+    state.set(id, 'done');
+    order.push(id);
+    return true;
+  };
+  for (const member of members) if (!visit(member.projectId)) return null;
+  return order;
 }
 
 /** Reads groups.json. `unreadable` is true when a file exists but cannot be used. */
@@ -232,6 +288,7 @@ export class GroupStore {
           const position = at(operation.projectId);
           if (position < 0) return fail(404, 'That repository is not in this group.');
           group.members.splice(position, 1);
+          for (const member of group.members) if (member.service) member.service = { ...member.service, dependsOn: member.service.dependsOn.filter(id => id !== operation.projectId) };
           if (group.primaryProjectId === operation.projectId) group.primaryProjectId = group.members[0]?.projectId ?? null;
           if (group.previewProjectId === operation.projectId) group.previewProjectId = null;
           break;
@@ -260,6 +317,33 @@ export class GroupStore {
           if (at(operation.projectId) < 0) return fail(404, 'That repository is not in this group.');
           if (operation.op === 'primary') group.primaryProjectId = operation.projectId as string;
           else group.previewProjectId = operation.projectId as string;
+          break;
+        }
+        case 'service': {
+          const position = at(operation.projectId);
+          if (position < 0) return fail(404, 'That repository is not in this group.');
+          const current = group.members[position]!.service ?? { actionId: null, dependsOn: [], readiness: { kind: 'port' as const }, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS };
+          const next: MemberService = { ...current, dependsOn: [...current.dependsOn] };
+          if (operation.actionId !== undefined) {
+            if (operation.actionId !== null && !isActionId(operation.actionId)) return fail(400, 'Unknown command.');
+            next.actionId = operation.actionId;
+          }
+          if (operation.dependsOn !== undefined) {
+            if (!Array.isArray(operation.dependsOn) || operation.dependsOn.some(id => typeof id !== 'string' || id === operation.projectId || at(id) < 0)) return fail(400, 'A service can depend only on other repositories in this group.');
+            next.dependsOn = [...new Set(operation.dependsOn as string[])];
+          }
+          if (operation.readiness !== undefined) {
+            const readiness = parseReadiness(operation.readiness);
+            if (!readiness) return fail(400, 'Readiness: an HTTP path starting with /, a line of log text, the port, or your confirmation.');
+            next.readiness = readiness;
+          }
+          if (operation.timeoutSeconds !== undefined) {
+            const timeout = operation.timeoutSeconds;
+            if (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < MIN_TIMEOUT_SECONDS || timeout > MAX_TIMEOUT_SECONDS) return fail(400, `The timeout is ${MIN_TIMEOUT_SECONDS} to ${MAX_TIMEOUT_SECONDS} seconds.`);
+            next.timeoutSeconds = timeout;
+          }
+          group.members[position] = { ...group.members[position]!, service: next };
+          if (!startOrder(group.members)) return fail(400, 'Those dependencies would form a cycle.');
           break;
         }
         case 'archive':

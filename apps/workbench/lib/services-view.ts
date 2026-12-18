@@ -21,6 +21,9 @@ export interface ServiceView {
   port: number | null;
   portConfirmed: boolean;
   url: string | null;
+  readiness?: 'port' | 'http' | 'log' | 'manual';
+  ready?: boolean;
+  readyAt?: string | null;
   startedAt: string;
   endedAt: string | null;
   exitCode: number | null;
@@ -49,11 +52,16 @@ export function isLive(state: ServiceState): boolean {
 }
 
 /** One word and a tone, so the dot never carries the state alone. */
-export function stateLabel(service: Pick<ServiceView, 'state' | 'service' | 'exitCode'>): { label: string; tone: Tone } {
+export function stateLabel(service: Pick<ServiceView, 'state' | 'service' | 'exitCode'> & Partial<Pick<ServiceView, 'readiness' | 'ready'>>): { label: string; tone: Tone } {
+  // With the default readiness, a port that answers is what "Running" has always meant.
+  // A service with its own readiness check is "Running" until that check passes.
+  const ownCheck = service.service && service.readiness !== undefined && service.readiness !== 'port';
   switch (service.state) {
     case 'starting': return { label: 'Starting', tone: 'running' };
-    case 'running': return service.service ? { label: 'Running', tone: 'success' } : { label: 'Running', tone: 'running' };
-    case 'unhealthy': return { label: 'No port yet', tone: 'warning' };
+    case 'running':
+      if (ownCheck) return service.ready ? { label: 'Ready', tone: 'success' } : { label: 'Not ready yet', tone: 'running' };
+      return service.service ? { label: 'Running', tone: 'success' } : { label: 'Running', tone: 'running' };
+    case 'unhealthy': return ownCheck && service.ready ? { label: 'Ready', tone: 'success' } : { label: ownCheck ? 'Not ready' : 'No port yet', tone: 'warning' };
     case 'stopping': return { label: 'Stopping', tone: 'neutral' };
     case 'stopped': return { label: 'Stopped', tone: 'neutral' };
     case 'finished': return { label: service.exitCode === 0 ? 'Passed' : 'Finished', tone: 'success' };

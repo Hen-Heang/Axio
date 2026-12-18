@@ -39,6 +39,10 @@ export async function POST(request: Request, { params }: Context) {
     const result = await services().restart(found.info.id);
     return result.ok ? NextResponse.json({ service: result.value }, { status: 201 }) : NextResponse.json({ error: result.error }, { status: result.status });
   }
+  if (op === 'ready') {
+    const result = services().confirmReady(found.info.id);
+    return result.ok ? NextResponse.json({ service: result.value }) : NextResponse.json({ error: result.error }, { status: result.status });
+  }
   if (op === 'dismiss') {
     return services().dismiss(found.info.id) ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'Stop it before removing it from the list.' }, { status: 409 });
   }

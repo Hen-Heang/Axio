@@ -10,6 +10,7 @@ import { WorkStore } from './work/work-store';
 import { RepositoryService } from './repos/repositories';
 import { ServiceManager } from './services';
 import { GroupStore } from './groups';
+import { GroupRunner } from './group-services';
 
 /*
  * One store and one session manager per server process, so the write queue and the
@@ -17,7 +18,7 @@ import { GroupStore } from './groups';
  * development server reloads modules; a second manager would lose track of a running
  * client process.
  */
-const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager; __axWorkbenchTerminals?: TerminalManager; __axWorkbenchWork?: WorkService; __axWorkbenchRepositories?: RepositoryService; __axWorkbenchServices?: ServiceManager; __axWorkbenchGroups?: GroupStore };
+const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager; __axWorkbenchTerminals?: TerminalManager; __axWorkbenchWork?: WorkService; __axWorkbenchRepositories?: RepositoryService; __axWorkbenchServices?: ServiceManager; __axWorkbenchGroups?: GroupStore; __axWorkbenchGroupRunner?: GroupRunner };
 
 export function store(): WorkbenchStore {
   shared.__axWorkbenchStore ??= new WorkbenchStore(workbenchHome());
@@ -66,6 +67,12 @@ export function groups(): GroupStore {
     isPersonal: async projectId => Boolean(await store().getProject(projectId)) && !(await work().workProjects()).has(projectId),
   });
   return shared.__axWorkbenchGroups;
+}
+
+/** Starts and stops a group's services together, through the same ServiceManager. */
+export function groupRunner(): GroupRunner {
+  shared.__axWorkbenchGroupRunner ??= new GroupRunner(services());
+  return shared.__axWorkbenchGroupRunner;
 }
 
 /** The local repository index (scan folders, discovered repositories). Local only. */

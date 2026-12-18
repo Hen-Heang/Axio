@@ -1,5 +1,6 @@
 import { spawn as nodeSpawn, spawnSync, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { request as httpRequest } from 'node:http';
 import { createConnection } from 'node:net';
 import { win32 } from 'node:path';
 import { isIdentifier } from '@ax-harness/core';
@@ -8,6 +9,9 @@ import { resolveLaunch, type Launch } from './actions/command';
 import { detectActions, type ActionKind } from './actions/detect';
 import { clientEnvironment, killTree, type Environment } from './providers/process';
 import { checkProjectRoot, sameRoot } from './roots';
+import type { Readiness } from '../readiness';
+
+export { parseReadiness, type Readiness } from '../readiness';
 import type { WorkbenchStore } from './store';
 
 /*
@@ -29,6 +33,20 @@ import type { WorkbenchStore } from './store';
 
 export type ServiceState = 'starting' | 'running' | 'unhealthy' | 'failed' | 'stopping' | 'stopped' | 'finished';
 
+export const MIN_READY_TIMEOUT_MS = 5_000;
+export const MAX_READY_TIMEOUT_MS = 15 * 60_000;
+
+/** One GET on loopback; true when it answers with a status below 500. Redirects are not followed. */
+export const defaultHttpProbe = (port: number, path: string): Promise<boolean> => new Promise(resolve => {
+  const request = httpRequest({ host: '127.0.0.1', port, path, method: 'GET', timeout: 2000, headers: { 'user-agent': 'axio-readiness' } }, response => {
+    response.resume();
+    resolve((response.statusCode ?? 500) < 500);
+  });
+  request.once('timeout', () => { request.destroy(); resolve(false); });
+  request.once('error', () => resolve(false));
+  request.end();
+});
+
 export interface ServiceInfo {
   id: string;
   projectId: string;
@@ -43,6 +61,10 @@ export interface ServiceInfo {
   port: number | null;
   portConfirmed: boolean;
   url: string | null;
+  /** How readiness is judged, and whether it has been. A process alone is never ready. */
+  readiness: Readiness['kind'];
+  ready: boolean;
+  readyAt: string | null;
   startedAt: string;
   endedAt: string | null;
   exitCode: number | null;
@@ -57,6 +79,11 @@ interface Entry {
   stopRequested: boolean;
   candidates: Set<number>;
   timer: NodeJS.Timeout | null;
+  readiness: Readiness;
+  readyTimeoutMs: number;
+  /** For log readiness: whether the text was seen, and the end of the output so far (text split across chunks). */
+  logSeen: boolean;
+  logTail: string;
 }
 
 export type ServiceResult<T> = { ok: true; value: T } | { ok: false; status: number; error: string; existing?: ServiceInfo; url?: string };
@@ -69,6 +96,7 @@ export interface ServiceManagerOptions {
   env?: Environment;
   spawn?: Spawner;
   probe?: Probe;
+  httpProbe?: (port: number, path: string) => Promise<boolean>;
   kill?: (child: ChildProcess) => void;
   now?: () => Date;
   /** How long a service may take to answer on a port before it is called unhealthy. */
@@ -129,6 +157,7 @@ export class ServiceManager {
   private readonly env: Environment;
   private readonly spawn: Spawner;
   private readonly probe: Probe;
+  private readonly httpProbe: (port: number, path: string) => Promise<boolean>;
   private readonly kill: (child: ChildProcess) => void;
   private readonly now: () => Date;
   private readonly readyTimeoutMs: number;
@@ -143,6 +172,7 @@ export class ServiceManager {
     this.env = options.env ?? process.env;
     this.spawn = options.spawn ?? nodeSpawn;
     this.probe = options.probe ?? defaultProbe;
+    this.httpProbe = options.httpProbe ?? defaultHttpProbe;
     this.kill = options.kill ?? killTree;
     this.now = options.now ?? (() => new Date());
     this.readyTimeoutMs = options.readyTimeoutMs ?? 180_000;
@@ -173,7 +203,7 @@ export class ServiceManager {
   }
 
   /** Starts an approved action of a registered project. Nothing in the request chooses what runs. */
-  async start(projectId: unknown, actionId: unknown): Promise<ServiceResult<ServiceInfo>> {
+  async start(projectId: unknown, actionId: unknown, options: { readiness?: Readiness; readyTimeoutMs?: number } = {}): Promise<ServiceResult<ServiceInfo>> {
     if (!isIdentifier(projectId)) return { ok: false, status: 404, error: 'No such project.' };
     if (!isActionId(actionId)) return { ok: false, status: 404, error: 'No such action.' };
     const key = `${projectId}\u0000${actionId}`;
@@ -185,13 +215,13 @@ export class ServiceManager {
     }
     this.pending.add(key);
     try {
-      return await this.startChecked(projectId, actionId);
+      return await this.startChecked(projectId, actionId, options);
     } finally {
       this.pending.delete(key);
     }
   }
 
-  private async startChecked(projectId: string, actionId: string): Promise<ServiceResult<ServiceInfo>> {
+  private async startChecked(projectId: string, actionId: string, options: { readiness?: Readiness; readyTimeoutMs?: number }): Promise<ServiceResult<ServiceInfo>> {
     const project = await this.store.getProject(projectId);
     if (!project) return { ok: false, status: 404, error: 'No such project.' };
     const checked = await checkProjectRoot(project.root, this.store.home, this.platform);
@@ -213,13 +243,19 @@ export class ServiceManager {
     const resolved = await this.resolve(action.program, checked.root, this.platform, this.env);
     if (!resolved.ok) return { ok: false, status: 409, error: resolved.error };
 
+    const readiness = options.readiness ?? { kind: 'port' as const };
+    const readyTimeoutMs = Math.min(MAX_READY_TIMEOUT_MS, Math.max(MIN_READY_TIMEOUT_MS, options.readyTimeoutMs ?? this.readyTimeoutMs));
     const id = `svc-${randomBytes(8).toString('hex')}`;
     const info: ServiceInfo = {
       id, projectId, actionId, kind: action.kind, label: action.label, display: action.display, service: action.service,
       state: action.service ? 'starting' : 'running', port, portConfirmed: false, url: null,
+      readiness: readiness.kind, ready: false, readyAt: null,
       startedAt: this.now().toISOString(), endedAt: null, exitCode: null, message: null,
     };
-    const entry: Entry = { info, child: null, chunks: [], bytes: 0, stopRequested: false, candidates: new Set(port === null ? [] : [port]), timer: null };
+    const entry: Entry = {
+      info, child: null, chunks: [], bytes: 0, stopRequested: false, candidates: new Set(port === null ? [] : [port]), timer: null,
+      readiness, readyTimeoutMs, logSeen: false, logTail: '',
+    };
     this.append(entry, `$ ${action.display}\n  in ${checked.root}\n\n`);
     this.entries.set(id, entry);
     this.trimEnded();
@@ -261,7 +297,13 @@ export class ServiceManager {
   private output(entry: Entry, text: string): void {
     const clean = text.replace(ANSI, '');
     this.append(entry, clean);
-    if (entry.info.service) for (const port of announcedPorts(clean)) entry.candidates.add(port);
+    if (!entry.info.service) return;
+    for (const port of announcedPorts(clean)) entry.candidates.add(port);
+    if (entry.readiness.kind === 'log' && !entry.logSeen) {
+      const seen = entry.logTail + clean;
+      if (seen.includes(entry.readiness.text)) entry.logSeen = true;
+      entry.logTail = seen.slice(-entry.readiness.text.length);
+    }
   }
 
   private append(entry: Entry, text: string): void {
@@ -274,24 +316,54 @@ export class ServiceManager {
     const started = Date.now();
     // Read again after every await: a stop can arrive while a port is being probed.
     const watching = (): boolean => isLive(entry.info.state) && entry.info.state !== 'stopping';
+    const markReady = () => {
+      entry.info = { ...entry.info, ready: true, readyAt: this.now().toISOString(), state: entry.info.state === 'unhealthy' ? 'running' : entry.info.state, message: null };
+    };
     const tick = async () => {
       entry.timer = null;
       if (!watching()) return;
-      for (const port of entry.candidates) {
-        if (await this.probe(port)) {
-          if (!watching()) return;
-          entry.info = { ...entry.info, state: 'running', port, portConfirmed: true, url: `http://localhost:${port}`, message: null };
-          return;
+      if (!entry.info.portConfirmed) {
+        for (const port of entry.candidates) {
+          if (await this.probe(port)) {
+            if (!watching()) return;
+            entry.info = { ...entry.info, state: 'running', port, portConfirmed: true, url: `http://localhost:${port}`, message: null };
+            break;
+          }
         }
       }
-      if (Date.now() - started > this.readyTimeoutMs && entry.info.state === 'starting') {
-        entry.info = { ...entry.info, state: 'unhealthy', message: 'The process is running, but no port answered yet. Check its logs.' };
+      if (!watching()) return;
+      if (!entry.info.ready) {
+        const readiness = entry.readiness;
+        if (readiness.kind === 'port' && entry.info.portConfirmed) markReady();
+        else if (readiness.kind === 'log' && entry.logSeen) markReady();
+        else if (readiness.kind === 'http' && entry.info.portConfirmed && entry.info.port !== null && await this.httpProbe(entry.info.port, readiness.path)) {
+          if (!watching()) return;
+          markReady();
+        }
+      }
+      // A log-ready worker may never open a port; anything else keeps looking for one.
+      if (entry.info.ready && (entry.info.portConfirmed || entry.readiness.kind === 'log' || entry.readiness.kind === 'manual')) return;
+      if (Date.now() - started > entry.readyTimeoutMs && !entry.info.ready && entry.info.message === null) {
+        const why = entry.readiness.kind === 'manual' ? 'Waiting for you to confirm it is ready.'
+          : entry.readiness.kind === 'http' && entry.info.portConfirmed ? `Port ${entry.info.port} answers, but ${entry.readiness.path} has not answered yet. Check its logs.`
+            : entry.readiness.kind === 'log' ? `Its output has not shown "${entry.readiness.text}" yet. Check its logs.`
+              : 'The process is running, but no port answered yet. Check its logs.';
+        entry.info = { ...entry.info, state: entry.info.state === 'starting' ? 'unhealthy' : entry.info.state, message: why };
       }
       entry.timer = setTimeout(() => void tick(), this.pollMs);
       entry.timer.unref?.();
     };
     entry.timer = setTimeout(() => void tick(), this.pollMs);
     entry.timer.unref?.();
+  }
+
+  /** The person confirms a service with manual readiness is ready. Only for one Axio started. */
+  confirmReady(id: string): ServiceResult<ServiceInfo> {
+    const entry = this.entries.get(id);
+    if (!entry) return { ok: false, status: 404, error: 'No such service.' };
+    if (!isLive(entry.info.state) || entry.info.state === 'stopping') return { ok: false, status: 409, error: 'It is not running.' };
+    if (!entry.info.ready) entry.info = { ...entry.info, ready: true, readyAt: this.now().toISOString(), message: null, state: entry.info.state === 'unhealthy' ? 'running' : entry.info.state };
+    return { ok: true, value: { ...entry.info } };
   }
 
   private exited(entry: Entry, code: number | null, signal: NodeJS.Signals | null): void {
@@ -308,7 +380,7 @@ export class ServiceManager {
     if (!isLive(entry.info.state)) return;
     if (entry.timer) clearTimeout(entry.timer);
     entry.timer = null;
-    entry.info = { ...entry.info, state, exitCode: code, endedAt: this.now().toISOString(), message, url: null };
+    entry.info = { ...entry.info, state, exitCode: code, endedAt: this.now().toISOString(), message, url: null, ready: false };
     this.append(entry, `\n[${state}${code === null ? '' : `, exit code ${code}`}]\n`);
   }
 
@@ -347,7 +419,14 @@ export class ServiceManager {
       const ended = await this.waitEnded(entry, 8000);
       if (!ended) return { ok: false, status: 409, error: 'It is still stopping. Try again in a moment.' };
     }
-    return this.start(projectId, actionId);
+    // The same readiness it started with.
+    return this.start(projectId, actionId, { readiness: entry.readiness, readyTimeoutMs: entry.readyTimeoutMs });
+  }
+
+  /** Waits until a service has ended (stopped, failed or finished), up to `timeoutMs`. */
+  async waitStopped(id: string, timeoutMs: number): Promise<boolean> {
+    const entry = this.entries.get(id);
+    return entry ? this.waitEnded(entry, timeoutMs) : true;
   }
 
   private waitEnded(entry: Entry, timeoutMs: number): Promise<boolean> {
