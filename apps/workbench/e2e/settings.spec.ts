@@ -59,8 +59,8 @@ test('Settings opens over the page with Ctrl+, and from the sidebar, traps focus
     expect(inside, `Tab ${step + 1} stays inside Settings`).toBe(true);
   }
 
-  // Only functional sections are listed.
-  await expect(dialog.getByRole('tab')).toHaveText(['General', 'Appearance', 'Connections', 'Terminal', 'AI Providers', 'Shortcuts', 'About']);
+  // Only functional sections are listed; Connections (the company WE-ADP source) only in Work mode.
+  await expect(dialog.getByRole('tab')).toHaveText(['General', 'Appearance', 'Terminal', 'AI Providers', 'Shortcuts', 'About']);
   expect(await axe(page), 'settings dialog').toEqual([]);
 
   // Escape closes it and focus returns to the Settings link.

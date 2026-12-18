@@ -31,6 +31,7 @@ import { recordReadiness, recordReview } from '@/lib/server/work/service';
 import { contextSections } from '@/lib/work/context';
 import { branchSituation } from '@/lib/work/branch';
 import { officialStatusLabel, sourceLabel } from '@/lib/work/view';
+import { reconcile } from '@/lib/work/reconcile';
 import { RequirementText } from '@/components/work/requirement-text';
 import { TrdReview } from '@/components/work/trd-review';
 import { TrdSummary } from '@/components/work/trd-summary';
@@ -40,7 +41,8 @@ import { TaskWorkspaceViews } from '@/components/workspace-views';
 import { WorkspaceHeader } from '@/components/workspace-header';
 import { RecordedOutput, ReviewSummary } from '@/components/workspace-summaries';
 import { TrdChecksPanel, TrdTaskPanel, type DrawerCriterion } from '@/components/work/task-drawer';
-import { resumeIssue, storedIssues } from '@/lib/work/issues';
+import { DrawerIssues } from '@/components/work/drawer-issues';
+import { resumeIssue, storedIssues, type CriterionState } from '@/lib/work/issues';
 import { effectiveState, isResolved } from '@/lib/work/verification';
 import { revisionSince } from '@/lib/work/revisions';
 
@@ -206,6 +208,13 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       const result = trd.local.results[criterion.id];
       return { criterion, state: effectiveState(result, criterion, since[criterion.id], fingerprint), verified: isResolved(result, criterion, since[criterion.id], fingerprint) };
     }) : [];
+  // Every criterion's state for the issue editor, counted the same way as on the TRD page.
+  const issueStates: Record<string, CriterionState> = trd ? Object.fromEntries(trdCriteria.map(criterion => {
+    const result = trd.local.results[criterion.id];
+    if (isResolved(result, criterion, since[criterion.id], fingerprint)) return [criterion.id, 'verified'];
+    const state = effectiveState(result, criterion, since[criterion.id], fingerprint);
+    return [criterion.id, state === 'failed' || state === 'blocked' || state === 'needs-reverify' ? state : 'unverified'];
+  })) : {};
   // The current issue, prepared for a new conversation; the person can preview or leave it out.
   const focus = currentIssue ? {
     title: currentIssue.title,
@@ -305,7 +314,8 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
 
   // Verify, Personal: the checks with their latest results, what changed and the next step
   // first; review, acceptance and handoff stay available under Advanced, unchanged.
-  const personalVerify = project && plan ? (
+  // Only for Personal tasks: a Work TRD's Verify keeps its acceptance criteria and evidence.
+  const personalVerify = personal && project && plan ? (
     <div className="mx-auto grid w-full max-w-4xl min-w-0 gap-6">
       <TaskVerification project={project} taskId={task.id} plan={plan} personal />
       <PersonalVerifySummary
@@ -335,7 +345,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           {project ? <TaskAcceptance taskId={task.id} gates={gates} /> : null}
         </>
       )}
-      {project && plan ? <TaskVerification project={project} taskId={task.id} plan={plan} /> : (
+      {project && plan ? <TaskVerification project={project} taskId={task.id} plan={plan} trd={trd ? { key: trd.key, criteria: trdCriteria.map(criterion => ({ id: criterion.id, text: criterion.expected ?? criterion.text })) } : null} /> : (
         <p className="text-sm text-muted-foreground">The task’s project is no longer registered, so its checks cannot be run here.</p>
       )}
       {trd ? (
@@ -361,8 +371,18 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
           all={trdCriteria}
           verifyHref={`/tasks/${task.id}?view=verify`}
           trdHref={`/work/${trd.key}`}
+          reconciled={trdReadiness && trdReview ? reconcile({ official: trd.remote?.status ?? null, verified: trdReadiness.verified, total: trdReadiness.total, review: trdReview.state, archived: !!trd.local.archivedAt }) : null}
         />
-      ) : (
+      ) : null}
+      {trd && trdCriteria.length ? (
+        <details className="group mt-4 border-t pt-3" data-testid="drawer-issues" open={!currentIssue}>
+          <summary className="cursor-pointer text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {currentIssue ? 'Issues' : 'Group criteria into issues'} <span className="font-normal text-muted-foreground">· optional, local only</span>
+          </summary>
+          <div className="mt-3"><DrawerIssues record={trd} states={issueStates} verifyHref={`/tasks/${task.id}?view=verify`} /></div>
+        </details>
+      ) : null}
+      {trd ? null : (
         <div className="grid gap-5">
           {task.description ? (
             <p className="text-sm leading-relaxed whitespace-pre-wrap">{task.description}</p>

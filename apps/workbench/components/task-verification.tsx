@@ -5,6 +5,8 @@ import type { WorkbenchProject } from '@ax-harness/core';
 import { AttachQualityRun } from './attach-quality-run';
 import { RunQualityGates } from './run-quality-gates';
 import { formatWhen } from '@/lib/format';
+import { projectActions } from '@/lib/server/actions/project-actions';
+import { VerifyChecks, type VerifyTrd } from './verify-checks';
 
 const FRESHNESS: Record<string, string> = {
   current: 'Matches the current clean commit',
@@ -22,11 +24,15 @@ const OUTCOME: Record<string, string> = {
  * recorded result. Results come only from a run record in the project; nothing an
  * assistant said appears here.
  */
-export async function TaskVerification({ project, taskId, plan, personal = false }: { project: WorkbenchProject; taskId: string; plan: QualityPlanView; personal?: boolean }) {
+export async function TaskVerification({ project, taskId, plan, personal = false, trd = null }: { project: WorkbenchProject; taskId: string; plan: QualityPlanView; personal?: boolean; trd?: VerifyTrd | null }) {
   const records = store();
   const read = await readWorktree(project, records.home);
   const attached = await attachedRun(records, project, taskId, read.ok ? read.snapshot : null);
   const run = attached.state === 'attached' ? attached.run : null;
+  // No declaration: suggest the project's own test, build and lint commands, read from its
+  // files as data. Nothing runs here and nothing is written to the repository.
+  const fallback = plan.ok ? null : await projectActions(project, records.home).catch(() => null);
+  const detected = fallback?.ok ? fallback.actions.filter(action => !action.service).length : 0;
   const latest = run ? {
     current: run.current,
     finishedAt: run.record.finishedAt ?? null,
@@ -43,11 +49,20 @@ export async function TaskVerification({ project, taskId, plan, personal = false
     <section aria-labelledby="task-verification-heading" className={`grid min-w-0 gap-4 ${personal ? '' : 'border-t pt-6'}`}>
       <div>
         <h2 id="task-verification-heading" className="text-sm font-semibold">{personal ? 'Project checks' : 'Verification'}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Project checks from the project&rsquo;s <code>.ax/project.yaml</code>. Every check is unrun until a recorded run says otherwise.</p>
+        <p className="mt-1 text-xs text-muted-foreground">{plan.ok
+          ? <>Project checks from the project&rsquo;s <code>.ax/project.yaml</code>. Every check is unrun until a recorded run says otherwise.</>
+          : <>Checks found in the project&rsquo;s own build files. Every check is unrun until you run it here.</>}</p>
       </div>
 
       {!plan.ok ? (
-        <p className="text-sm text-muted-foreground">Unavailable. {plan.message}</p>
+        <div className="grid gap-3" data-testid="checks-fallback">
+          {fallback?.ok ? <VerifyChecks projectId={project.id} trd={trd} /> : <p className="text-sm text-muted-foreground">{fallback ? fallback.error : 'The project folder could not be read.'}</p>}
+          {/* The declaration diagnostics stay available, without leading with them. */}
+          <details className="text-meta text-muted-foreground" data-testid="checks-diagnostics">
+            <summary className="cursor-pointer hover:text-foreground">Advanced: configuration diagnostics</summary>
+            <p className="mt-1">{detected ? 'No AX declaration is used for this project; the checks above come from its build files. ' : ''}{plan.message}</p>
+          </details>
+        </div>
       ) : plan.gates.length === 0 ? (
         <p className="text-sm text-muted-foreground">No applicable project checks.</p>
       ) : (

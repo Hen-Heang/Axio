@@ -206,3 +206,45 @@ test('the task panel and the workspace show the same terminals', async ({ page }
   expect(await count(page, task!.id)).toBe(1);
   await closeAll(page, task!.id);
 });
+
+test('find in a terminal and clear its screen, sending nothing to the shell', async ({ page }) => {
+  const { task } = await seed(page, 'Workspace Find', { task: { title: 'Find task' } });
+  await page.goto(`/terminals?task=${task!.id}`);
+  const ws = workspace(page);
+  await ws.layouts.getByRole('button', { name: 'Single' }).click();
+  await startShell(page);
+  const screen = ws.screens.first();
+  await expect(screen).toContainText('FAKE-SHELL');
+  await page.keyboard.type('needle one');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('needle two');
+  await page.keyboard.press('Enter');
+  await expect(screen).toContainText('fake-shell echo: needle two');
+
+  // Ctrl+Shift+F opens Find instead of reaching the shell.
+  const inputs: string[] = [];
+  page.on('request', request => { if (request.url().includes('/input')) inputs.push(request.postData() ?? ''); });
+  await screen.locator('textarea').focus();
+  await page.keyboard.press('Control+Shift+F');
+  const find = page.getByRole('search', { name: /^Find in / });
+  await expect(find).toBeVisible();
+  await find.getByRole('searchbox', { name: 'Find in terminal output' }).fill('NEEDLE');
+  // Each line appears twice: typed, then echoed.
+  await expect(find.getByRole('status')).toHaveText(/^\d+ of 4$/);
+  await page.keyboard.press('Enter');
+  await expect(find.getByRole('status')).toHaveText(/^\d+ of 4$/);
+  await page.keyboard.press('Escape');
+  await expect(find).toBeHidden();
+  await expect(screen.locator('textarea')).toBeFocused();
+
+  // Clear screen empties this view only; the shell keeps running.
+  await ws.tabs.getByRole('button', { name: 'Actions for Test shell 1' }).click();
+  await page.getByRole('button', { name: /^Clear screen/ }).click();
+  await expect(screen).not.toContainText('needle one');
+  // Focus moving to the find box and back sends the terminal's own focus reports
+  // (ESC [ I / ESC [ O) when the shell asked for them, as any click elsewhere does; no text.
+  const typed = inputs.map(body => (JSON.parse(body) as { data: string }).data).filter(data => data !== '\u001b[I' && data !== '\u001b[O');
+  expect(typed, 'Find and Clear typed nothing into the shell').toEqual([]);
+  expect(await count(page, task!.id)).toBe(1);
+  await closeAll(page, task!.id);
+});

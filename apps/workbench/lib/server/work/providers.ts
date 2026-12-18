@@ -102,9 +102,27 @@ const DEMO: ExternalTask[] = [
       { id: 'AC-02', text: 'The operator sees the error message in Korean' },
     ],
   },
+  {
+    // Completed in WE-ADP while the local evidence is still incomplete and the review is
+    // pending: the two sources disagree, and Axio must show both without reconciling them.
+    provider: 'demo', externalId: 'DEMO-000000-004', title: '[Demo] 공지사항 첨부파일 크기 제한',
+    description: 'Synthetic example completed in WE-ADP. Limit notice attachments to 10 MB.',
+    status: 'DONE', externalProjectId: 'demo-portal', externalProjectName: 'Demo portal',
+    acceptanceCriteria: [
+      { id: 'AC-01', text: 'An attachment over 10 MB is rejected' },
+      { id: 'AC-02', text: 'The size limit message is shown in the browser' },
+      { id: 'AC-03', text: 'Existing attachments still download' },
+    ],
+  },
 ];
 
 const DEMO_REVIEW: Record<string, ExternalReview> = {
+  'DEMO-000000-004': {
+    items: [
+      { criterionId: 'AC-01', verdict: 'PENDING', text: 'An attachment over 10 MB is rejected' },
+      { criterionId: 'AC-02', verdict: 'PENDING', text: 'The size limit message is shown in the browser' },
+    ],
+  },
   'DEMO-000000-003': {
     items: [{ criterionId: 'AC-02', verdict: 'FAIL', text: 'The operator sees the error message in Korean', reason: 'The message was shown in English on the operator screen.' }],
     reworkPrompt: 'Synthetic example: show the Korean message resource on the operator screen.',

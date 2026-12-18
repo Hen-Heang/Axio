@@ -23,7 +23,30 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 export type AccessDecision =
   | { ok: true }
-  | { ok: false; status: 403 | 503; reason: string };
+  | { ok: false; status: 403 | 503; reason: string; signedOut?: true };
+
+/**
+ * Where a tab was when its sign-in ended (Axio restarted with a new secret). Only the
+ * path is kept, in its own cookie; opening the launcher's link then returns there
+ * instead of Home. Not a secret, and never trusted as more than a path inside Axio.
+ */
+export const RETURN_COOKIE = 'axio_return';
+
+/** A path inside Axio to return to, else null: never another site, the API, or the unlock link itself. */
+export function safeReturnPath(value: string | null | undefined): string | null {
+  if (!value || value.length > 512 || !value.startsWith('/') || value.startsWith('//')) return null;
+  if (/[\\\u0000-\u001f\u007f]/.test(value)) return null;
+  let path: string;
+  try {
+    const url = new URL(value, 'http://127.0.0.1');
+    if (url.origin !== 'http://127.0.0.1') return null;
+    path = url.pathname + url.search;
+  } catch {
+    return null;
+  }
+  if (path === '/' || /^\/(unlock|api|_next)(\/|\?|$)/.test(path)) return null;
+  return path;
+}
 
 export interface AccessRequest {
   method: string;
@@ -75,7 +98,7 @@ export function decideAccess(request: AccessRequest, token: string | null): Acce
     return { ok: false, status: 403, reason: 'A change must come from the Axio page itself.' };
   }
   if (!sameSecret(request.cookieToken, token)) {
-    return { ok: false, status: 403, reason: 'Open Axio with the link its launcher printed.' };
+    return { ok: false, status: 403, reason: 'Open Axio with the link its launcher printed.', signedOut: true };
   }
   return { ok: true };
 }

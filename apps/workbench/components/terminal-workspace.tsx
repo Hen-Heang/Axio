@@ -10,7 +10,7 @@ import {
 } from 'react';
 import {
   Check, ChevronDown, CircleStop, Columns2, FolderGit2, Grid2x2, Info, LayoutPanelLeft, Maximize2,
-  MessagesSquare, Minimize2, MoreHorizontal, Pencil, Pin, PinOff, Plus, Rows2, Search, Square, SquareTerminal, X,
+  Eraser, MessagesSquare, Minimize2, MoreHorizontal, Pencil, Pin, PinOff, Plus, Rows2, Search, Square, SquareTerminal, X,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
@@ -19,7 +19,7 @@ import { openAddProject } from '@/components/add-project-dialog';
 import { KeyboardHelp } from '@/components/keyboard-help';
 import { setPreference, usePreference } from '@/components/shell/preferences';
 import { SessionStatusIndicator } from '@/components/session-status-indicator';
-import { TerminalView } from '@/components/terminal-view';
+import { TerminalView, terminalCommand } from '@/components/terminal-view';
 import { terminalStatus } from '@/lib/session-status';
 import { useTaskTerminals, type TerminalSummary } from '@/components/use-task-terminals';
 import { get } from '@/lib/client/api';
@@ -425,6 +425,13 @@ function SessionTab({
           </button>
           <button type="button" className={MENU_ITEM} onClick={() => { setOpen(false); onPin(); }} aria-pressed={pinned}>
             {pinned ? <PinOff className="size-3.5" aria-hidden /> : <Pin className="size-3.5" aria-hidden />}{pinned ? t('terminalWorkspace.unpinItem') : t('terminalWorkspace.pinItem')}
+          </button>
+          {/* Display only: nothing is sent to the shell, and the kept output is redrawn on reopening. */}
+          <button type="button" className={MENU_ITEM} onClick={() => { setOpen(false); terminalCommand(item.id, 'find'); }}>
+            <Search className="size-3.5" aria-hidden />Find in output<span className="ml-auto text-[0.625rem] text-muted-foreground">Ctrl+Shift+F</span>
+          </button>
+          <button type="button" className={MENU_ITEM} onClick={() => { setOpen(false); terminalCommand(item.id, 'clear'); }}>
+            <Eraser className="size-3.5" aria-hidden />Clear screen<span className="ml-auto text-[0.625rem] text-muted-foreground">this view</span>
           </button>
           <button type="button" className={MENU_ITEM} disabled={item.status !== 'running'} onClick={() => { setOpen(false); onStop(); }}>
             <CircleStop className="size-3.5" aria-hidden />{t('terminalWorkspace.stopItem')}<span className="ml-auto text-[0.625rem] text-muted-foreground">{t('terminalWorkspace.keepsOutput')}</span>

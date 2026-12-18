@@ -12,6 +12,7 @@ import { setTheme } from './theme-toggle';
 import { openSettings } from '@/components/settings/settings-dialog';
 import { openAddProject } from '@/components/add-project-dialog';
 import { newSession } from './global-shortcuts';
+import { setMode } from './mode-switch';
 import { goToView } from '@/lib/client/workspace-view';
 
 /*
@@ -48,6 +49,7 @@ function run(entry: PaletteEntry, navigate: (href: string) => void) {
       else root.dataset['sidebar'] = 'collapsed';
       return;
     }
+    case 'mode-work': case 'mode-personal': setMode(entry.action === 'mode-work' ? 'work' : 'personal'); navigate('/'); return;
     case 'view-agent': goToView('agent'); return;
     case 'view-terminal': goToView('terminal'); return;
     case 'view-changes': goToView('changes'); return;

@@ -39,7 +39,7 @@ flowchart LR
 | Git changes of a task | Implemented (earlier) | Changes view |
 | Verification only from a recorded run; stale evidence rejected | Implemented (earlier) | `axio-verification.md` (`tests/verification-revisions.test.ts` case 8) |
 | Continue card on a project page: last conversation, branch, uncommitted files, check result, next step, stale-branch warning | Implemented (V2.8) | `lib/resume.ts`, `components/resume-card.tsx` |
-| Quiet task page: conversation state only in the bar, history menu, New conversation, "Ask anything about this project..." with a Send icon, details drawer put away in Personal | Implemented (V2.8) | see "The task page" below |
+| Quiet task page: conversation state only in the bar, history menu, New conversation, "Ask about this task..." with a Send icon, details drawer put away in Personal | Implemented (V2.8) | see "The task page" below |
 | Honest states: a reply (even "hi") is *Response ready* in grey, never *Completed*, never verification | Implemented (V2.8) | `lib/session-status.ts` (`conversationState`) |
 | A summary of the remaining work kept per task | **Planned** | memory, V2.9 |
 | A terminal for a project without a task | **Planned** | today a terminal belongs to a task |
@@ -60,7 +60,7 @@ flowchart LR
 - **Bar above the conversation:** only the conversation's state (Ready, Running, Waiting for
   your reply, Reconnecting, Response ready, Last turn failed, Stopped), a **history** menu of
   the task's conversations, **New conversation** and More.
-- **Composer:** "Ask anything about this project..." with a Send icon (its accessible name
+- **Composer:** "Ask about this task..." with a Send icon (its accessible name
   says what it does), the assistant and its mode at the left, Stop while Claude Code runs.
   The assistant chosen last (here or on Home) is remembered in this browser, only among
   those connected and turned on; one that is not shows why and a **Settings** button.

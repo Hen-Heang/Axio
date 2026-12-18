@@ -47,6 +47,9 @@ for (const scheme of ['light', 'dark'] as const) {
     await dialog.getByLabel('Project folder').fill('relative');
     await dialog.getByRole('button', { name: 'Add project' }).click();
     await expect(dialog.getByRole('alert')).toBeVisible();
+    // Measure the settled state: the button is dimmed while busy and fades back afterwards.
+    await expect(dialog.getByRole('button', { name: 'Add project' })).toBeEnabled();
+    await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => undefined))));
     expect(await violations(page), `error state (${scheme})`).toEqual([]);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();

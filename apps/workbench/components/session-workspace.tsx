@@ -112,8 +112,8 @@ export interface ConversationFocus {
 
 const COMPOSER = 'mx-auto w-full max-w-[880px] rounded-xl border bg-surface shadow-xs transition-colors focus-within:border-ring/70 focus-within:ring-2 focus-within:ring-ring/30';
 /** The composer's accessible name and its placeholder, for every assistant. */
-const ASK_LABEL = 'Ask anything about this project';
-const ASK_PLACEHOLDER = 'Ask anything about this project...';
+const ASK_LABEL = 'Ask about this task';
+const ASK_PLACEHOLDER = 'Ask about this task...';
 
 const FIELD = 'block max-h-60 min-h-[3.25rem] w-full resize-none border-0 bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed shadow-none outline-none [field-sizing:content] focus-visible:ring-0 placeholder:text-muted-foreground';
 

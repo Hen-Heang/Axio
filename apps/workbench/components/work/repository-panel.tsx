@@ -100,7 +100,7 @@ export function RepositoryPanel({ recordKey, match, named, onChoose, onDone }: {
         <>
           <h2 id={ids.heading} className="text-sm font-medium">No repository connected.</h2>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={onChoose}><Search className="size-4" aria-hidden />Find repository</Button>
+            <Button type="button" size="sm" variant="outline" onClick={onChoose}><Search className="size-4" aria-hidden />Find repository</Button>
             <Button type="button" size="sm" variant="outline" onClick={openAddProject}><Plus className="size-4" aria-hidden />Add repository</Button>
             <Link href="/projects?view=discover" className="inline-flex h-control-compact items-center rounded-md px-2 text-body-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">Discover repositories…</Link>
           </div>

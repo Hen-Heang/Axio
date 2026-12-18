@@ -47,28 +47,34 @@
   --danger-color: #c42b2b;
 
   /* Sizes (px values from the 4-based spacing scale). */
-  --sidebar-width: 228px;
+  --sidebar-width: 248px;
   --header-height: 52px;
   --nav-row: 34px;
   --control-height: 34px;
   --control-height-compact: 30px;
   --input-height: 36px;
+
+  /* Motion: short state changes only; reduced motion turns them off (below). */
+  --motion-fast: 150ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 .dark {
   --app-background: #101113;
-  --sidebar-background: #151619;
-  --surface: #1b1d21;
+  --sidebar-background: #141517;
+  --surface: #191b1f;
   --surface-hover: #22252a;
   --surface-selected: #292d35;
-  --border-subtle: #2c2f35;
-  --text-primary: #e8e9ed;
-  /* 7.6:1 on the app background, 6.2:1 on surface-hover. */
-  --text-secondary: #a1a6b0;
-  /* 7.1:1 on the app background. */
-  --accent-color: #9299ff;
-  --success-color: #54c995;
-  --warning-color: #e3b65b;
-  --danger-color: #f08080;
+  --border-subtle: #2a2d32;
+  /* 16.1:1 on the app background. */
+  --text-primary: #ecedef;
+  /* 7.8:1 on the app background, 6.4:1 on surface-hover. */
+  --text-secondary: #a1a7b0;
+  /* 6.3:1 on the app background, 5.2:1 on surface-hover; dark text on it 6.3:1. */
+  --accent-color: #818cf8;
+  /* 10.8:1, 11.3:1 and 6.8:1 on the app background. */
+  --success-color: #4ade80;
+  --warning-color: #fbbf24;
+  --danger-color: #f87171;
 }
 :root, .dark {
   --background: var(--app-background);

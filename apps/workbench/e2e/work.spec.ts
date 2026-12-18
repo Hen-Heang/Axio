@@ -71,13 +71,14 @@ test('Work mode: connect demo, My TRDs, import, map, verify, open workspace, swi
   await page.getByRole('searchbox', { name: 'Search TRDs' }).fill('DEMO-000000-003');
   await expect(table.getByRole('row')).toHaveCount(2);
   await page.getByRole('searchbox', { name: 'Search TRDs' }).fill('');
-  // Review: DEMO-000000-003 came back with a revision round.
+  // Review: DEMO-000000-003 came back with a revision round; DEMO-000000-004 is DONE with its review pending.
   await page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /^Review/ }).click();
-  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table.getByRole('row')).toHaveCount(3);
   // Overlapping counts are explained where they overlap.
   await expect(page.getByTestId('filter-overlap')).toContainText('Review overlaps Active and Completed');
   await page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /^Completed/ }).click();
-  await expect(page.getByText('No TRD matches.')).toBeVisible();
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table.getByRole('row').nth(1)).toContainText('DEMO-000000-004');
   await page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: /^All/ }).click();
   await page.screenshot({ path: join(SHOTS, 'my-trds.png') });
   await axe(page, 'My TRDs');
@@ -199,6 +200,14 @@ test('Work mode: connect demo, My TRDs, import, map, verify, open workspace, swi
   await taskDetails(page, 'Task');
   await expect(page.getByTestId('drawer-next')).toContainText('Next:');
   await expect(page.getByTestId('drawer-requirement')).not.toHaveAttribute('open', '');
+  // Issues are managed in the drawer too: moving to the next issue keeps the workspace.
+  const drawerIssues = page.getByTestId('drawer-issues');
+  await drawerIssues.locator('summary').click();
+  await expect(drawerIssues.getByTestId('issues')).toContainText('Regression');
+  const before = await page.getByRole('heading', { name: /^Issue: / }).textContent();
+  await drawerIssues.getByTestId('next-issue').click();
+  await expect(page.getByRole('heading', { name: /^Issue: / })).not.toHaveText(before ?? '');
+  await expect(page).toHaveURL(taskUrl);
   // The current issue is prepared for a new conversation, with a preview, and can be left out.
   const issueContext = page.getByTestId('issue-context');
   await expect(issueContext).toBeVisible();

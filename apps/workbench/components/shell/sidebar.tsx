@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Suspense, type MouseEvent } from 'react';
+import { Suspense, useId, type MouseEvent } from 'react';
 import { Activity, ClipboardList, FolderGit2, History, House, Plus, Search, Settings, SquareTerminal, type LucideIcon } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { openSettings } from '@/components/settings/settings-dialog';
@@ -24,13 +24,13 @@ interface Item {
 }
 
 /*
- * The sidebar, top to bottom: New session and Search; Home, Running (services and
- * commands Axio started) and Terminal (the terminal workspace, reopening the task you
- * were on); then Projects, with an Add project
- * button beside the heading and a menu on each project, and with each
+ * The sidebar, top to bottom: New session and Search; Workspace (Home, or My TRDs in
+ * Work mode, and Running: services and commands Axio started); then Projects, with an
+ * Add project button beside the heading and a menu on each project, and with each
  * project's tasks and, under each task, its AI sessions and running terminals, so every
  * session appears in one place; then terminals that stopped recently. At the bottom:
- * History (past AI conversations) and Settings, which opens over the current screen.
+ * Terminal (the terminal workspace, reopening the task you were on), History (past AI
+ * conversations) and Settings, which opens over the current screen.
  *
  * Every task is listed under its project, and all of them on /tasks, reached from Home's
  * "View all" and from Search. The Prompt Library and the engineering reference are
@@ -92,6 +92,8 @@ export function SidebarNav() {
   const mode = useMode();
   const { services } = useServices();
   const runningCount = services?.filter(service => isLive(service.state)).length ?? 0;
+  const workspaceId = useId();
+  const terminal = MAIN.find(item => item.href === '/terminals');
   // Work mode's Home is My TRDs; a new session there starts from a TRD, not a blank composer.
   const main = mode === 'work'
     ? [{ ...MAIN[0]!, label: 'My TRDs', Icon: ClipboardList, title: 'My TRDs: your assigned WE-ADP tasks', match: (path: string) => path === '/' || path.startsWith('/work/') }, ...MAIN.slice(1)]
@@ -127,13 +129,16 @@ export function SidebarNav() {
           <kbd className="rounded border border-sidebar-border px-1 text-[10px] text-muted-foreground collapsed:hidden" aria-hidden>⌘K</kbd>
         </button>
       </div>
-      <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
-        <ul className="mb-4 grid grid-cols-1 gap-0.5">
-          {main.map(item => (
-            // Workspace keeps the task (or project) of the page it is clicked from, else the last one used.
-            <NavItem key={item.label} item={item.href === '/terminals' ? { ...item, href: terminalHref(pathname) } : item} pathname={pathname} {...(item.href === '/running' ? { count: runningCount } : {})} />
-          ))}
-        </ul>
+      {/* relative: screen-reader-only labels (absolutely positioned) scroll with the list instead of stretching the page. */}
+      <nav aria-label="Main" className="relative min-h-0 flex-1 overflow-y-auto px-3 py-2">
+        <section aria-labelledby={workspaceId} className="mb-4">
+          <h2 id={workspaceId} className="mb-1 flex h-7 items-center pl-2 text-xs font-medium tracking-wide text-muted-foreground uppercase collapsed:sr-only">Workspace</h2>
+          <ul className="grid grid-cols-1 gap-0.5">
+            {main.filter(item => item.href !== '/terminals').map(item => (
+              <NavItem key={item.label} item={item} pathname={pathname} {...(item.href === '/running' ? { count: runningCount } : {})} />
+            ))}
+          </ul>
+        </section>
         <Suspense fallback={null}>
           <ProjectTree />
         </Suspense>
@@ -143,6 +148,8 @@ export function SidebarNav() {
       </nav>
       <div className="grid grid-cols-1 gap-0.5 border-t border-sidebar-border px-3 py-2 collapsed:justify-items-center collapsed:px-0">
         <ul className="grid grid-cols-1 gap-0.5" aria-label="More">
+          {/* The terminal workspace keeps the task (or project) of the page it is opened from, else the last one used. */}
+          {terminal ? <NavItem item={{ ...terminal, href: terminalHref(pathname) }} pathname={pathname} /> : null}
           <NavItem item={HISTORY} pathname={pathname} />
           <NavItem item={SETTINGS} pathname={pathname} onClick={openSettingsDialog} />
         </ul>

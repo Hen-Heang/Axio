@@ -14,7 +14,10 @@ test('the sidebar lists only screens that exist, with New session first', async 
   const nav = page.getByRole('navigation', { name: 'Main' });
   const sidebar = page.getByRole('complementary', { name: 'Axio' });
   await expect(sidebar.getByRole('link', { name: 'New session' })).toHaveAttribute('href', '/?new=1');
-  for (const name of ['Home', 'Terminal']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
+  // Terminal sits at the bottom with History and Settings, outside the main list.
+  await expect(nav.getByRole('link', { name: 'Terminal', exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole('list', { name: 'More' }).getByRole('link', { name: 'Terminal', exact: true })).toBeVisible();
   // Every task is under its project, and all of them on /tasks (Home's View all, Search).
   for (const name of ['Workspace', 'Tasks']) await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'Projects', exact: true })).toHaveAttribute('href', '/projects');
@@ -222,7 +225,7 @@ test('Settings resets the layout without touching drafts or the theme, and lists
 
   // Change the layout, the theme and a draft.
   await page.goto(`/tasks/${task!.id}?session=${session.id}`);
-  await page.getByLabel('Ask anything about this project').fill('Draft kept across a reset');
+  await page.getByLabel('Ask about this task').fill('Draft kept across a reset');
   await page.getByRole('complementary', { name: 'Task details' }).getByRole('tab', { name: 'Review' }).click();
   await page.getByRole('button', { name: 'Hide task details' }).click();
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
@@ -251,7 +254,7 @@ test('Settings resets the layout without touching drafts or the theme, and lists
   await page.getByRole('button', { name: 'Show task details' }).click();
   await expect(page.locator('#task-details')).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Task details' }).getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByLabel('Ask anything about this project')).toHaveValue('Draft kept across a reset');
+  await expect(page.getByLabel('Ask about this task')).toHaveValue('Draft kept across a reset');
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   await chooseTheme(page, 'System');
 });

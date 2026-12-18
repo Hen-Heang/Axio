@@ -45,9 +45,10 @@ test('a label that starts with the query ranks first', () => {
 });
 
 test('nothing in the palette starts a session or changes a record', () => {
-  for (const entry of paletteEntries(index, engineering, { onTaskPage: true })) {
+  // Switching mode changes which records are shown, never a record.
+  for (const entry of paletteEntries({ ...index, mode: 'work', trds: [{ key: 'demo--1', externalId: 'TRD-000000-001', title: 'Demo TRD', status: 'RUNNING', workspace: 't1' }] }, engineering, { onTaskPage: true })) {
     if (entry.href) assert.ok(entry.href.startsWith('/') && !entry.href.startsWith('//'), `${entry.id} stays on this app`);
-    else assert.match(entry.action ?? '', /^(add-project|open-settings|theme-(system|light|dark)|toggle-sidebar|toggle-task-panel|view-(agent|terminal|changes|verify))$/, `${entry.id} only changes the display`);
+    else assert.match(entry.action ?? '', /^(add-project|open-settings|theme-(system|light|dark)|toggle-sidebar|toggle-task-panel|view-(agent|terminal|changes|verify)|mode-(work|personal))$/, `${entry.id} only changes the display`);
     // Opening Settings changes nothing by itself; Claude Code is switched on only by a click inside it.
     // Add project only opens its dialog; the project is added when the person confirms there.
   }
@@ -89,4 +90,25 @@ test('Add project, New session and Terminal are commands', () => {
   assert.equal(fresh.href, '/?new=1', 'New session lands on Home with the composer focused');
   assert.equal(searchPalette(entries, 'add project')[0]?.entries[0]?.id, 'cmd:add-project');
   assert.equal(searchPalette(entries, 'terminal')[0]?.entries[0]?.id, 'cmd:terminals');
+});
+
+test('in Work mode TRDs are searchable by ID or title, and a TRD with a workspace resumes it', () => {
+  const work: PaletteIndex = {
+    ...index, mode: 'work',
+    trds: [
+      { key: 'demo--001', externalId: 'DEMO-000000-001', title: '엑셀 다운로드 2차 인증 검증', status: 'RUNNING', workspace: 't1' },
+      { key: 'demo--002', externalId: 'DEMO-000000-002', title: '가맹점 목록 검색 조건 추가', status: 'WAIT', workspace: null },
+    ],
+  };
+  const found = paletteEntries(work, [], { onTaskPage: false });
+  const byId = searchPalette(found, 'DEMO-000000-002');
+  assert.equal(byId[0]!.group, 'TRDs');
+  assert.equal(byId[0]!.entries[0]!.href, '/work/demo--002', 'no workspace yet: the requirements open');
+  const resume = searchPalette(found, '엑셀').find(section => section.group === 'TRDs')!.entries;
+  assert.deepEqual(resume.map(entry => entry.href), ['/tasks/t1', '/work/demo--001'], 'resume first, the requirements one step away');
+  assert.ok(found.some(entry => entry.action === 'mode-personal' && entry.label === 'Switch to Personal'));
+  assert.ok(!found.some(entry => entry.action === 'mode-work'), 'only the switch to the other mode');
+  const personal = paletteEntries({ ...index, mode: 'personal' }, [], { onTaskPage: false });
+  assert.ok(!personal.some(entry => entry.group === 'TRDs'), 'Personal mode lists no TRDs');
+  assert.ok(personal.some(entry => entry.action === 'mode-work'));
 });

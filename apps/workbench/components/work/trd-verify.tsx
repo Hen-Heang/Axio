@@ -256,7 +256,7 @@ export function TrdVerify({ record, readiness, worktree, focus, issue }: {
         </div>
       ) : null}
 
-      <JunitImport recordKey={record.key} criteria={criteria} />
+      <JunitImport recordKey={record.key} criteria={criteria} projectId={record.local.projectId} />
 
       <div role="group" aria-label="Show criteria" className="flex flex-wrap gap-1">
         {issue ? (
