@@ -158,11 +158,11 @@ export function GroupServices({ group, runChoices }: { group: GroupView; runChoi
               <li key={member.projectId} data-service-member={member.projectId} className="grid gap-2 px-3 py-2.5">
                 <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                    <StatusIndicator tone={word.tone} className="w-28 shrink-0">{word.label}</StatusIndicator>
+                    <StatusIndicator tone={word.tone} className="min-w-28 shrink-0">{word.label}</StatusIndicator>
                     <span className="grid min-w-0 gap-0.5">
                       <span className="truncate text-sm font-medium">{member.name}</span>
                       <span className="truncate text-xs text-muted-foreground">
-                        {choice ? <span className="font-mono">{choice.display}</span> : member.service?.actionId ? 'Its command is no longer offered or approved.' : 'Choose its run command in Settings.'}
+                        {choice ? <span className="font-mono">{choice.display}</span> : member.service?.actionId ? 'Its command is no longer offered or approved.' : 'No run command yet: choose one in its service settings.'}
                         {member.service?.actionId ? ` · ${readinessText(member.service.readiness)}` : ''}
                         {waitsOn.length ? ` · after ${waitsOn.join(', ')}` : ''}
                       </span>

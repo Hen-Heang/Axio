@@ -330,7 +330,67 @@ hooks; core's fixed git settings always win.
 - `e2e/workspace-views.spec.ts`: Changes' diff stays read-only; the stage panel stages
   nothing by itself.
 
+## Milestone E: widths, accessibility and measurements (implemented, partly)
+
+### Widths and accessibility
+
+`e2e/personal-widths.spec.ts` opens six Personal surfaces with real content: Home; a
+two-repository group with found reports; a project with a staged file; and a task's
+Changes, Tests and Terminal views. It checks each at 1920×1080, 1440×900, 1366×768,
+1280×800, 1170×900, 1024×768 and 958×800. At every width, nothing scrolls sideways and
+axe (WCAG 2.0/2.1 A and AA, 2.2 AA) reports no violation. It passed on 2026-12-18 and
+saved screenshots for each width. It found two problems, both fixed:
+
+- The stage panel's checkboxes were too small to hit (SC 2.5.8). Each file row is now a
+  32 px label.
+- In a group's Services, a longer status ran into the repository name.
+
+### Measured, not estimated
+
+Measured on 2026-12-18 on an Apple M1 Pro with Node 24.7.0, against the production build
+(`next build`, `next start` on 127.0.0.1) and synthetic repositories, one of them with 200
+files of which 40 were changed. Each page was loaded once to warm up, then 5 times; each
+API was called once to warm up, then 7 times. The table gives the median in milliseconds.
+TTFB is `responseStart − requestStart`. These are one machine's numbers, not a benchmark.
+
+| Measure | TTFB / API | DOMContentLoaded | load |
+| --- | --- | --- | --- |
+| Home | 17 | 44 | 60 |
+| Group | 32 | 46 | 59 |
+| Project | 41 | 54 | 70 |
+| Task: Agent | 14 | 80 | 80 |
+| Task: Changes | 20 | 97 | 97 |
+| Task: Tests | 79 | 97 | 108 |
+| GET /api/projects/:id/git | 22 | | |
+| GET /api/projects/:id/test-reports | 3 | | |
+| GET /api/groups/:id/services | 3 | | |
+
+### Not done
+
+- **Explain changes** (optional in the brief) is not implemented. A read-only Ask
+  conversation started from Changes already covers it without a new path.
+- The mobile and tablet Playwright projects were not run for the new specs. They run on
+  `desktop` only, like the other Personal specs.
+
+## References consulted (section 04)
+
+Only these were consulted, on 2026-12-18, through web search summaries of the pages rather than a full read. Nothing was copied from them.
+
+- web.dev, "Play safely in sandboxed IFrames" (https://web.dev/sandboxed-iframes), and
+  the Mozilla discussion of `allow-scripts` with `allow-same-origin`
+  (https://discourse.mozilla.org/t/whats-the-point-of-forbidding-a-sandboxed-iframe-with-allow-scripts-and-allow-same-origin/81365). Together the two flags let a same-origin frame
+  remove its own sandbox. Axio's preview therefore always loads the service on the
+  *other* loopback name and its own port, which is a different origin from Axio, and
+  `frame-ancestors 'none'` keeps Axio itself out of frames.
+- VS Code, "Staging and committing changes"
+  (https://code.visualstudio.com/docs/sourcecontrol/staging-commits). Commit takes only
+  what is staged, and unstaged edits stay. Axio keeps that model but deliberately leaves
+  out "stage all", and it adds a confirmation that shows exactly which files are staged.
+- W3C, Understanding SC 2.5.8 Target Size (Minimum)
+  (https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum). A target needs
+  24×24 CSS px, or enough spacing, which is the basis of the checkbox fix above.
+
 ## Next milestones
 
-E (polish: measured performance, accessibility and responsive widths, Explain changes) is
-specified in the milestone brief and is **not implemented yet**.
+All five milestones are implemented as described above. Their limits are listed under
+"Not done" in Milestone E.

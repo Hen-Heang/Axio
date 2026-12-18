@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ENGINEERING_ROUTES } from './engineering-routes';
-import { ORIGIN, seed, taskDetails, unlock } from './support';
+import { noSidewaysScroll, ORIGIN, seed, taskDetails, unlock } from './support';
 
 /**
  * Every screen at every width: the page never scrolls sideways, and nothing pokes out
@@ -8,26 +8,6 @@ import { ORIGIN, seed, taskDetails, unlock } from './support';
  * path, a long title and Korean text are used on purpose, because those are what break
  * layouts.
  */
-async function noSidewaysScroll(page: Page, label: string) {
-  const result = await page.evaluate(() => {
-    const root = document.documentElement;
-    const contained = (element: Element) => {
-      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-        const overflowX = getComputedStyle(parent).overflowX;
-        if (overflowX === 'auto' || overflowX === 'scroll' || overflowX === 'hidden') return true;
-      }
-      return false;
-    };
-    const escapees = [...document.querySelectorAll('body *')]
-      .filter(element => element.getBoundingClientRect().right > root.clientWidth + 1 && !contained(element))
-      .map(element => `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 40)}`)
-      .slice(0, 5);
-    return { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth, escapees };
-  });
-  expect(result.scrollWidth, `${label} scrolls sideways`).toBeLessThanOrEqual(result.clientWidth + 1);
-  expect(result.escapees, `${label} has content outside the viewport`).toEqual([]);
-}
-
 test('every screen fits the viewport', async ({ page }, info) => {
   await unlock(page);
   const name = `Responsive ${info.project.name} service with a deliberately long display name`;

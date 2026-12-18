@@ -152,3 +152,24 @@ export async function openAdvanced(page: Page): Promise<void> {
   if ((await advanced.getAttribute('open')) === null) await advanced.locator('summary').click();
   await expect(advanced).toHaveAttribute('open', '');
 }
+
+/** The page never scrolls sideways, and nothing pokes out unless it sits in its own scroll container. */
+export async function noSidewaysScroll(page: Page, label: string) {
+  const result = await page.evaluate(() => {
+    const root = document.documentElement;
+    const contained = (element: Element) => {
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const overflowX = getComputedStyle(parent).overflowX;
+        if (overflowX === 'auto' || overflowX === 'scroll' || overflowX === 'hidden') return true;
+      }
+      return false;
+    };
+    const escapees = [...document.querySelectorAll('body *')]
+      .filter(element => element.getBoundingClientRect().right > root.clientWidth + 1 && !contained(element))
+      .map(element => `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 40)}`)
+      .slice(0, 5);
+    return { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth, escapees };
+  });
+  expect(result.scrollWidth, `${label} scrolls sideways`).toBeLessThanOrEqual(result.clientWidth + 1);
+  expect(result.escapees, `${label} has content outside the viewport`).toEqual([]);
+}
