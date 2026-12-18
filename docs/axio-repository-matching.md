@@ -137,4 +137,5 @@ does not exist) registers nothing.
 | A repository is missing from the list | It is deeper than four levels, inside a skipped folder (`node_modules`, `build`, `target`, `.idea`…), or reached through a link. Add its parent folder. |
 | The suggestion is wrong | *Choose another*; it will not be suggested again for that TRD. |
 | *Needs attention: confirm again* | The folder now holds a different repository (its remote changed). Check it, then confirm or choose another. |
+| *Folder missing: moved or deleted.* on a Discovered row | Click its bin icon to remove it from the list (only Axio's index changes; a folder that still exists is refused), or *Refresh index*, which drops every gone folder when the scan completes. |
 | *Same name as another repository* | Two folders share a name. Check the path before connecting. |

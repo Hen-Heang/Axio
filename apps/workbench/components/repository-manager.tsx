@@ -137,6 +137,16 @@ function RepositoryItem({ row, issue, mode, onChanged }: { row: ManagedRepositor
     else setError(reply.error);
   }
 
+  /** A discovered repository whose folder is gone: drops it from the index only. */
+  async function forget() {
+    setBusy(true);
+    setError(null);
+    const reply = await send('POST', '/api/repositories', { action: 'forget-missing', id: row.repositoryId });
+    setBusy(false);
+    if (reply.ok) onChanged();
+    else setError(reply.error);
+  }
+
   const name = row.projectId ? (
     // A registered project's whole summary (name, open tasks, path) is one link, as before.
     <Link href={`/projects/${row.projectId}`} className="grid min-w-0 flex-1 basis-60 rounded-sm outline-none hover:[&>span:first-child]:underline focus-visible:ring-2 focus-visible:ring-ring">
@@ -161,6 +171,10 @@ function RepositoryItem({ row, issue, mode, onChanged }: { row: ManagedRepositor
           <CopyButton value={row.root} label={`Copy path of ${row.name}`} />
           {row.projectId ? (
             <Button type="button" size="icon-sm" variant="ghost" onClick={() => setRemoving(true)} aria-label={`Remove ${row.name} from Axio`} title="Remove from Axio">
+              <Trash2 aria-hidden />
+            </Button>
+          ) : row.repositoryId && row.missing ? (
+            <Button type="button" size="icon-sm" variant="ghost" onClick={forget} disabled={busy} aria-label={`Remove ${row.name} from the list`} title="Remove from the list (the folder is already gone)">
               <Trash2 aria-hidden />
             </Button>
           ) : null}

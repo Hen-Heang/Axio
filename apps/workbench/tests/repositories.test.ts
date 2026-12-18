@@ -213,6 +213,33 @@ test('connecting a discovered repository registers it once; a repeated scan does
   assert.equal((await repos.connect(index.repositories[0]!.id, 'personal', () => true)).ok, false, 'a Work repository cannot be connected from Personal mode');
 });
 
+test('a discovered repository whose folder is gone can be removed from the list; one still on disk cannot', async () => {
+  const { repos } = await services();
+  const scan = folder();
+  const gone = await fakeRepo(join(scan, 'gone-repo'));
+  await fakeRepo(join(scan, 'kept-repo'));
+  await repos.addScanFolder(scan, 'work');
+  await repos.discover('work');
+  const byName = async (name: string) => (await repos.read()).repositories.find(entry => entry.name === name)!;
+  const kept = await byName('kept-repo');
+  const missing = await byName('gone-repo');
+
+  const refused = await repos.forgetMissing(kept.id, 'work');
+  assert.equal(refused.ok, false);
+  assert.equal(!refused.ok && refused.status, 409, 'a folder that still exists is not removed');
+
+  await rm(gone, { recursive: true, force: true });
+  assert.equal((await repos.forgetMissing(missing.id, 'personal')).ok, false, 'another mode cannot remove a Work entry');
+  assert.equal((await repos.forgetMissing(42, 'work')).ok, false);
+  assert.ok((await repos.forgetMissing(missing.id, 'work')).ok);
+  const after = await repos.read();
+  assert.deepEqual(after.repositories.map(entry => entry.name), ['kept-repo']);
+  assert.equal(after.scanFolders.length, 1, 'the scan folder stays');
+  assert.ok(existsSync(join(scan, 'kept-repo')), 'nothing on disk is touched');
+  const again = await repos.forgetMissing(missing.id, 'work');
+  assert.equal(!again.ok && again.status, 404);
+});
+
 // ---- review findings (V2.6): mode leaks, half-registered projects, links out ----
 
 test('a folder registered as Personal is never offered, shown or moved by a Work scan', async () => {
