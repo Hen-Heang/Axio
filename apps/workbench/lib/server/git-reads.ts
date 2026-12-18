@@ -11,7 +11,7 @@ import { gitClient, type GitClient } from '@ax-harness/core';
  * session's baseline, a quality run's before and after) uses its own fresh client.
  */
 
-const SHARED_OPS = new Set(['toplevel', 'head', 'current-branch', 'remotes', 'remote-url', 'remote-mirror', 'remote-head', 'status', 'git-dir']);
+const SHARED_OPS = new Set(['toplevel', 'head', 'current-branch', 'remotes', 'remote-url', 'remote-mirror', 'remote-head', 'status', 'status-branch', 'git-dir']);
 /** How long a finished answer is reused. Short: it only spans one page and its requests. */
 export const DISPLAY_TTL_MS = 1500;
 const MAX_ENTRIES = 200;

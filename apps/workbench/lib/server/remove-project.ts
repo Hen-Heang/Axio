@@ -23,6 +23,8 @@ export interface RemoveProjectDeps {
   forgetTrds: (projectId: string) => Promise<number>;
   /** Drops the project's action approvals. */
   forgetApprovals: (projectId: string) => Promise<void>;
+  /** Takes the repository out of any Personal project group; the folder is untouched. */
+  forgetGroups?: (projectId: string) => Promise<void>;
   /** Waits between checks that stopped services have ended. */
   sleep?: (ms: number) => Promise<void>;
 }
@@ -58,5 +60,6 @@ export async function removeProject(deps: RemoveProjectDeps, id: string, options
   if (!removed.ok) return { ok: false, status: removed.error.code === 'not-found' ? 404 : 500, error: removed.error.message };
   const trds = await deps.forgetTrds(id);
   await deps.forgetApprovals(id);
+  await deps.forgetGroups?.(id);
   return { ok: true, value: { project: removed.value, tasks: tasks.length, trds, closedTerminals: options.closeRunning ? terminals.length : 0, stoppedServices: options.closeRunning ? services.length : 0 } };
 }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { readBounded } from '../store';
 
 /*
@@ -111,6 +111,21 @@ async function isFile(file: string): Promise<boolean> {
   }
 }
 
+/** A folder inside the root reached without following a link at any level. */
+async function isRealFolder(root: string, folder: string): Promise<boolean> {
+  let current = folder;
+  while (current.length > root.length) {
+    try {
+      const info = await lstat(current);
+      if (info.isSymbolicLink() || !info.isDirectory()) return false;
+    } catch {
+      return false;
+    }
+    current = dirname(current);
+  }
+  return current === root;
+}
+
 function digestOf(...parts: (string | null | undefined)[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
@@ -129,6 +144,10 @@ function packageManager(declared: unknown, locks: { pnpm: boolean; yarn: boolean
 function nodeFramework(pkg: Record<string, unknown>): string | null {
   const deps = { ...(pkg['dependencies'] as Record<string, unknown> | undefined), ...(pkg['devDependencies'] as Record<string, unknown> | undefined) };
   if ('next' in deps) return 'Next.js';
+  if ('nuxt' in deps) return 'Nuxt';
+  if ('@angular/core' in deps) return 'Angular';
+  if ('@sveltejs/kit' in deps) return 'SvelteKit';
+  if ('vue' in deps) return 'Vue';
   if ('vite' in deps) return 'Vite';
   if ('react-scripts' in deps) return 'Create React App';
   if ('@nestjs/core' in deps) return 'NestJS';
@@ -192,8 +211,19 @@ async function detectGradle(root: string, platform: NodeJS.Platform, result: Det
   const wrapperName = windows ? 'gradlew.bat' : 'gradlew';
   const wrapper = await isFile(join(root, wrapperName));
   const properties = await readSmall(join(root, 'gradle', 'wrapper', 'gradle-wrapper.properties'));
-  const springBoot = /org\.springframework\.boot/.test(build ?? '');
+  const modules = settings ? gradleModules(settings) : [];
+  // The Boot plugin often sits in one module's build file, not the root's. Only literal
+  // module names from settings are read, each a small file at a path built from them.
+  let springBoot = /org\.springframework\.boot/.test(build ?? '');
+  for (const modulePath of modules.slice(0, 12)) {
+    if (springBoot) break;
+    const folder = join(root, ...modulePath.split(':').filter(Boolean));
+    if (!(await isRealFolder(root, folder))) continue;
+    const moduleBuild = (await readSmall(join(folder, 'build.gradle.kts'))) ?? (await readSmall(join(folder, 'build.gradle')));
+    springBoot = /org\.springframework\.boot/.test(moduleBuild ?? '');
+  }
   result.found.push(`${springBoot ? 'Spring Boot, ' : ''}Gradle${wrapper ? ' wrapper' : ''}`);
+  if (modules.length > 0) result.found.push(`Gradle multi-module (${modules.length} module${modules.length === 1 ? '' : 's'})`);
   const file = wrapper ? wrapperName : 'gradle';
   const typed = wrapper ? (windows ? 'gradlew.bat' : './gradlew') : 'gradle';
   const tasks: { kind: ActionKind; task: string; label: string; service: boolean }[] = [
@@ -245,6 +275,8 @@ async function detectMaven(root: string, platform: NodeJS.Platform, result: Dete
   const properties = await readSmall(join(root, '.mvn', 'wrapper', 'maven-wrapper.properties'));
   const springBoot = /spring-boot/.test(pom);
   result.found.push(`${springBoot ? 'Spring Boot, ' : ''}Maven${wrapper ? ' wrapper' : ''}`);
+  const mavenModules = [...(pom.match(/<modules>([\s\S]*?)<\/modules>/)?.[1] ?? '').matchAll(/<module>\s*([^<\s]+)\s*<\/module>/g)].length;
+  if (mavenModules > 0) result.found.push(`Maven multi-module (${mavenModules} module${mavenModules === 1 ? '' : 's'})`);
   const file = wrapper ? wrapperName : 'mvn';
   const typed = wrapper ? (windows ? 'mvnw.cmd' : './mvnw') : 'mvn';
   const goals: { kind: ActionKind; goal: string; label: string; service: boolean }[] = [
@@ -279,6 +311,7 @@ export async function detectActions(root: string, platform: NodeJS.Platform = pr
   if (await isFile(join(root, 'compose.yaml')) || await isFile(join(root, 'docker-compose.yml'))) {
     result.found.push('Docker Compose (not started by Axio)');
   }
+  if (await isFile(join(root, 'Dockerfile'))) result.found.push('Dockerfile (not built by Axio)');
   // Two build systems can both offer a "Run": keep the ids distinct, they already are.
   return result;
 }
