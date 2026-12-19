@@ -101,7 +101,7 @@ This is the boundary most easily overstated, so it is stated exactly.
   profile, passing a gate, authorizing a tool, executing an agent, or approving a
   deployment. `ax validate`, `ax doctor` and `ax init` execute nothing; detection
   reads manifests as text and never evaluates them.
-- **Agents do not run.** Eight roles and ten procedures exist as definitions. A role
+- **Agents do not run.** Eight roles and eleven procedures exist as definitions. A role
   is a role. Defining several implies no parallel execution and provides none.
 - **The database contract has no connector behind it.** The matrix, the
   metadata-only ceiling and the tool-call boundary all decide; none of them opens a

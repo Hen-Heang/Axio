@@ -40,6 +40,8 @@ development server through the same launcher.
 
 ## Working on a task
 
+Workflow commands: type `/` in Home's composer to start a task with `/ax-task`, `/ax-debug`, `/ax-review`, `/ax-test`, `/ax-ui`, `/ax-doc`, `/ax-finish` or `/ax-init`; see [axio-workflows.md](axio-workflows.md).
+
 1. **Describe and start.** On Home, type or paste the task: the first line becomes
    its name and the rest its details. Choose the project and the kind of work
    (Investigate, Plan, Review, Verify, Handoff), which only picks a suggested template

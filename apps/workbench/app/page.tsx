@@ -14,7 +14,7 @@ import { groups, pageAccess, store, work } from '@/lib/server/context';
 import { myProjects } from '@/lib/server/my-projects';
 import { MyProjects } from '@/components/my-projects';
 import { NewGroupButton } from '@/components/new-group-dialog';
-import { providerStatus, templateSummaries } from '@/lib/server/workspace';
+import { providerStatus, templateSummaries, workflowSummaries } from '@/lib/server/workspace';
 import { trdRow } from '@/lib/server/work/rows';
 import { groupContext } from '@/lib/server/group-context';
 import { pageFilter } from '@/lib/server/work/scope';
@@ -91,7 +91,7 @@ function ContinueList({ entries }: { entries: FeedEntry[] }) {
  * they were working on. Everything listed is derived from the records; nothing here is
  * stored.
  */
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ project?: string | string[]; template?: string | string[]; new?: string | string[]; group?: string | string[] }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ project?: string | string[]; template?: string | string[]; new?: string | string[]; group?: string | string[]; workflow?: string | string[] }> }) {
   const access = await pageAccess();
   if (!access.ok) return <Denied reason={access.reason} />;
 
@@ -146,7 +146,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         ) : (
           <>
             <HomeComposer
-              key={`${chosenProject ?? 'default'}:${chosenTemplate ?? ''}:${context?.groupId ?? ''}`}
+              key={`${chosenProject ?? 'default'}:${chosenTemplate ?? ''}:${context?.groupId ?? ''}:${typeof params.workflow === 'string' ? params.workflow : ''}`}
               groupContext={context}
               projects={projects.map(({ id, name }) => ({ id, name }))}
               defaultProjectId={chosenProject ?? latestProject}
@@ -155,6 +155,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               initialTemplateId={chosenTemplate}
               templates={templates}
               providers={providers}
+              workflows={workflowSummaries()}
+              initialWorkflow={typeof params.workflow === 'string' ? params.workflow : null}
             />
 
             {feed.attention.length > 0 ? (

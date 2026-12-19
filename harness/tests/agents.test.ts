@@ -27,7 +27,7 @@ function skill(id: string): SkillDefinition {
 
 test('the brief roles and procedures are all registered under their own identifiers', () => {
   assert.equal(agentIds.length, 8);
-  assert.equal(skillIds.length, 10);
+  assert.equal(skillIds.length, 11);
   assert.equal(adapterIds.length, 2);
   for (const id of agentIds) {
     assert.equal(agent(id).id, id);

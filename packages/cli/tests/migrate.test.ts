@@ -45,7 +45,7 @@ function legacyProject(t: { after(fn: () => unknown): void }): string {
 const skills = (root: string) => readdirSync(join(root, '.claude', 'skills')).sort();
 
 const LEGACY = ['ax-task', 'code-review', 'debug', 'dev-plan', 'develop', 'ui-review', 'verify'];
-const CURRENT = ['ax-debug', 'ax-deploy', 'ax-dev', 'ax-git', 'ax-plan', 'ax-pr', 'ax-review', 'ax-task', 'ax-ui-review', 'ax-verify'];
+const CURRENT = ['ax-debug', 'ax-deploy', 'ax-dev', 'ax-doc', 'ax-finish', 'ax-git', 'ax-plan', 'ax-pr', 'ax-review', 'ax-task', 'ax-ui-review', 'ax-verify'];
 
 test('previewing a migration lists the renames and writes nothing', t => {
   const root = legacyProject(t);
@@ -117,7 +117,7 @@ test('doctor reports legacy commands without failing the project', t => {
   assert.equal(report.status, 0, report.stderr);
   assert.match(report.stdout, /Legacy commands detected/);
   // A count of what is on disk, never a claim that the commands are "available".
-  assert.match(report.stdout, /ax- commands\s+10 present/);
+  assert.match(report.stdout, /ax- commands\s+12 present/);
   assert.match(report.stdout, /\/develop\s+→\s+\/ax-dev/);
   assert.match(report.stdout, /not a fault in the declaration/);
 });

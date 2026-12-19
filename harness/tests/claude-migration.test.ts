@@ -88,7 +88,7 @@ test('applying the migration produces exactly the commands this version generate
 
   assert.deepEqual(
     (await skills(root)).sort(),
-    ['ax-debug', 'ax-deploy', 'ax-dev', 'ax-git', 'ax-plan', 'ax-pr', 'ax-review', 'ax-task', 'ax-ui-review', 'ax-verify'],
+    ['ax-debug', 'ax-deploy', 'ax-dev', 'ax-doc', 'ax-finish', 'ax-git', 'ax-plan', 'ax-pr', 'ax-review', 'ax-task', 'ax-ui-review', 'ax-verify'],
   );
 
   // Byte-for-byte what a new adoption would have written.
@@ -230,7 +230,7 @@ test('a workspace checked out with Windows line endings is still recognised', as
   await applyClaudeMigration(plan);
   assert.deepEqual(
     (await skills(root)).sort(),
-    ['ax-debug', 'ax-deploy', 'ax-dev', 'ax-git', 'ax-plan', 'ax-pr', 'ax-review', 'ax-task', 'ax-ui-review', 'ax-verify'],
+    ['ax-debug', 'ax-deploy', 'ax-dev', 'ax-doc', 'ax-finish', 'ax-git', 'ax-plan', 'ax-pr', 'ax-review', 'ax-task', 'ax-ui-review', 'ax-verify'],
   );
 });
 
@@ -253,7 +253,7 @@ test('the plan counts the namespaced commands it actually found', async t => {
 
   await applyClaudeMigration(await planClaudeMigration(root));
   assert.deepEqual((await planClaudeMigration(root)).present, [
-    'ax-debug', 'ax-deploy', 'ax-dev', 'ax-git', 'ax-plan', 'ax-pr', 'ax-review', 'ax-task', 'ax-ui-review', 'ax-verify',
+    'ax-debug', 'ax-deploy', 'ax-dev', 'ax-doc', 'ax-finish', 'ax-git', 'ax-plan', 'ax-pr', 'ax-review', 'ax-task', 'ax-ui-review', 'ax-verify',
   ]);
 
   // A directory with no SKILL.md is not a command, whatever it is called.

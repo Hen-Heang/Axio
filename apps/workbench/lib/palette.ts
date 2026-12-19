@@ -13,6 +13,8 @@ export interface PaletteIndex {
   templates: { id: string; title: string; phase: string; builtIn: boolean }[];
   /** Work mode only: the person's TRDs, from local records (never fetched from WE-ADP here). */
   trds?: { key: string; externalId: string; title: string; status: string | null; workspace: string | null }[];
+  /** Workflow commands (`/ax-task` …) from the harness catalog. Choosing one only opens Home with it typed. */
+  workflows?: { id: string; label: string; summary: string }[];
   /** The mode the index was read for, so the palette offers the switch to the other one. */
   mode?: 'work' | 'personal';
 }
@@ -85,6 +87,12 @@ export function paletteEntries(index: PaletteIndex | null, engineering: readonly
   if (index.mode) {
     const other = index.mode === 'work' ? 'personal' : 'work';
     entries.push({ id: `cmd:mode-${other}`, group: 'Commands', label: other === 'work' ? 'Switch to Work' : 'Switch to Personal', detail: other === 'work' ? 'TRDs and company projects' : 'Your own projects', keywords: 'mode workspace context switch company personal work', action: other === 'work' ? 'mode-work' : 'mode-personal' });
+  }
+  for (const workflow of index.workflows ?? []) {
+    entries.push({
+      id: `workflow:${workflow.id}`, group: 'Commands', label: `Workflow: ${workflow.label}`, detail: `/${workflow.id} · opens Home with it typed`,
+      keywords: `${workflow.id} workflow slash ${workflow.summary}`, href: `/?new=1&workflow=${encodeURIComponent(workflow.id)}`,
+    });
   }
   for (const trd of index.trds ?? []) {
     // A TRD with a workspace resumes it; otherwise its requirements open.

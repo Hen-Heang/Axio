@@ -170,6 +170,12 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   `human-workbench` actor (`read_code`, `read_docs`, `run_tests` only), with API keys
   and its token withheld. It never stages, commits, pushes or edits project files.
   An acceptance check counts as verified only from a current recorded run.
+- **Workflow commands** (`/ax-task`, `/ax-debug`, `/ax-review`, `/ax-test`, `/ax-ui`,
+  `/ax-doc`, `/ax-finish`, `/ax-init`) are defined once in
+  `harness/core/workflow-commands/catalog.ts`, each following one skill in
+  `harness/skills/`. Axio's composer (type `/`) and Search resolve them to that skill's
+  template and send it as the prompt; they never widen permissions and never run
+  Claude Code's own slash command. See `docs/axio-workflows.md`.
 - Agent means role; skill means procedure. Do not introduce automatic parallel
   agent execution merely because multiple roles are defined.
 - JSON Schema is authoritative for configuration. Regenerate types after edits.

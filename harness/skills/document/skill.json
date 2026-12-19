@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "document",
+  "name": "Document",
+  "status": "experimental",
+  "purpose": "Bring the documentation a change affects up to date with what the code now does, and nothing else.",
+  "prerequisites": [
+    "A change whose diff can be read, or a named behaviour whose documentation is out of date."
+  ],
+  "steps": [
+    "Read the actual change: the diff, or the code behind the behaviour, not a summary of it.",
+    "Find the documents that describe that behaviour: the area's guide, the README section, configuration references.",
+    "Update only the statements the change made wrong or incomplete, in the document's existing style.",
+    "Keep history: never rewrite a dated decision, handoff or changelog entry; add a dated note instead.",
+    "Do not add a second summary of something already documented elsewhere; link to it.",
+    "Check that every command, path, flag and name you wrote exists."
+  ],
+  "capabilities": ["read_code", "read_docs", "edit_worktree"],
+  "outputs": [
+    "The documents changed, each with the statement that changed and why.",
+    "Documents that may also be affected but were not changed, and why."
+  ],
+  "verification": [
+    "Every command, path and name in the changed text exists in the repository.",
+    "No historical record was rewritten.",
+    "No secret, token, internal hostname or personal data was written."
+  ],
+  "escalation": [
+    "The code and the documentation disagree and it is unclear which one is wrong; ask rather than pick one.",
+    "The change needs a decision record that only the person can make."
+  ]
+}

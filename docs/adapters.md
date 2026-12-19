@@ -21,8 +21,9 @@ concepts belong to the harness; adapters are surfaces onto it.
 In this repository `AGENTS.md` is both the vendor-neutral instruction document and
 the file Codex reads, so for that adapter the entrypoint and the shared document
 are the same file. `CLAUDE.md` is a thin surface that defers to `AGENTS.md` rather
-than restating it, and additionally imports `docs/claude-handoff.md`, which is a
-session handoff rather than durable instruction.
+than restating it. It used to import `docs/claude-handoff.md` as well; that handoff is
+history (phase 2 of 2026-09) and stopped being imported on 2026-12-18, so it no longer
+loads into every Claude Code session. A test keeps it out.
 
 A test asserts that every adapter's entrypoint and shared documents exist, and
 that each adapter defers to `AGENTS.md`. An adapter that quietly stopped pointing

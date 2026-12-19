@@ -229,3 +229,16 @@ export { githubHost } from './adapters/github/host.js';
 export type { GitHubHostOptions } from './adapters/github/host.js';
 export { githubActionsDeployment } from './adapters/github/actions.js';
 export type { GitHubActionsOptions } from './adapters/github/actions.js';
+
+export {
+  findWorkflowCommand,
+  listWorkflowCommands,
+  workflowCommandIds,
+  workflowCommandSteps,
+} from './core/workflow-commands/catalog.js';
+export type {
+  WorkflowCommandAccess,
+  WorkflowContextKind,
+  WorkflowCommand,
+  WorkflowCommandMode,
+} from './core/workflow-commands/catalog.js';

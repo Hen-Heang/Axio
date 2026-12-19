@@ -12,6 +12,7 @@ import qaReviewer from '../../agents/qa-reviewer/agent.json' with { type: 'json'
 import securityReviewer from '../../agents/security-reviewer/agent.json' with { type: 'json' };
 import backendReview from '../../skills/backend-review/skill.json' with { type: 'json' };
 import debugSkill from '../../skills/debug/skill.json' with { type: 'json' };
+import documentSkill from '../../skills/document/skill.json' with { type: 'json' };
 import frontendReview from '../../skills/frontend-review/skill.json' with { type: 'json' };
 import handoff from '../../skills/handoff/skill.json' with { type: 'json' };
 import implementFeature from '../../skills/implement-feature/skill.json' with { type: 'json' };
@@ -44,7 +45,7 @@ function register<T extends { id: string }>(
 }
 
 const skills = new Map<string, SkillDefinition>(([
-  ['backend-review', backendReview], ['debug', debugSkill], ['frontend-review', frontendReview],
+  ['backend-review', backendReview], ['debug', debugSkill], ['document', documentSkill], ['frontend-review', frontendReview],
   ['handoff', handoff], ['implement-feature', implementFeature], ['investigate', investigate],
   ['plan-feature', planFeature], ['security-review', securityReview], ['sql-review', sqlReview],
   ['test', testSkill],

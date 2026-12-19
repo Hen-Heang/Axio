@@ -141,7 +141,7 @@ export const FEATURES: readonly Feature[] = [
     problem: 'Good prompts are rewritten from memory each time and drift apart.',
     how: 'Choose a template when you start a session. Write your own in the Prompt Library as Markdown with front matter and {{task.title}}-style variables.',
     output: 'The complete prompt, shown before sending and editable. The session records that you edited it.',
-    limits: 'Built-in templates are generated from the harness’s ten skills. An unknown variable is refused rather than left blank.',
+    limits: 'Built-in templates are generated from the harness’s eleven skills. An unknown variable is refused rather than left blank.',
     screen: 'prompts',
   },
   {

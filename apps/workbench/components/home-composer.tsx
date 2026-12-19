@@ -20,6 +20,8 @@ import { preview, send } from '@/lib/client/api';
 import { useDraft } from '@/lib/client/drafts';
 import type { ProviderStatus, RenderedTemplate, TemplateSummary } from '@/lib/client/types';
 import { splitCapture } from '@/lib/capture';
+import { parseWorkflowCommand, workflowDetails, workflowSuggestions, type WorkflowSummary } from '@/lib/workflow-commands';
+import { WorkflowCard, WorkflowSuggestions } from '@/components/workflow-command';
 
 /*
  * Quick Start, Home's composer: describe the work, choose the project and the assistant,
@@ -71,7 +73,13 @@ export function HomeComposer({
   templates,
   providers,
   groupContext = null,
+  workflows = [],
+  initialWorkflow = null,
 }: {
+  /** Workflow commands (`/ax-task` …) from the harness catalog: type `/` to choose one. */
+  workflows?: WorkflowSummary[];
+  /** A workflow chosen in Search before arriving here: the composer starts with its command. */
+  initialWorkflow?: string | null;
   projects: { id: string; name: string }[];
   /** "Across the group": bounded context about a Personal group's repositories, for the named project. */
   groupContext?: { groupName: string; projectId: string; text: string } | null;
@@ -98,7 +106,7 @@ export function HomeComposer({
     ?? (storedProject && projects.some(project => project.id === storedProject) ? storedProject : defaultProjectId ?? projects[0]?.id ?? '');
   const initialTemplate = templates.find(template => template.id === initialTemplateId);
   const [intent, setIntent] = useState<Intent>(() => INTENTS.find(option => option.id === initialTemplate?.phase && option.id !== 'implement')?.id ?? 'investigate');
-  const [templateId, setTemplateId] = useState(() => initialTemplate?.id ?? suggestedTemplate(templates, 'investigate'));
+  const [pickedTemplateId, setTemplateId] = useState(() => initialTemplate?.id ?? suggestedTemplate(templates, 'investigate'));
   const [pickedProvider, setProvider] = useState<'claude-code' | 'manual' | null>(null);
   const provider = pickedProvider
     ?? (storedProvider === 'manual' || !claudeUsable ? 'manual' : 'claude-code');
@@ -113,6 +121,19 @@ export function HomeComposer({
   const [inputs, setInputs] = useState<InputValues>({});
   const sequence = useRef(0);
   const textArea = useRef<HTMLTextAreaElement>(null);
+  const [suggestionIndex, setSuggestionIndex] = useState(0);
+  const [suggestionsClosed, setSuggestionsClosed] = useState(false);
+
+  // Arrived from Search with a workflow: start the draft with its command.
+  useEffect(() => {
+    const named = workflows.find(workflow => workflow.id === initialWorkflow);
+    if (!named) return;
+    const parsed = parseWorkflowCommand(text, workflows);
+    if (parsed?.workflow.id !== named.id) setText(`/${named.id} ${parsed?.rest ?? text}`);
+    textArea.current?.focus();
+  // Only when the link names a workflow.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialWorkflow]);
 
   // New session (sidebar, Alt+N, Search) lands here with the cursor in the composer.
   useEffect(() => {
@@ -150,11 +171,18 @@ export function HomeComposer({
     setPreference(LAST_PROVIDER_KEY, value);
   }
 
-  const { title, description: typed } = splitCapture(text);
+  // `/ax-task Improve the login page`: the command chooses the workflow, the rest is the task.
+  const command = parseWorkflowCommand(text, workflows);
+  const workflow = command?.workflow ?? null;
+  const suggestions = suggestionsClosed ? [] : workflowSuggestions(text, workflows);
+  const { title, description: typed } = splitCapture(command ? command.rest : text);
   const [withGroup, setWithGroup] = useState(true);
   const groupApplies = groupContext !== null && groupContext.projectId === projectId && withGroup;
   // The group's context is part of the task's details, so the task records what was sent.
-  const description = groupApplies ? [typed, groupContext!.text].filter(Boolean).join('\n\n') : typed;
+  const description = [typed, workflow ? workflowDetails(workflow) : '', groupApplies ? groupContext!.text : ''].filter(Boolean).join('\n\n');
+  // A workflow decides the template and the mode; without one the person's choices stand.
+  const templateId = workflow && templates.some(template => template.id === workflow.templateId) ? workflow.templateId : pickedTemplateId;
+  const effectiveIntent: Intent = workflow ? workflow.mode : intent;
   const chosen = templates.find(template => template.id === templateId);
   // Only the chosen template's blanks are sent; values typed for others stay in the form.
   const chosenInputs = Object.fromEntries((chosen?.inputs ?? []).map(name => [name, inputs[name] ?? '']));
@@ -181,7 +209,7 @@ export function HomeComposer({
   const current = title && rendered?.template.id === templateId ? rendered : null;
   const prompt = edited ?? current?.text ?? '';
   const missing = current?.missing ?? [];
-  const building = intent === 'implement';
+  const building = effectiveIntent === 'implement';
   const canStart = building
     ? Boolean(title && projectId) && !busy
     : Boolean(title && projectId && templateId && current && missing.length === 0 && prompt.trim()) && !busy
@@ -247,7 +275,38 @@ export function HomeComposer({
     router.push(`/tasks/${task.id}`);
   }
 
+  function chooseWorkflow(chosenWorkflow: WorkflowSummary) {
+    setText(`/${chosenWorkflow.id} `);
+    setSuggestionIndex(0);
+    setEdited(null);
+    textArea.current?.focus();
+  }
+
+  function clearWorkflow() {
+    setText(command ? command.rest : text);
+    setEdited(null);
+    textArea.current?.focus();
+  }
+
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (suggestions.length > 0 && !event.nativeEvent.isComposing) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setSuggestionIndex(index => (index + step + suggestions.length) % suggestions.length);
+        return;
+      }
+      if ((event.key === 'Enter' && !event.metaKey && !event.ctrlKey) || event.key === 'Tab') {
+        event.preventDefault();
+        chooseWorkflow(suggestions[Math.min(suggestionIndex, suggestions.length - 1)]!);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSuggestionsClosed(true);
+        return;
+      }
+    }
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void start();
@@ -278,14 +337,22 @@ export function HomeComposer({
         ref={textArea}
         id="home-text"
         value={text}
-        onChange={event => { setText(event.target.value); }}
+        onChange={event => { setText(event.target.value); setSuggestionsClosed(false); setSuggestionIndex(0); }}
         onKeyDown={onKey}
+        aria-controls="home-workflows"
         rows={2}
         aria-describedby="home-text-hint"
         className="max-h-64 min-h-16 resize-none border-0 bg-transparent px-1 text-base shadow-none field-sizing-content focus-visible:ring-0 sm:text-sm"
-        placeholder="Describe the task. The first line is its name."
+        placeholder="Describe the task. The first line is its name. Type / for a workflow."
       />
-      <p id="home-text-hint" className="sr-only">The first line becomes the task’s name; the rest is kept as its details. Nothing is saved until you start. Control or Command and Enter starts.</p>
+      <WorkflowSuggestions id="home-workflows" suggestions={suggestions} active={Math.min(suggestionIndex, Math.max(0, suggestions.length - 1))} onChoose={chooseWorkflow} />
+      {/* A text area cannot be a combobox, so the list is announced here instead. */}
+      <p className="sr-only" aria-live="polite">
+        {suggestions.length > 0
+          ? `${suggestions.length} workflow${suggestions.length === 1 ? '' : 's'}. Up and down arrows move, Enter chooses, Escape closes. ${suggestions[Math.min(suggestionIndex, suggestions.length - 1)]!.label}.`
+          : ''}
+      </p>
+      <p id="home-text-hint" className="sr-only">The first line becomes the task’s name; the rest is kept as its details. Type a slash to choose a workflow such as /ax-task. Nothing is saved until you start. Control or Command and Enter starts.</p>
 
       {groupContext && groupContext.projectId === projectId ? (
         <label className="flex items-start gap-2 px-1 text-xs text-muted-foreground">
@@ -300,10 +367,25 @@ export function HomeComposer({
           {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
           <option value={ADD_PROJECT}>+ Add project…</option>
         </Select>
-        <label htmlFor="home-mode" className="sr-only">Mode</label>
-        <Select id="home-mode" value={MODES.some(mode => mode.id === intent) ? intent : 'investigate'} onChange={event => chooseIntent(event.target.value as Intent)} className="h-8 w-auto max-w-60 min-w-0">
-          {MODES.map(mode => <option key={mode.id} value={mode.id}>{mode.option}</option>)}
-        </Select>
+        {workflow ? (
+          <button
+            type="button"
+            onClick={clearWorkflow}
+            aria-label={`Workflow ${workflow.label}, /${workflow.id}. Remove the workflow`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="font-medium">{workflow.label}</span>
+            <span className="font-mono text-xs text-muted-foreground">/{workflow.id}</span>
+            <span aria-hidden className="text-muted-foreground">×</span>
+          </button>
+        ) : (
+          <>
+            <label htmlFor="home-mode" className="sr-only">Mode</label>
+            <Select id="home-mode" value={MODES.some(mode => mode.id === intent) ? intent : 'investigate'} onChange={event => chooseIntent(event.target.value as Intent)} className="h-8 w-auto max-w-60 min-w-0">
+              {MODES.map(mode => <option key={mode.id} value={mode.id}>{mode.option}</option>)}
+            </Select>
+          </>
+        )}
         <label htmlFor="home-provider" className="sr-only">Assistant</label>
         <Select id="home-provider" value={provider} hidden={building} onChange={event => chooseProvider(event.target.value as 'claude-code' | 'manual')} className="h-8 w-auto max-w-52 min-w-0">
           <option value="claude-code" disabled={!claudeUsable}>Claude Code · read-only{claudeUsable ? '' : ' (unavailable)'}</option>
@@ -328,6 +410,14 @@ export function HomeComposer({
           </Button>
         </div>
       </div>
+
+      {workflow ? (
+        <WorkflowCard
+          workflow={workflow}
+          projectName={projects.find(project => project.id === projectId)?.name ?? null}
+          provider={building ? null : provider}
+        />
+      ) : null}
 
       {status || (claudeNote && !claudeUsable) ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground" aria-live="polite">
@@ -355,7 +445,7 @@ export function HomeComposer({
 
         <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
           <Field label="Template" htmlFor="home-template">
-            <Select id="home-template" value={templateId} onChange={event => { setTemplateId(event.target.value); setEdited(null); }}>
+            <Select id="home-template" value={templateId} disabled={Boolean(workflow)} onChange={event => { setTemplateId(event.target.value); setEdited(null); }}>
               {templates.map(template => (
                 <option key={template.id} value={template.id}>{template.title}{template.builtIn ? '' : ' (yours)'}</option>
               ))}
@@ -366,12 +456,16 @@ export function HomeComposer({
           </Link>
         </div>
 
-        <TemplateBrowser
-          templates={templates}
-          value={templateId}
-          suggested={suggestedTemplate(templates, intent)}
-          onChange={id => { setTemplateId(id); setEdited(null); }}
-        />
+        {workflow ? (
+          <p className="text-xs text-muted-foreground">The workflow /{workflow.id} chooses the template. Remove the workflow to pick another.</p>
+        ) : (
+          <TemplateBrowser
+            templates={templates}
+            value={templateId}
+            suggested={suggestedTemplate(templates, effectiveIntent)}
+            onChange={id => { setTemplateId(id); setEdited(null); }}
+          />
+        )}
 
         <TemplateInputs
           names={chosen?.inputs ?? []}

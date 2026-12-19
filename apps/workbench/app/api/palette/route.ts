@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { phaseTitle } from '@ax-harness/core';
 import { refused, store, work } from '@/lib/server/context';
 import { requestFilter } from '@/lib/server/work/scope';
-import { templateSummary } from '@/lib/server/workspace';
+import { templateSummary, workflowSummaries } from '@/lib/server/workspace';
 import type { PaletteIndex } from '@/lib/palette';
 import { sessionStatusLabel } from '@/lib/workspace-tree';
 
@@ -48,6 +48,7 @@ export async function GET(request: Request) {
         status: sessionStatusLabel(session), updatedAt: session.updatedAt,
       })),
     templates: templates.map(template => ({ id: template.id, title: template.title, phase: templateSummary(template).phaseTitle, builtIn: template.builtIn })),
+    workflows: workflowSummaries().map(({ id, label, summary }) => ({ id, label, summary })),
     mode,
   };
   if (mode === 'work') {
