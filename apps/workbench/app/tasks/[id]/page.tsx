@@ -246,6 +246,8 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   // Personal: a task with no TRD in a project not marked as Work. Its Verify view leads
   // with the checks and keeps the formal review, acceptance and handoff under Advanced.
   const personal = !trd && Boolean(project) && !(await work().workProjects()).has(project!.id);
+  // The unified Personal workspace: a registered (not idea) Personal project.
+  const unified = personal && Boolean(project) && !project!.idea;
   const trdReview = trd ? recordReview(trd) : null;
   // Local checks of code that changed since stop counting (lib/work/verification.ts).
   const fingerprint = state?.worktree?.fingerprint ?? null;
@@ -295,6 +297,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       branch={{ name: branch, warning: situation?.message ?? null, short: situation ? BRANCH_SHORT[situation.kind] ?? null : null }}
       taskStatus={task.status}
       personal={personal}
+      unified={unified}
       terminals={project !== null}
     />
   );
@@ -306,10 +309,13 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       preview={<ProjectPreview projectId={project.id} autoStart fill />}
       code={<ProjectFiles taskId={task.id} />}
       changes={(
+        // The same content as the Changes view (which remains below 1024 px): the changed
+        // paths with the diff's empty state, Stage and commit, and the recorded run output.
         <div className="grid min-w-0 gap-4">
           <WorktreeNotice projectId={project.id} />
-          <TaskChanges taskId={task.id} layout="panel" />
+          <TaskChanges taskId={task.id} layout="main" />
           <GitCommitPanel projectId={project.id} projectName={project.name} root={project.root} />
+          <RecordedOutput run={state?.run ?? null} />
         </div>
       )}
     />
@@ -521,6 +527,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
 
   return (
     <TaskWorkspaceViews
+      unified={unified}
       header={header}
       agent={agent}
       changes={changes}

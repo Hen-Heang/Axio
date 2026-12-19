@@ -23,6 +23,11 @@ function read(key: string): string | null {
   return memory.get(key) ?? null;
 }
 
+/** The stored value now, outside React (event handlers). */
+export function getPreference(key: string): string | null {
+  return read(key);
+}
+
 export function setPreference(key: string, value: string): void {
   memory.set(key, value);
   try {

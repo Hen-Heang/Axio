@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 import { isIdentifier } from '@ax-harness/core';
 import { jsonBody, refused, store, terminals } from '@/lib/server/context';
 import { personalOnly } from '@/lib/server/personal';
-import { approvedSession } from '@/lib/server/build-terminal';
+import { approvedSession, buildPrompt } from '@/lib/server/build-terminal';
 import { readBuild, recordBuildFinished, recordBuildOpened } from '@/lib/server/builds';
+import { readTurn } from '@/lib/server/activity';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,7 +47,21 @@ export async function GET(request: Request) {
   if (!isIdentifier(taskId)) return NextResponse.json({ error: 'No such task.' }, { status: 404 });
   const task = await store().getTask(taskId);
   if (!task.ok || !scope.keep(task.value.projectId)) return NextResponse.json({ error: 'No such task.' }, { status: 404 });
-  return NextResponse.json({ build: await readBuild(store().home, taskId) }, { headers: { 'cache-control': 'no-store' } });
+  // What Claude Code would receive, for the person to read before continuing an old Manual
+  // session: the task's implementation prompt, never the earlier conversation.
+  if (new URL(request.url).searchParams.get('prompt') === '1') {
+    const prompt = await buildPrompt(store(), taskId);
+    if (!prompt.ok) return NextResponse.json({ error: prompt.error }, { status: prompt.status });
+    return NextResponse.json({ prompt: prompt.value.prompt }, { headers: { 'cache-control': 'no-store' } });
+  }
+  // Two domains, kept apart: the terminal's process, and Claude's turn from its own hooks.
+  const terminal = terminals().list(taskId).filter(item => item.kind === 'build').at(-1) ?? null;
+  const process = !terminal ? 'closed' : terminal.status === 'running' ? 'running' : terminal.stopped ? 'stopped' : 'exited';
+  const turn = terminal ? await readTurn(store().home, terminal.id) : null;
+  return NextResponse.json({
+    build: await readBuild(store().home, taskId),
+    activity: { process, terminalId: terminal?.id ?? null, exitCode: terminal?.exitCode ?? null, ...(turn ?? { turn: 'no-signal', since: null, tool: null, prompts: 0, lastSeq: 0 }) },
+  }, { headers: { 'cache-control': 'no-store' } });
 }
 
 /** The person marks the build done (`{ taskId, op: 'finished' }`). Axio never infers it from terminal text. */

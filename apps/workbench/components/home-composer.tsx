@@ -396,7 +396,7 @@ export function HomeComposer({
         rows={2}
         aria-describedby="home-text-hint"
         className="max-h-64 min-h-16 resize-none border-0 bg-transparent px-1 text-base shadow-none field-sizing-content focus-visible:ring-0 sm:text-sm"
-        placeholder={isIdea ? 'Describe your idea. The first line is its name.' : 'Describe your idea or improve an existing project… Type / for a workflow.'}
+        placeholder={isIdea ? 'Describe your idea…' : 'Describe your idea or type / for a workflow…'}
       />
       <WorkflowSuggestions id="home-workflows" suggestions={suggestions} active={Math.min(suggestionIndex, Math.max(0, suggestions.length - 1))} onChoose={chooseWorkflow} />
       {/* A text area cannot be a combobox, so the list is announced here instead. */}

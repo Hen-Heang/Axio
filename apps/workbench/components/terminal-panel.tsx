@@ -2,15 +2,16 @@
 
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Check, Columns2, Maximize2, Minimize2, Plus, SquareTerminal, X } from 'lucide-react';
+import { Check, Columns2, Maximize2, Minimize2, Pin, PinOff, Plus, SquareTerminal, X } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@ax-harness/reference/components/ui/dropdown-menu';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { IconButton, MoreMenu } from '@/components/icon-button';
-import { setPreference, usePreference } from '@/components/shell/preferences';
+import { clearPreference, setPreference, usePreference } from '@/components/shell/preferences';
+import { useMode } from '@/components/shell/mode-switch';
 import { TerminalView } from '@/components/terminal-view';
 import { FOCUS_TERMINAL, useTaskTerminals } from '@/components/use-task-terminals';
-import { TERMINAL_DOCK_KEY, useView } from '@/components/workspace-views';
+import { closeDock, openDock, TERMINAL_PIN_KEY, useView } from '@/components/workspace-views';
 import { goToView } from '@/lib/client/workspace-view';
 import { t } from '@/lib/i18n';
 import { SessionStatusIndicator } from '@/components/session-status-indicator';
@@ -49,6 +50,9 @@ export function TerminalPanel({ taskId, root, branch = null }: { taskId: string;
   const active = list.some(item => item.id === chosen) ? chosen : list[0]?.id ?? null;
   const activeItem = list.find(item => item.id === active) ?? null;
   const full = view === 'terminal';
+  // Pin and Collapse are Personal controls; Work keeps its panel exactly as it was.
+  const personal = useMode() === 'personal';
+  const pinned = usePreference(TERMINAL_PIN_KEY) === 'pinned';
 
   // Build with Claude Code (in the conversation) opened a terminal of this task: show it
   // and put the cursor in it, once the stream has listed it.
@@ -58,7 +62,7 @@ export function TerminalPanel({ taskId, root, branch = null }: { taskId: string;
     function onFocus(event: Event) {
       const detail = (event as CustomEvent<{ taskId?: unknown; id?: unknown }>).detail;
       if (detail?.taskId !== taskId || typeof detail.id !== 'string') return;
-      if (view !== 'terminal') setPreference(TERMINAL_DOCK_KEY, 'open');
+      if (view !== 'terminal') openDock('auto');
       setPicked(detail.id);
       setPreference(activeKey, detail.id);
       focused.current = null;
@@ -85,7 +89,7 @@ export function TerminalPanel({ taskId, root, branch = null }: { taskId: string;
 
   async function create() {
     // Asked for from the conversation, the new terminal shows in the bottom panel.
-    if (view === 'agent') setPreference(TERMINAL_DOCK_KEY, 'open');
+    if (view === 'agent') openDock('user');
     const id = await start();
     if (!id) return;
     setActive(id);
@@ -155,13 +159,26 @@ export function TerminalPanel({ taskId, root, branch = null }: { taskId: string;
           </IconButton>
         ) : null}
         {full ? (
-          <IconButton label="Show under the conversation" compact onClick={() => { setPreference(TERMINAL_DOCK_KEY, 'open'); goToView('agent'); }}>
+          <IconButton label="Show under the conversation" compact onClick={() => { openDock('user'); goToView('agent'); }}>
             <Minimize2 aria-hidden />
           </IconButton>
         ) : (
-          <IconButton label="Maximize terminal" compact onClick={() => goToView('terminal')}>
-            <Maximize2 aria-hidden />
-          </IconButton>
+          <>
+            {personal ? (
+            <IconButton
+              label={pinned ? 'Unpin the terminal panel' : 'Pin the terminal panel open'}
+              compact
+              aria-pressed={pinned}
+              onClick={() => (pinned ? clearPreference(TERMINAL_PIN_KEY) : setPreference(TERMINAL_PIN_KEY, 'pinned'))}
+              className={cn(pinned && 'bg-surface-selected text-foreground')}
+            >
+              {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+            </IconButton>
+            ) : null}
+            <IconButton label="Maximize terminal" compact onClick={() => goToView('terminal')}>
+              <Maximize2 aria-hidden />
+            </IconButton>
+          </>
         )}
         <MoreMenu label="More terminal actions" compact>
           {list.length > 1 ? (
@@ -180,7 +197,7 @@ export function TerminalPanel({ taskId, root, branch = null }: { taskId: string;
             <Link href={`/terminals?task=${encodeURIComponent(taskId)}`}>{t('terminal.openWorkspace')}</Link>
           </DropdownMenuItem>
           {!full ? (
-            <DropdownMenuItem onSelect={() => setPreference(TERMINAL_DOCK_KEY, 'closed')}>{t('terminal.hide')}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={closeDock}>{t('terminal.hide')}</DropdownMenuItem>
           ) : null}
         </MoreMenu>
       </div>

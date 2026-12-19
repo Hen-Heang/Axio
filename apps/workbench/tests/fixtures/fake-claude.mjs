@@ -19,6 +19,7 @@
 // It refuses to run, loudly, if it is given a flag the workbench must never pass.
 // When AX_FAKE_CLAUDE_LOG is set, each invocation's arguments and prompt are appended
 // there as one JSON line, so tests can assert what was actually sent.
+import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 
 const COUNTER_PAGE = `<!doctype html>
@@ -47,6 +48,31 @@ const COUNTER_PAGE = `<!doctype html>
 </html>
 `;
 
+const TOGGLE_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toggle</title>
+<style>
+  body { font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; }
+  button { font-size: 1.5rem; padding: 0.5rem 1.5rem; color: #fff; background: #2563eb; border: 0; border-radius: 0.5rem; }
+</style>
+</head>
+<body>
+<button id="toggle" type="button" aria-pressed="false">OFF</button>
+<script>
+  const button = document.getElementById('toggle');
+  button.addEventListener('click', () => {
+    const on = button.getAttribute('aria-pressed') !== 'true';
+    button.setAttribute('aria-pressed', String(on));
+    button.textContent = on ? 'ON' : 'OFF';
+  });
+</script>
+</body>
+</html>
+`;
+
 const args = process.argv.slice(2);
 const FORBIDDEN = ['--bare', '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions', 'bypassPermissions', 'acceptEdits'];
 
@@ -63,19 +89,55 @@ if (bad) {
 // Interactive mode, as the build terminal starts it: exactly one argument, the prompt,
 // and no option at all. It shows what it received (never the whole prompt), then
 // answers each typed line, as the real client waits for the person.
-if (args.length === 1 && !args[0].startsWith('-')) {
-  const prompt = args[0];
+// With Axio's Build activity it also receives `--settings <file>` first: a hooks-only
+// settings file. Like Claude Code, the fake then runs those hooks (exec form, JSON on
+// stdin) at each lifecycle step, so tests drive Axio's real relay and state.
+const interactive = (args.length === 1 && !args[0].startsWith('-'))
+  || (args.length === 3 && args[0] === '--settings' && !args[2].startsWith('-'));
+if (interactive) {
+  const prompt = args.at(-1);
+  const settingsFile = args.length === 3 ? args[1] : null;
+  let hooks = {};
+  if (settingsFile) {
+    const settings = JSON.parse(readFileSync(settingsFile, 'utf8'));
+    const keys = Object.keys(settings);
+    if (keys.length !== 1 || keys[0] !== 'hooks') { process.stderr.write('fake-claude: settings must hold hooks only\n'); process.exit(3); }
+    hooks = settings.hooks;
+  }
+  const sessionId = `fake-session-${process.pid}`;
+  let promptNumber = 0;
+  let promptId = null;
+  const hook = (event, extra = {}) => {
+    for (const group of hooks[event] ?? []) {
+      for (const handler of group.hooks ?? []) {
+        if (handler.type !== 'command' || !Array.isArray(handler.args)) continue;
+        spawnSync(handler.command, handler.args, { input: JSON.stringify({ hook_event_name: event, session_id: sessionId, prompt_id: promptId, cwd: process.cwd(), ...extra }), stdio: ['pipe', 'ignore', 'ignore'], env: process.env });
+      }
+    }
+  };
+  const submit = () => { promptNumber += 1; promptId = `fake-prompt-${promptNumber}`; hook('UserPromptSubmit', { prompt: '(not recorded)' }); };
   if (process.env.AX_FAKE_CLAUDE_LOG) {
     appendFileSync(process.env.AX_FAKE_CLAUDE_LOG, `${JSON.stringify({ args, interactive: true, cwd: process.cwd(), env: { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY ?? null, AX_WORKBENCH_TOKEN: process.env.AX_WORKBENCH_TOKEN ?? null } })}\n`);
   }
   const firstLine = prompt.split('\n')[0].slice(0, 120);
-  process.stdout.write(`FAKE-CLAUDE interactive args=${args.length} cwd=${process.cwd()} token=${process.env.AX_WORKBENCH_TOKEN ? 'present' : 'absent'} key=${process.env.ANTHROPIC_API_KEY ? 'present' : 'absent'}\r\n`);
+  process.stdout.write(`FAKE-CLAUDE interactive args=1 settings=${settingsFile ? 'hooks' : 'none'} cwd=${process.cwd()} token=${process.env.AX_WORKBENCH_TOKEN ? 'present' : 'absent'} key=${process.env.ANTHROPIC_API_KEY ? 'present' : 'absent'}\r\n`);
   process.stdout.write(`prompt: ${firstLine}\r\n`);
   process.stdout.write(`task line: ${prompt.split('\n').find(line => line.startsWith('Task: ')) ?? '(none)'}\r\n`);
-  process.stdout.write('Do you want to make this edit? (asks before each edit)\r\n> ');
   // Simulated edits only where a test asks for them (the browser tests set this).
   const edits = process.env.AX_FAKE_CLAUDE_EDITS === '1';
-  let pending = edits ? 'create' : null;
+  const page = /toggle/i.test(prompt) ? TOGGLE_PAGE : COUNTER_PAGE;
+  hook('SessionStart', { source: 'startup' });
+  submit();
+  let pending = null;
+  if (edits) {
+    pending = 'create';
+    hook('PreToolUse', { tool_name: 'Write' });
+    hook('PermissionRequest', { tool_name: 'Write' });
+    hook('Notification', { notification_type: 'permission_prompt' });
+  } else {
+    hook('Stop');
+  }
+  process.stdout.write('Do you want to make this edit? (asks before each edit)\r\n> ');
   let buffer = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', chunk => {
@@ -85,27 +147,36 @@ if (args.length === 1 && !args[0].startsWith('-')) {
       const line = buffer.slice(0, end).trim();
       buffer = buffer.slice(end + 1);
       if (!line) continue;
-      if (line === '/exit') process.exit(0);
-      // A simulated approved edit, for the Approve & Build tests: "yes" answers the
-      // question on screen, as the person would. The first writes a static counter page;
-      // after "restyle", the next "yes" changes its button colour. Only in the test folder.
+      if (line === '/exit') { hook('SessionEnd', { reason: 'prompt_input_exit' }); process.exit(0); }
+      // A simulated approved edit: "yes" answers the question on screen, as the person
+      // would. The first writes the page; after "restyle", the next "yes" changes its
+      // button colour. Only in the test folder.
       if (line === 'yes' && pending === 'create') {
-        writeFileSync('index.html', COUNTER_PAGE);
+        writeFileSync('index.html', page);
         pending = null;
+        hook('PostToolUse', { tool_name: 'Write' });
+        hook('Stop');
         process.stdout.write('\r\nWrote index.html\r\nDone. Anything else?\r\n> ');
         continue;
       }
       if (edits && line === 'restyle') {
+        submit();
         pending = 'restyle';
+        hook('PreToolUse', { tool_name: 'Edit' });
+        hook('PermissionRequest', { tool_name: 'Edit' });
         process.stdout.write('\r\nDo you want to make this edit to index.html? (yes/no)\r\n> ');
         continue;
       }
       if (line === 'yes' && pending === 'restyle') {
         writeFileSync('index.html', readFileSync('index.html', 'utf8').replace('background: #2563eb', 'background: #16a34a'));
         pending = null;
+        hook('PostToolUse', { tool_name: 'Edit' });
+        hook('Stop');
         process.stdout.write('\r\nUpdated index.html\r\n> ');
         continue;
       }
+      submit();
+      hook('Stop');
       process.stdout.write(`\r\nfake-claude heard: ${line}\r\n> `);
     }
   });

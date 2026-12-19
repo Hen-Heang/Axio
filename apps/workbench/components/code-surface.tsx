@@ -121,3 +121,44 @@ export function CodeSurface({ changes, files }: { changes: ReactNode; files: Rea
     </div>
   );
 }
+
+/**
+ * The unified Personal workspace's Code tab: the same file target as the Code view, for the
+ * project files in the right panel. A diff's "Open in Code" or a `?path=…&line=…` address
+ * opens the file there (`onShow` brings the Code tab forward). Mounted with the panel, so
+ * a request made before the Code tab was first shown is kept until its files mount.
+ */
+export function CodeTargetHost({ onShow, children }: { onShow: () => void; children: ReactNode }) {
+  const [target, setTarget] = useState<CodeTarget | null>(null);
+  const nonce = useRef(0);
+  const show = useRef(onShow);
+  useEffect(() => { show.current = onShow; }, [onShow]);
+
+  useEffect(() => {
+    // Only where the right panel is shown (from 1024 px); below, the Code view does this.
+    const wide = () => window.matchMedia('(min-width: 1024px)').matches;
+    if (!wide()) return;
+    mounted += 1;
+    listeners.forEach(listener => listener());
+    const open = (wanted: { path: string; line: number | null }) => {
+      nonce.current += 1;
+      setTarget({ ...wanted, nonce: nonce.current });
+      show.current();
+    };
+    const initial = targetFromLocation();
+    if (initial) open(initial);
+    const onOpen = (event: Event) => {
+      const detail = (event as CustomEvent<{ path?: unknown; line?: unknown }>).detail;
+      if (typeof detail?.path !== 'string' || detail.path === '') return;
+      open({ path: detail.path, line: typeof detail.line === 'number' && detail.line > 0 ? Math.floor(detail.line) : null });
+    };
+    window.addEventListener(OPEN_IN_CODE, onOpen);
+    return () => {
+      mounted -= 1;
+      listeners.forEach(listener => listener());
+      window.removeEventListener(OPEN_IN_CODE, onOpen);
+    };
+  }, []);
+
+  return <CodeTargetContext.Provider value={target}>{children}</CodeTargetContext.Provider>;
+}
