@@ -4,6 +4,7 @@ import { lstat } from 'node:fs/promises';
 import { basename, isAbsolute, win32 } from 'node:path';
 import { isIdentifier } from '@ax-harness/core';
 import { forgetActivity, prepareActivity } from './activity';
+import { checkpointDir } from './checkpoints';
 import { BUILD_TITLE, prepareBuild } from './build-terminal';
 import { clientEnvironment, type Environment } from './providers/process';
 import { checkProjectRoot, ROOT_REASONS } from './roots';
@@ -94,6 +95,20 @@ export interface PtyProcess {
   kill(): void;
 }
 
+/*
+ * What the browser's terminal sends by itself, never typed by the person: focus in/out
+ * (CSI I, CSI O), mouse reports while Claude Code tracks the mouse (SGR CSI < b;x;y M/m:
+ * pointing or clicking types nothing), cursor position reports (CSI n;m R), device attribute replies
+ * (CSI ? … c, CSI > … c), mode reports (CSI ? … $ y) and OSC replies such as colours.
+ * Claude Code asks for these, and a reconnecting view answers them again from the replay.
+ */
+const AUTOMATIC = /\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[\d+;\d+R|\x1b\[[?>][\d;]*c|\x1b\[\?[\d;]*\$y|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+
+/** Whether terminal input holds anything the person typed (keys, paste, arrows, Escape). */
+export function personTyped(data: string): boolean {
+  return data.replace(AUTOMATIC, '').length > 0;
+}
+
 export type PtySpawn = (file: string, args: string[], options: { cwd: string; cols: number; rows: number; env: Record<string, string> }) => PtyProcess;
 
 export interface ShellChoice { file: string; args: string[]; name: string }
@@ -157,6 +172,10 @@ interface Terminal {
   chunks: string[];
   bytes: number;
   listeners: Set<(message: TerminalMessage) => void>;
+  /** When the person last typed in it (ms): a follow-up is never sent over their input. */
+  lastInput?: number;
+  /** Follow-ups Axio delivered, by the client's request id: a repeated request is not resent. */
+  delivered?: Map<string, number>;
 }
 
 export type TerminalResult<T> = { ok: true; value: T } | { ok: false; status: number; error: string };
@@ -319,7 +338,7 @@ export class TerminalManager {
     this.startingTotal += 1;
     if (kind === 'build') this.buildStarting.add(taskId);
     try {
-      return await this.start(taskId, root.root, size, kind);
+      return await this.start(taskId, root.root, size, kind, project.id);
     } finally {
       const left = (this.starting.get(taskId) ?? 1) - 1;
       if (left > 0) this.starting.set(taskId, left);
@@ -329,7 +348,7 @@ export class TerminalManager {
     }
   }
 
-  private async start(taskId: string, cwd: string, size: { cols?: unknown; rows?: unknown }, kind: 'shell' | 'build'): Promise<TerminalResult<TerminalInfo>> {
+  private async start(taskId: string, cwd: string, size: { cols?: unknown; rows?: unknown }, kind: 'shell' | 'build', projectId = ''): Promise<TerminalResult<TerminalInfo>> {
     let shell: ShellChoice | null;
     const id = `term-${randomBytes(6).toString('hex')}`;
     let activityFile: string | null = null;
@@ -357,6 +376,13 @@ export class TerminalManager {
     env['AXIO_TERMINAL'] = '1';
     if (activityFile) {
       env['AXIO_ACTIVITY_FILE'] = activityFile;
+      // Checkpoints (Personal): the relay copies each file Claude Code edits, before and
+      // after, into this project's checkpoint folder in the data home.
+      if (isIdentifier(projectId)) {
+        env['AXIO_CHECKPOINT_DIR'] = checkpointDir(this.store.home, projectId);
+        env['AXIO_PROJECT_ROOT'] = cwd;
+        env['AXIO_TERMINAL_ID'] = id;
+      }
     }
     const cols = clamp(size.cols, COLS, 100);
     const rows = clamp(size.rows, ROWS, 24);
@@ -433,7 +459,44 @@ export class TerminalManager {
     if (Buffer.byteLength(data) > MAX_INPUT_BYTES) return { ok: false, status: 413, error: 'That is too much to send at once.' };
     if (terminal.info.status !== 'running') return { ok: false, status: 409, error: 'This terminal has exited.' };
     terminal.pty.write(data);
+    if (personTyped(data)) terminal.lastInput = Date.now();
     return { ok: true, value: null };
+  }
+
+  /** Whether this follow-up request id was already typed into that Build terminal. */
+  followUpDelivered(id: string, requestId: string): boolean {
+    return this.terminals.get(id)?.delivered?.has(requestId) ?? false;
+  }
+
+  /** The task's running Build terminal (Claude Code), if any. */
+  buildTerminal(taskId: string): { id: string; lastInput: number } | null {
+    const found = [...this.terminals.values()].find(item => item.info.taskId === taskId && item.info.kind === 'build' && item.info.status === 'running');
+    return found ? { id: found.info.id, lastInput: found.lastInput ?? 0 } : null;
+  }
+
+  /**
+   * Types one follow-up message into a Build terminal's Claude Code prompt (AGENTS.md,
+   * *Follow-ups*). Only a Build terminal, never a shell; the caller has checked that Claude
+   * Code is ready for a message and that the person has not typed since its last answer.
+   * The text is pasted as one block (bracketed paste) and submitted with Enter, so it is
+   * never run as shell code and a newline inside it does not submit early. A request id
+   * already delivered is not typed again.
+   */
+  deliverFollowUp(id: string, text: string, requestId: string): TerminalResult<{ repeated: boolean }> {
+    const terminal = this.terminals.get(id);
+    if (!terminal || terminal.info.kind !== 'build') return { ok: false, status: 404, error: 'No Claude Code terminal.' };
+    if (terminal.info.status !== 'running') return { ok: false, status: 409, error: 'Claude Code has exited.' };
+    terminal.delivered ??= new Map();
+    if (terminal.delivered.has(requestId)) return { ok: true, value: { repeated: true } };
+    if (Buffer.byteLength(text) > MAX_INPUT_BYTES) return { ok: false, status: 413, error: 'That message is too long.' };
+    terminal.delivered.set(requestId, Date.now());
+    if (terminal.delivered.size > 200) terminal.delivered.delete(terminal.delivered.keys().next().value!);
+    // One line is typed as it is; several lines are pasted as one block, so a newline
+    // inside does not submit early (Claude Code's prompt accepts bracketed paste).
+    terminal.pty.write(text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text);
+    // Enter on its own, a moment later, as a separate keystroke after the paste.
+    setTimeout(() => { if (terminal.info.status === 'running') terminal.pty.write('\r'); }, 150);
+    return { ok: true, value: { repeated: false } };
   }
 
   resize(id: unknown, cols: unknown, rows: unknown): TerminalResult<null> {

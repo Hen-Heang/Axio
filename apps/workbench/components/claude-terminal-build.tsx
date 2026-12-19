@@ -178,7 +178,7 @@ export function ClaudeTerminalBuild({
           : turn === 'no-signal'
             ? 'Claude Code’s activity is not reported yet (for example, its folder-trust question). Check the terminal.'
             : turn === 'ready'
-              ? 'Type your next request in the terminal, or review the result.'
+              ? 'Ask for changes below, or review the result.'
               : '';
   return (
     <section aria-label="Claude Code Terminal" className="grid gap-2 rounded-xl border bg-card p-3 text-sm shadow-xs">

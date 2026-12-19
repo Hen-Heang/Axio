@@ -161,6 +161,57 @@ Terminal** (the default when Claude Code is on) or **Manual** as an explicit cho
 Claude Code is unavailable the reason is shown and nothing starts until Manual is
 chosen: never a silent fallback.
 
+## 4b. Follow-ups, checkpoints, Undo and Redo (since 2026-12-19)
+
+**Follow-ups from the conversation.** Under the Build panel, *Ask for changes…* sends a
+message to the task's running Claude Code (`app/api/terminals/claude-build/message`,
+`TerminalManager.deliverFollowUp`). The server refuses unless Claude Code's hooks say the
+last turn is over and the person has not typed in that terminal since its answer (so
+nothing is mixed into half-typed input), and refuses `/`, `!` and `#` commands and control
+characters. The message is typed into Claude Code's prompt (one line as is, several as one
+bracketed paste) with Enter, and is reported sent only when Claude Code's
+UserPromptSubmit hook shows a new prompt within 8 s; otherwise "not confirmed, check the
+terminal". The composer keeps the draft (per task, this browser tab) until delivery is
+confirmed, and a retry reuses the same request id, so a double click or a retry never types
+it twice. Claude Code still asks before each edit; the terminal opens itself when it does.
+Only what the person types counts as typing: the replies the browser's terminal sends by
+itself while Claude Code runs (focus in/out, mouse reports when it tracks the mouse, cursor
+and device reports, colour replies) do not block a follow-up. Arrow keys and Escape do,
+since they can change Claude Code's prompt.
+
+Not chosen: running `claude -p --resume` with approvals answered in Axio
+(`--permission-prompt-tool`). It would make Axio run an editing Claude and host the
+approval tool; the person chose to keep Claude Code's own prompts in its terminal.
+
+**Checkpoints** (`lib/server/hook-relay.mjs`, `lib/server/checkpoints.ts`). Each Build
+terminal's hooks also feed `<data home>/checkpoints/<project>/log.jsonl`: the turn
+boundaries (UserPromptSubmit with the branch from `.git/HEAD`, Stop, StopFailure,
+Interrupt), every Write/Edit/MultiEdit/NotebookEdit file before (PreToolUse) and after
+(PostToolUse), and that a shell command ran. Contents go to `blobs/<sha256>` once each.
+Limits: 512 KB a file, 100 MB a project (then new captures are recorded as
+`storage-full`, and nothing needed for a restore is removed automatically); excluded:
+links, paths outside the root, `.git`, credential-like paths, binaries. A file changed by a
+shell command is not captured, and the turn says so. A turn that changed files only with
+shell commands (real Claude Code often does, for example with `sed` or a heredoc) still
+appears as the latest change, as "Changed with shell commands", with no AI diff and no
+Undo, and points to Git changes. The history shows the storage used.
+
+**Latest AI change.** The Changes panel shows a turn's own before→after diff
+(`lib/text-diff.ts`, rendered by the existing DiffView), so an untracked `index.html` shows
+only that turn's lines, not the whole file. *History* lists the versions; *View* shows one
+without restoring it.
+
+**Undo and Redo.** A preview lists each file and what happens to it; the person confirms,
+and the server applies exactly that plan (its digest) or nothing. Refused when a file
+changed after the turn (the person's edit is never overwritten), is staged, the branch
+changed, a later AI turn touched the same file (undo that first), the turn is still
+running, or a version was not captured. Files are written by temporary file and rename;
+if one fails, those already changed are put back and the reply says what each holds. A
+file the turn created is removed by Undo only when it is byte-for-byte what the turn wrote
+(its content stays in the checkpoint for Redo). Git, its index, commits and stashes are
+never touched. Code only: localStorage, databases and other side effects stay as they are.
+The static preview reloads by itself when the files change.
+
 ## 5. Preview
 
 **Where.** A Personal task shows **Preview | Code | Changes** beside the conversation

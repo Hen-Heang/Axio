@@ -113,3 +113,43 @@ test('worktrees are read for Personal projects only, on the server', async ({ pa
   await page.context().addCookies([{ name: 'axio_mode', value: 'work', url: ORIGIN }]);
   expect((await page.request.get('/api/projects/anything/worktrees', { headers })).status()).toBe(409);
 });
+
+test('in a short window with the terminal open, the plan keeps Approve & Build in view and the page does not scroll', async ({ page }) => {
+  await setClaude(page, true);
+  await page.setViewportSize({ width: 1568, height: 707 });
+  const suffix = Date.now().toString(36);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.locator('#home-text').fill(`Short window ${suffix}\nA single static page with a toggle that remembers its state.`);
+  await page.getByRole('button', { name: 'Plan this idea' }).click();
+  const plan = page.getByRole('region', { name: `Plan for Short window ${suffix}` });
+  await expect(plan.getByText(/Revision 1 · proposed by the assistant/)).toBeVisible({ timeout: 20_000 });
+  // A plan as long as a real one (sixty lines), saved as a revision.
+  await plan.getByRole('button', { name: 'Edit plan' }).click();
+  const long = ['## Summary', 'A toggle that remembers its state.', '## Milestones', ...Array.from({ length: 60 }, (_, index) => `${index + 1}. Step ${index + 1}: build and check one small part.`)].join('\n');
+  await page.locator('#idea-plan-edit').fill(long);
+  await plan.getByRole('button', { name: 'Save revision' }).click();
+  await expect(plan.getByText(/Revision 2 · edited by you/)).toBeVisible();
+  // The terminal panel takes its share of the height, as it did when this was found.
+  const show = page.getByRole('button', { name: 'Show terminal' });
+  if (await show.isVisible()) await show.click();
+  await expect(page.locator('#workspace-view-terminal')).toBeVisible();
+
+  const approve = plan.getByRole('button', { name: 'Approve & Build' });
+  await expect(approve).toBeInViewport();
+  const measured = await page.evaluate(() => {
+    const button = [...document.querySelectorAll('button')].find(item => item.textContent?.trim() === 'Approve & Build')!;
+    const box = button.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return { page: document.scrollingElement!.scrollHeight - innerHeight, covered: !button.contains(top) };
+  });
+  expect(measured.page, 'the page itself never scrolls').toBeLessThanOrEqual(0);
+  expect(measured.covered, 'nothing covers Approve & Build').toBe(false);
+  // The plan text scrolls inside its own box; the button stays where it is.
+  const before = await approve.boundingBox();
+  await plan.getByLabel('Proposed plan').evaluate(element => { element.scrollTop = element.scrollHeight; });
+  expect((await approve.boundingBox())!.y).toBe(before!.y);
+  await approve.click();
+  await expect(page.getByRole('dialog', { name: 'Approve & Build' })).toBeVisible();
+  await page.getByRole('button', { name: 'Not now' }).click();
+});

@@ -26,6 +26,7 @@ const tasks = await import('../app/api/tasks/route');
 const task = await import('../app/api/tasks/[id]/route');
 const sessions = await import('../app/api/sessions/route');
 const build = await import('../app/api/terminals/claude-build/route');
+const message = await import('../app/api/terminals/claude-build/message/route');
 const { store, terminals, work } = await import('../lib/server/context');
 
 test.after(async () => {
@@ -103,4 +104,51 @@ test('a Work project is refused in Personal mode', async () => {
   assert.equal(refused.status, 409);
   assert.equal((await refused.json() as { code: string }).code, 'other-mode');
   assert.equal(terminals().list(taskId).length, 0);
+});
+
+async function until<T>(read: () => Promise<T>, done: (value: T) => boolean, ms = 10_000): Promise<T> {
+  const end = Date.now() + ms;
+  let value = await read();
+  while (!done(value) && Date.now() < end) { await new Promise(resolve => setTimeout(resolve, 100)); value = await read(); }
+  return value;
+}
+
+test('a follow-up reaches Claude Code only when it is ready, once, never over typed input, never as a command', async () => {
+  const followRepo = join(base, 'follow-repo');
+  await mkdir(followRepo);
+  const { taskId } = await approvedTask(followRepo, 'Follow-ups');
+  assert.ok((await store().setClaudeCodeEnabled(true)).ok);
+  const made = await build.POST(request('POST', '/api/terminals/claude-build', { taskId }));
+  assert.equal(made.status, 201, `build: ${await made.clone().text()}`);
+  const { terminal } = await made.json() as { terminal: { id: string } };
+  const activity = async () => (await (await build.GET(request('GET', `/api/terminals/claude-build?taskId=${taskId}`))).json() as { activity: { turn: string; prompts: number } }).activity;
+  // The fake (no simulated edits) runs its first prompt and stops: the response is ready.
+  assert.equal((await until(activity, value => value.turn === 'ready')).turn, 'ready');
+  const send = (text: unknown, requestId: unknown, mode: 'personal' | 'work' = 'personal') => message.POST(request('POST', '/api/terminals/claude-build/message', { taskId, text, requestId }, {}, mode));
+
+  assert.equal((await send('hello', 'req-work-0001', 'work')).status, 409, 'Work mode is refused');
+  assert.equal((await send('/exit', 'req-cmd-00001')).status, 400, 'a Claude Code command is not sent');
+  assert.equal((await send('a\u001b[31mb', 'req-ctl-00001')).status, 400, 'no escape sequences');
+  assert.equal((await send('hello', 'bad id')).status, 400);
+
+  const first = await send('make the title bigger', 'req-0000000001');
+  assert.equal(first.status, 200, await first.clone().text());
+  assert.equal((await first.json() as { delivered: unknown }).delivered, true, 'confirmed by the UserPromptSubmit hook');
+  const repeated = await send('make the title bigger', 'req-0000000001');
+  assert.equal((await repeated.json() as { delivered: unknown }).delivered, 'repeated');
+  await until(activity, value => value.turn === 'ready');
+  const replay = async () => { const attached = terminals().subscribe(terminal.id, () => undefined)!; attached.unsubscribe(); return attached.replay; };
+  const screen = await until(replay, text => text.includes('fake-claude heard: make the title bigger'));
+  await new Promise(resolve => setTimeout(resolve, 400));
+  assert.equal((await replay()).split('fake-claude heard: make the title bigger').length - 1, 1, `typed once: ${screen.length}`);
+
+  // The person typed in the terminal after Claude's answer: nothing is mixed into it.
+  terminals().write(terminal.id, 'partial');
+  const typed = await send('another change', 'req-0000000002');
+  assert.equal(typed.status, 409);
+  assert.equal((await typed.json() as { code: string }).code, 'typed');
+
+  terminals().close(terminal.id);
+  const closed = await send('another change', 'req-0000000003');
+  assert.equal((await closed.json() as { code: string }).code, 'closed');
 });

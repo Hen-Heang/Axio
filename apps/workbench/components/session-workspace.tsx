@@ -28,6 +28,8 @@ import { openDetails, openDock } from '@/components/workspace-views';
 import { AiStatus, ClaudeTerminalBuild, useBuildRecord } from '@/components/claude-terminal-build';
 import { useAutoDock } from '@/components/auto-dock';
 import { LegacyManualChoice } from '@/components/legacy-manual';
+import { CHECKPOINTS_CHANGED, TurnResult } from '@/components/ai-changes';
+import type { BuildActivity } from '@/components/claude-terminal-build';
 
 const STAY_MANUAL_KEY = 'ax-workbench-stay-manual';
 import { useMode } from '@/components/shell/mode-switch';
@@ -519,16 +521,22 @@ export function SessionWorkspace({
             ) : null}
 
             {terminalBuild && build ? (
-              <ClaudeTerminalBuild
-                taskId={task.id}
-                build={build}
-                activity={buildActivity}
-                onChanged={() => void reloadBuild()}
-                onFinished={async () => {
-                  // The person's own statement closes the turn; nothing is read from the terminal.
-                  if (running && lastTurn) await act('reply', { reply: 'Built in the Claude Code Terminal. Marked done by the person in Axio; review the changes and the preview.' });
-                }}
-              />
+              <div className="grid gap-2">
+                <TurnResult projectId={task.projectId} refresh={`${buildActivity?.turn}:${buildActivity?.lastSeq}`} />
+                <ClaudeTerminalBuild
+                  taskId={task.id}
+                  build={build}
+                  activity={buildActivity}
+                  onChanged={() => void reloadBuild()}
+                  onFinished={async () => {
+                    // The person's own statement closes the turn; nothing is read from the terminal.
+                    if (running && lastTurn) await act('reply', { reply: 'Built in the Claude Code Terminal. Marked done by the person in Axio; review the changes and the preview.' });
+                  }}
+                />
+                {buildActivity?.process === 'running' && !build.finishedAt ? (
+                  <FollowUpComposer taskId={task.id} activity={buildActivity} target={target} onSent={() => void reloadBuild()} />
+                ) : null}
+              </div>
             ) : session.provider === 'manual' && running && lastTurn && session.approval && personal && !besideMode && claudeUsable && !stayManual ? (
               <LegacyManualChoice
                 taskId={task.id}
@@ -972,6 +980,72 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
           </Button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** Why a follow-up cannot be sent now, from Claude Code's own turn state; null when it can. */
+function followUpBlocked(activity: BuildActivity): string | null {
+  switch (activity.turn) {
+    case 'working': return 'Claude Code is working. You can write your next message; send it when it answers.';
+    case 'waiting-approval': return 'Claude Code is waiting for your approval in the terminal.';
+    case 'waiting-input': return 'Claude Code is asking you something in the terminal.';
+    case 'no-signal': return 'Claude Code’s activity is unknown, so Axio does not type into it. Check the terminal.';
+    case 'ended': return 'Claude Code’s session ended.';
+    default: return null;
+  }
+}
+
+/**
+ * The follow-up composer of a Personal Build (AGENTS.md, *Follow-ups*): the message goes to
+ * the task's running Claude Code, only when its hooks say it is ready, and counts as sent
+ * only when Claude Code confirms it. A failed send keeps the draft; a repeated click or a
+ * retry reuses the same request id, so the message is never typed twice.
+ */
+function FollowUpComposer({ taskId, activity, target, onSent }: { taskId: string; activity: BuildActivity; target: string; onSent: () => void }) {
+  const draftKey = `ax-workbench-followup:${taskId}`;
+  const [text, setText] = useState(() => (typeof window === 'undefined' ? '' : window.sessionStorage.getItem(draftKey) ?? ''));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const attempt = useRef<{ text: string; id: string } | null>(null);
+  const blocked = followUpBlocked(activity);
+  function change(value: string) {
+    setText(value);
+    try { window.sessionStorage.setItem(draftKey, value); } catch { /* kept in memory */ }
+  }
+  async function submit() {
+    if (busy || blocked) return;
+    const message = text.trim();
+    if (!message) return;
+    if (attempt.current?.text !== message) attempt.current = { text: message, id: crypto.randomUUID() };
+    setBusy(true);
+    setError(null);
+    const reply = await send<{ delivered: boolean | 'repeated'; error?: string }>('POST', '/api/terminals/claude-build/message', { taskId, text: message, requestId: attempt.current.id });
+    setBusy(false);
+    if (!reply.ok) { setError(reply.error); return; }
+    if (reply.data.delivered === false) { setError(reply.data.error ?? 'Not confirmed. Check the terminal.'); return; }
+    attempt.current = null;
+    change('');
+    onSent();
+    window.dispatchEvent(new Event(CHECKPOINTS_CHANGED));
+  }
+  return (
+    <div className="grid gap-1">
+      <Composer
+        label="Ask for changes"
+        id={`followup-${taskId}`}
+        value={text}
+        onChange={change}
+        placeholder="Ask for changes…"
+        onSubmit={() => void submit()}
+        busy={busy}
+        disabled={Boolean(blocked)}
+        target={target}
+        left={<span className="text-xs text-muted-foreground">Sent to Claude Code in this project</span>}
+        submitLabel="Send to Claude Code"
+      />
+      {blocked ? <p className="px-1 text-xs text-muted-foreground" data-testid="followup-blocked">{blocked}</p> : null}
+      {error ? <p role="alert" className="px-1 text-xs text-destructive">{error}</p> : null}
     </div>
   );
 }

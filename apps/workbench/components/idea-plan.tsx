@@ -109,8 +109,10 @@ export function IdeaPlan({
   }
 
   return (
-    <section aria-labelledby="idea-plan-heading" className="grid gap-3 border-b bg-muted/20 px-4 py-4">
-      <div className="flex flex-wrap items-center gap-2">
+    // Bounded in its column (the conversation and the terminal share it): only the plan text
+    // scrolls, so the heading and Approve & Build stay in view at any window height.
+    <section aria-labelledby="idea-plan-heading" className="flex max-h-[70%] min-h-0 shrink-0 flex-col gap-3 border-b bg-muted/20 px-4 py-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         <Lightbulb className="size-4 text-muted-foreground" aria-hidden />
         <h2 id="idea-plan-heading" className="text-sm font-semibold">Plan for {projectName}</h2>
         {newest ? (
@@ -122,7 +124,7 @@ export function IdeaPlan({
       </div>
 
       {!newest ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="shrink-0 text-sm text-muted-foreground">
           {latestSession?.running
             ? 'The assistant is writing the plan. It reads nothing of yours and changes nothing.'
             : latestSession
@@ -130,7 +132,7 @@ export function IdeaPlan({
               : 'Start a planning session below to get a proposed plan.'}
         </p>
       ) : editing ? (
-        <div className="grid gap-2">
+        <div className="grid min-h-0 gap-2 overflow-y-auto">
           <Field label="Plan" htmlFor="idea-plan-edit" hint="Markdown. Saving keeps the earlier revisions.">
             <TextArea id="idea-plan-edit" value={draft} onChange={event => setDraft(event.target.value)} rows={16} className="font-mono text-xs" />
           </Field>
@@ -140,7 +142,7 @@ export function IdeaPlan({
           </div>
         </div>
       ) : (
-        <div className="grid max-h-[50vh] gap-3 overflow-y-auto rounded-md border bg-background p-3" tabIndex={0} aria-label="Proposed plan">
+        <div className="grid max-h-[50vh] min-h-12 flex-1 content-start gap-3 overflow-y-auto rounded-md border bg-background p-3" tabIndex={0} aria-label="Proposed plan">
           {sections.map((section, index) => (
             <div key={`${section.heading ?? 'intro'}-${index}`} className="grid gap-1">
               {section.heading ? <h3 className="text-sm font-semibold">{section.heading}</h3> : null}
@@ -153,7 +155,7 @@ export function IdeaPlan({
       <FormError message={error} />
 
       {newest && !editing ? (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Button size="sm" onClick={() => setCreating(true)} disabled={busy}>
             <Hammer aria-hidden />Approve &amp; Build
           </Button>
@@ -175,7 +177,7 @@ export function IdeaPlan({
       ) : null}
 
       {history && plan ? (
-        <ol id="idea-plan-history" className="grid gap-1 text-xs text-muted-foreground">
+        <ol id="idea-plan-history" className="grid max-h-24 shrink-0 gap-1 overflow-y-auto text-xs text-muted-foreground">
           {[...plan.revisions].reverse().map(revision => (
             <li key={revision.n}>
               Revision {revision.n} · {revision.source === 'assistant' ? 'assistant' : 'edited'} · <time dateTime={revision.at}>{new Date(revision.at).toLocaleString()}</time>
