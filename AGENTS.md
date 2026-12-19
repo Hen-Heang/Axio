@@ -85,6 +85,25 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   project. Axio never runs a scaffolder, never installs dependencies, never creates a remote
   repository, and never overwrites or deletes anything; scaffolding is left to the person's
   Claude Code, which asks before each command.
+- **Approve & Build** (Personal only): by the person's decision of 2026-12-19, one approval
+  of an idea's plan, after a summary that names the plan, the project name, the target
+  folder, git init, the implementation scope, the commands Claude Code may ask to run and the
+  permissions involved, may do in order: create the project folder (above), record the
+  implementation approval and its working-tree baseline as a manual implementation session
+  would, and open the Build terminal (above). It is the same steps without repeating the
+  confirmation; Claude Code's own trust and permission prompts are never skipped or
+  answered by Axio, and Axio never reports a build complete from terminal text alone.
+- **Static preview** (Personal only): by the person's decision of 2026-12-19, a Personal
+  project with an `index.html` and no run command may be previewed by a static file server
+  inside the Axio process (no child process, no shell, nothing the project defines runs),
+  listening on 127.0.0.1 on a free port, one per project, started on a click or when a
+  Build finishes writing one, and stopped on Stop, after 30 minutes unused, when the
+  project is removed, or when Axio stops. It answers only GET and HEAD, only for Host names
+  of loopback with its own port, and only files Git lists for the registered root (tracked
+  and untracked, not ignored) with web-asset types, never credential-like paths, AX
+  records, `.git`, links or real paths outside the root; never a directory listing. It is
+  shown in the sandboxed frame on the other loopback name like any service, so Axio's
+  cookie and API are never reachable from it. It is listed with the services Axio started.
 - **Project files** are readable in the Code view, by the person's decision of
   2026-12-15, read-only: only paths Git lists for the task's registered project root
   (tracked and untracked, without ignored files), never credential-like paths, AX run
