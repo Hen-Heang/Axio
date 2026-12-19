@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isIdentifier } from '@ax-harness/core';
 import { jsonBody, refused, store } from '@/lib/server/context';
-import { commit, readChanges, stage, unstage, type GitResult } from '@/lib/server/git-commit';
+import { commit, readChanges, readFileDiff, stage, unstage, type GitResult } from '@/lib/server/git-commit';
 import { personalOnly } from '@/lib/server/personal';
 
 export const dynamic = 'force-dynamic';
@@ -23,12 +23,17 @@ function reply<T>(result: GitResult<T>, key: string) {
   return result.ok ? NextResponse.json({ [key]: result.value }, { headers: { 'cache-control': 'no-store' } }) : NextResponse.json({ error: result.error }, { status: result.status });
 }
 
-/** Branch, upstream, ahead/behind and each changed file's staged and unstaged state. Reads only. */
+/**
+ * Branch, upstream, ahead/behind and each changed file's staged and unstaged state; with
+ * `?path=`, that one changed file's diff instead. Reads only.
+ */
 export async function GET(request: Request, { params }: Context) {
   const denied = refused(request);
   if (denied) return denied;
   const found = await personalProject(request, (await params).id);
   if ('response' in found) return found.response;
+  const path = new URL(request.url).searchParams.get('path');
+  if (path !== null) return reply(await readFileDiff(found.project, store().home, path), 'diff');
   return reply(await readChanges(found.project, store().home), 'changes');
 }
 

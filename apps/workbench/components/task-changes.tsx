@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { openInCode, useCodeSurfaceAvailable } from '@/components/code-surface';
+import { DiffView } from '@/components/diff-view';
+import type { DiffStatus } from '@/lib/diff';
 import type { Finding, TaskReviewRecord } from '@ax-harness/core';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { AddFinding, announceReviewChange, FindingList, REVIEW_CHANGED } from '@/components/review-findings';
@@ -16,6 +19,27 @@ interface ChangeEntry {
   worktree: string;
   staged: boolean;
   sinceBaseline: 'since-baseline' | 'changed-again' | 'unchanged-since-baseline' | null;
+}
+
+const KIND_LABEL: Record<string, string> = {
+  modified: 'modified', 'type-changed': 'type changed', added: 'added', deleted: 'deleted', untracked: 'untracked', conflicted: 'conflict',
+};
+
+type StatusFilter = 'all' | 'staged' | 'unstaged' | 'untracked' | 'deleted' | 'conflicted';
+
+const STATUS_FILTERS: Array<[StatusFilter, string]> = [
+  ['all', 'All statuses'], ['staged', 'Staged'], ['unstaged', 'Not staged'], ['untracked', 'Untracked'], ['deleted', 'Deleted'], ['conflicted', 'Conflicts'],
+];
+
+function matchesStatus(change: ChangeEntry, filter: StatusFilter): boolean {
+  switch (filter) {
+    case 'all': return true;
+    case 'staged': return change.staged;
+    case 'unstaged': return change.kind !== 'untracked' && change.worktree !== ' ' && change.worktree !== '.';
+    case 'untracked': return change.kind === 'untracked';
+    case 'deleted': return change.kind === 'deleted';
+    case 'conflicted': return change.kind === 'conflicted';
+  }
 }
 
 const SINCE_LABEL: Record<NonNullable<ChangeEntry['sinceBaseline']>, string> = {
@@ -70,28 +94,6 @@ async function loadChanges(taskId: string, file?: string, fresh = false): Promis
   return body as Snapshot;
 }
 
-function DiffSection({ title, diff }: { title: string; diff: DiffPart | null }) {
-  if (!diff) return null;
-  if (diff.binary) {
-    return <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">{title}: binary file; text diff is unavailable.</p>;
-  }
-  if (!diff.text && !diff.truncated) return null;
-  const lines = diff.text.split('\n');
-
-  return (
-    <section className="min-w-0" aria-label={`${title} diff`}>
-      <h4 className="mb-2 text-xs font-semibold text-muted-foreground">{title}</h4>
-      {diff.truncated ? <p className="mb-2 text-xs text-muted-foreground">Diff output reached the 128 KiB limit and is truncated.</p> : null}
-      <pre className="max-w-full overflow-x-auto rounded-lg border bg-muted/40 p-3 text-xs leading-relaxed"><code>{lines.map((line, index) => (
-        <span
-          key={index}
-          className={line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') ? 'text-muted-foreground' : line.startsWith('+') ? 'bg-green-500/10 text-green-800 dark:text-green-300' : line.startsWith('-') ? 'bg-red-500/10 text-red-800 dark:text-red-300' : undefined}
-        >{line}{index < lines.length - 1 ? '\n' : ''}</span>
-      ))}</code></pre>
-    </section>
-  );
-}
-
 /**
  * The task's working-tree changes, read from Git and never written. In the side panel
  * (`panel`) the list and the selected diff are stacked; as the Code view's main surface
@@ -102,6 +104,8 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const codeAvailable = useCodeSurfaceAvailable();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const requestSequence = useRef(0);
@@ -181,9 +185,24 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
   }
 
   const scoped = snapshot?.baseline && onlySinceBaseline;
-  const visible = (snapshot?.changes ?? [])
-    .filter(change => !scoped || change.sinceBaseline !== 'unchanged-since-baseline')
+  const inScope = (snapshot?.changes ?? []).filter(change => !scoped || change.sinceBaseline !== 'unchanged-since-baseline');
+  const visible = inScope
+    .filter(change => matchesStatus(change, statusFilter))
     .filter(change => change.path.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()));
+  const counts = {
+    staged: inScope.filter(change => change.staged).length,
+    untracked: inScope.filter(change => change.kind === 'untracked').length,
+    conflicted: inScope.filter(change => change.kind === 'conflicted').length,
+  };
+  // The working-tree file is the new side of an unstaged or untracked diff, and of a
+  // staged one when nothing else changed after staging; only then can it fill in gaps.
+  const readWorktree = (path: string) => async () => {
+    const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/files?path=${encodeURIComponent(path)}`, { cache: 'no-store', credentials: 'same-origin' });
+    if (!response.ok) return null;
+    const body = await response.json().catch(() => null) as { text?: unknown } | null;
+    return typeof body?.text === 'string' ? body.text : null;
+  };
+  const open = codeAvailable ? (path: string, line: number | null) => openInCode(path, line) : undefined;
   const openFindings = (path: string) => findings.filter(finding => finding.path === path && finding.status === 'open').length;
 
   return (
@@ -194,6 +213,15 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
           <p className="mt-1 text-xs text-muted-foreground">
             Read-only Git snapshot{snapshot?.branch ? ` · ${snapshot.branch}` : ''}{snapshot?.head ? ` · ${snapshot.head.slice(0, 8)}` : ''}
           </p>
+          {snapshot ? (
+            <p className="mt-1 text-xs text-muted-foreground" data-testid="changes-summary">
+              {inScope.length} {inScope.length === 1 ? 'file' : 'files'}{snapshot.hasMore ? '+' : ''}
+              {counts.staged ? ` · ${counts.staged} staged` : ''}
+              {counts.untracked ? ` · ${counts.untracked} untracked` : ''}
+              {counts.conflicted ? ` · ${counts.conflicted} conflicted` : ''}
+              {scoped ? ' · since this task started' : ' · all working-tree changes'}
+            </p>
+          ) : null}
         </div>
         <button type="button" onClick={() => void refresh(undefined, true)} disabled={loading} className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-md border px-3 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
           <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
@@ -209,7 +237,13 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
           {snapshot.baseline.truncated ? <p>More than 2000 paths changed; the comparison is incomplete.</p> : null}
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">{hasBaseline ? 'The baseline could not be compared with the current tree.' : 'No baseline yet, so these changes may predate this task.'} Approving an implementation session records one, or record it now. This view only reads Git status and file contents; it never stages, switches, resets or edits files.</p>
+        <div className="text-xs text-muted-foreground">
+          <p>{hasBaseline ? 'The baseline could not be compared with the current tree.' : 'Earlier changes may be included.'}</p>
+          <details className="mt-1">
+            <summary className="w-fit cursor-pointer rounded outline-none focus-visible:ring-2 focus-visible:ring-ring">Why</summary>
+            <p className="mt-1">{hasBaseline ? '' : 'No baseline yet, so these changes may predate this task. '}Approving an implementation session records a baseline, or record it now. This view only reads Git status and file contents; it never stages, switches, resets or edits files.</p>
+          </details>
+        </div>
       )}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" size="sm" variant="outline" onClick={() => void recordBaseline()} disabled={baselineBusy}>
@@ -218,7 +252,7 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
         {snapshot?.baseline ? (
           <label className="flex items-center gap-2 text-xs">
             <input type="checkbox" checked={onlySinceBaseline} onChange={event => setOnlySinceBaseline(event.target.checked)} />
-            Only changes since the baseline
+            Only changes since this task started
           </label>
         ) : null}
       </div>
@@ -229,10 +263,18 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
       {snapshot ? (
         <div className={main ? 'grid min-w-0 gap-4 @3xl:grid-cols-[minmax(15rem,22rem)_minmax(0,1fr)] @3xl:items-start' : 'contents'}>
           <div className="grid min-w-0 gap-3">
-            <label className="grid gap-1 text-xs font-medium" htmlFor={`change-search-${taskId}`}>
-              Find a changed file
-              <input id={`change-search-${taskId}`} value={filter} onChange={event => setFilter(event.target.value)} placeholder="Filter paths" className="min-h-9 min-w-0 rounded-md border bg-background px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-            </label>
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+              <label className="grid min-w-0 gap-1 text-xs font-medium" htmlFor={`change-search-${taskId}`}>
+                Find a changed file
+                <input id={`change-search-${taskId}`} value={filter} onChange={event => setFilter(event.target.value)} placeholder="Filter paths" className="min-h-9 min-w-0 rounded-md border bg-background px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              </label>
+              <label className="grid gap-1 text-xs font-medium" htmlFor={`change-status-${taskId}`}>
+                Status
+                <select id={`change-status-${taskId}`} value={statusFilter} onChange={event => setStatusFilter(event.target.value as StatusFilter)} className="min-h-9 rounded-md border bg-background px-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {STATUS_FILTERS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+                </select>
+              </label>
+            </div>
             {snapshot.changes.length === 0 ? (
               <p className="rounded-lg border px-3 py-4 text-sm text-muted-foreground">No visible working-tree changes.</p>
             ) : (
@@ -247,7 +289,7 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
                     >
                       <span className="min-w-0 break-all font-mono text-xs">{change.path}</span>
                       <span className="shrink-0 rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                        {change.kind}{change.staged ? ' · staged' : ''}{change.sinceBaseline ? ` · ${SINCE_LABEL[change.sinceBaseline]}` : ''}{openFindings(change.path) ? ` · ${openFindings(change.path)} open finding${openFindings(change.path) === 1 ? '' : 's'}` : ''}
+                        {KIND_LABEL[change.kind] ?? change.kind}{change.staged ? ' · staged' : ''}{change.sinceBaseline ? ` · ${SINCE_LABEL[change.sinceBaseline]}` : ''}{openFindings(change.path) ? ` · ${openFindings(change.path)} open finding${openFindings(change.path) === 1 ? '' : 's'}` : ''}
                       </span>
                     </button>
                   </li>
@@ -270,9 +312,25 @@ export function TaskChanges({ taskId, layout = 'panel' }: { taskId: string; layo
               {!snapshot.diff ? <p role="status" className="text-sm text-muted-foreground">{loading ? 'Loading diff…' : 'Select this path again to read its diff.'}</p> : null}
               {snapshot.diff?.unavailable ? <p role="status" className="text-sm text-muted-foreground">Diff unavailable: {snapshot.diff.unavailable}.</p> : null}
               {snapshot.diff ? <>
-                <DiffSection title="Staged" diff={snapshot.diff.staged} />
-                <DiffSection title="Unstaged" diff={snapshot.diff.unstaged} />
-                <DiffSection title="Untracked" diff={snapshot.diff.untracked} />
+                {([['Staged', snapshot.diff.staged], ['Unstaged', snapshot.diff.unstaged], ['Untracked', snapshot.diff.untracked]] as const).map(([title, part]) => {
+                  if (!part || (!part.binary && !part.text && !part.truncated)) return null;
+                  const worktreeIsNewSide = title !== 'Staged' || !snapshot.diff?.unstaged;
+                  // Each part's own header (new file, deleted file) says what it is; untracked is Git's word.
+                  const status: DiffStatus | undefined = title === 'Untracked' ? 'untracked' : undefined;
+                  return (
+                    <DiffView
+                      key={`${selected}:${title}`}
+                      path={selected}
+                      label={title}
+                      text={part.text}
+                      binary={part.binary}
+                      truncated={part.truncated}
+                      status={status}
+                      loadFileText={worktreeIsNewSide ? readWorktree(selected) : undefined}
+                      onOpenInCode={open}
+                    />
+                  );
+                })}
                 {!snapshot.diff.staged && !snapshot.diff.unstaged && !snapshot.diff.untracked ? <p className="text-sm text-muted-foreground">No text diff is available for this change.</p> : null}
               </> : null}
               <div className="grid gap-2 border-t pt-3">

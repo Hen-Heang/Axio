@@ -226,7 +226,7 @@ test('Changes shows changed paths and a recorded diff, read-only, with no baseli
   await page.goto(`/tasks/${task!.id}?view=changes`);
 
   await expect(page.getByText(/main/).and(page.locator('.font-mono')).first()).toBeVisible();
-  await expect(page.getByText(/No baseline yet, so these changes may predate this task/)).toBeVisible();
+  await expect(page.getByText('Earlier changes may be included.')).toBeVisible();
   const files = page.getByRole('list', { name: 'Changed files' });
   await expect(files).toContainText('README.md');
   await expect(files).toContainText('src/main/java/Order.java');

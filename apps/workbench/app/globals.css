@@ -212,3 +212,22 @@
   --term-muted: #8b95a5;
   --term-accent: #6ea8ff;
 }
+
+/*
+ * ── Syntax colours (code viewer and diffs) ──────────────────────────────────────────
+ * Used by components/code-highlight.tsx for tokens from lib/highlight.ts. Each colour
+ * keeps at least 4.5:1 contrast on the page, the muted code surface and the added /
+ * removed line tints, in both themes.
+ */
+.ax-tok-keyword { color: #8b2fa0; }
+.ax-tok-string { color: #0f6b3a; }
+.ax-tok-comment { color: #5f6672; font-style: italic; }
+.ax-tok-number, .ax-tok-literal { color: #a04800; }
+.ax-tok-attr { color: #8a5300; }
+.ax-tok-type, .ax-tok-tag, .ax-tok-key { color: #1d5fa6; }
+.ax-tok-heading { color: #1d5fa6; font-weight: 600; }
+.dark .ax-tok-keyword { color: #d2a8ff; }
+.dark .ax-tok-string { color: #8fd19e; }
+.dark .ax-tok-comment { color: #9198a1; }
+.dark .ax-tok-number, .dark .ax-tok-literal, .dark .ax-tok-attr { color: #f0b072; }
+.dark .ax-tok-type, .dark .ax-tok-tag, .dark .ax-tok-key, .dark .ax-tok-heading { color: #79c0ff; }
