@@ -55,19 +55,30 @@ const TOGGLE_PAGE = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Toggle</title>
 <style>
-  body { font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; }
+  body { font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; background: #fff; color: #111; }
+  body.dark { background: #111; color: #eee; }
   button { font-size: 1.5rem; padding: 0.5rem 1.5rem; color: #fff; background: #2563eb; border: 0; border-radius: 0.5rem; }
 </style>
 </head>
 <body>
 <button id="toggle" type="button" aria-pressed="false">OFF</button>
+<button id="theme" type="button">Theme</button>
 <script>
   const button = document.getElementById('toggle');
+  const show = on => { button.setAttribute('aria-pressed', String(on)); button.textContent = on ? 'ON' : 'OFF'; };
+  show(localStorage.getItem('toggle') === 'on');
+  if (localStorage.getItem('theme') === 'dark') document.body.classList.add('dark');
   button.addEventListener('click', () => {
     const on = button.getAttribute('aria-pressed') !== 'true';
-    button.setAttribute('aria-pressed', String(on));
-    button.textContent = on ? 'ON' : 'OFF';
+    localStorage.setItem('toggle', on ? 'on' : 'off');
+    show(on);
   });
+  document.getElementById('theme').addEventListener('click', () => {
+    const dark = document.body.classList.toggle('dark');
+    localStorage.setItem('theme', dark ? 'dark' : 'light');
+  });
+  const reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', () => { localStorage.setItem('toggle', 'off'); show(false); });
 </script>
 </body>
 </html>
@@ -131,7 +142,7 @@ if (interactive) {
   let pending = null;
   if (edits) {
     pending = 'create';
-    hook('PreToolUse', { tool_name: 'Write' });
+    hook('PreToolUse', { tool_name: 'Write', tool_input: { file_path: 'index.html' } });
     hook('PermissionRequest', { tool_name: 'Write' });
     hook('Notification', { notification_type: 'permission_prompt' });
   } else {
@@ -144,7 +155,8 @@ if (interactive) {
     buffer += chunk;
     let end;
     while ((end = buffer.search(/\r|\n/)) !== -1) {
-      const line = buffer.slice(0, end).trim();
+      // A pasted block arrives between bracketed-paste markers; the fake reads it as one line.
+      const line = buffer.slice(0, end).replace(/\x1b\[20[01]~/g, '').trim();
       buffer = buffer.slice(end + 1);
       if (!line) continue;
       if (line === '/exit') { hook('SessionEnd', { reason: 'prompt_input_exit' }); process.exit(0); }
@@ -154,23 +166,25 @@ if (interactive) {
       if (line === 'yes' && pending === 'create') {
         writeFileSync('index.html', page);
         pending = null;
-        hook('PostToolUse', { tool_name: 'Write' });
+        hook('PostToolUse', { tool_name: 'Write', tool_input: { file_path: 'index.html' } });
         hook('Stop');
         process.stdout.write('\r\nWrote index.html\r\nDone. Anything else?\r\n> ');
         continue;
       }
-      if (edits && line === 'restyle') {
+      if (edits && (line === 'restyle' || /green/i.test(line))) {
         submit();
-        pending = 'restyle';
-        hook('PreToolUse', { tool_name: 'Edit' });
+        pending = /reset/i.test(line) ? 'green-reset' : 'restyle';
+        hook('PreToolUse', { tool_name: 'Edit', tool_input: { file_path: 'index.html' } });
         hook('PermissionRequest', { tool_name: 'Edit' });
         process.stdout.write('\r\nDo you want to make this edit to index.html? (yes/no)\r\n> ');
         continue;
       }
-      if (line === 'yes' && pending === 'restyle') {
-        writeFileSync('index.html', readFileSync('index.html', 'utf8').replace('background: #2563eb', 'background: #16a34a'));
+      if (line === 'yes' && (pending === 'restyle' || pending === 'green-reset')) {
+        let next = readFileSync('index.html', 'utf8').replace('background: #2563eb', 'background: #16a34a');
+        if (pending === 'green-reset') next = next.replace('</button>\n', '</button>\n<button id="reset" type="button">Reset</button>\n');
+        writeFileSync('index.html', next);
         pending = null;
-        hook('PostToolUse', { tool_name: 'Edit' });
+        hook('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: 'index.html' } });
         hook('Stop');
         process.stdout.write('\r\nUpdated index.html\r\n> ');
         continue;
