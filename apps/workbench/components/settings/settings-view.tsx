@@ -107,7 +107,7 @@ function ProjectsFolderRow() {
           <FormError message={error} />
         </span>
       ) : (
-        <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)} disabled={root === undefined}>{root ? 'Change' : 'Choose'}</Button>
+        root === undefined ? null : <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>{root ? 'Change' : 'Choose'}</Button>
       )}
     </SettingRow>
   );

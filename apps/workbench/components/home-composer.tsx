@@ -363,6 +363,7 @@ export function HomeComposer({
 
   // What stands between the person and Start, in one short line.
   const status = !title ? null
+    : isIdea ? 'Axio saves the idea and asks the assistant for a plan, read-only, in an empty folder. No project folder is made until you approve the plan.'
     : building ? 'Build opens the task’s implementation setup: you approve changes there, Axio records the baseline, and your own Claude edits in a terminal, asking before each edit.'
     : previewError ? previewError
       : !current ? 'Preparing the prompt…'
