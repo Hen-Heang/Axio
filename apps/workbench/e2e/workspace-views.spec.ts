@@ -4,9 +4,14 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { chooseTheme, freshRepo, openAdvanced, ORIGIN, seed, setClaude, unlock } from './support';
+import { chooseTheme, freshRepo, openAdvanced, ORIGIN, seed, setClaude, shownTestsTab, taskView, unifiedPanel, unlock } from './support';
 
 /*
+ * The four views exist below 1024 px (and in Work). From 1024 px a Personal task is the
+ * unified workspace: Preview, Code and Changes in the right panel, Terminal and Tests in
+ * the bottom one. The tests of the switcher itself run at NARROW; the others use the
+ * unified places and keep proving the same thing.
+ *
  * The task workspace's Agent, Terminal, Changes and Verify views. A view is a layout over one task:
  * switching it must keep the URL's other parameters, every draft, the target project
  * and any running stream, and must never start a job, send an AI request or reload the
@@ -17,6 +22,9 @@ import { chooseTheme, freshRepo, openAdvanced, ORIGIN, seed, setClaude, unlock }
 test.beforeEach(async ({ page }) => {
   await unlock(page);
 });
+
+/** Below the unified workspace's breakpoint: the Agent / Changes / Tests / Terminal switcher. */
+const NARROW = { width: 1000, height: 900 };
 
 async function axe(page: Page) {
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
@@ -85,6 +93,7 @@ function watchForWork(page: Page): () => string[] {
 }
 
 test('old and invalid links open the right view; views keep the URL, history and reload', async ({ page }) => {
+  await page.setViewportSize(NARROW);
   const { task } = await seed(page, 'Views service', { task: { title: 'Views task' } });
   const session = await manualSession(page, task!.id, 'Investigate the views.', 'Recorded reply.');
   const { agent, terminal, changes, verify } = views(page);
@@ -160,12 +169,9 @@ test('Atlas and Birch keep separate drafts and targets across every view', async
   await mainPane.getByLabel('Ask about this task').fill('Atlas draft: check the payment client');
   await besidePane.getByLabel('Ask about this task').fill('Birch draft: confirm the CSV columns');
 
+  // Every other place of the unified workspace, and back: nothing is sent or reloaded.
   const done = watchForWork(page);
-  const { agent, terminal, changes, verify } = views(page);
-  await changes.click();
-  await verify.click();
-  await terminal.click();
-  await agent.click();
+  for (const place of ['Changes', 'Code', 'Tests', 'Terminal', 'Preview'] as const) await unifiedPanel(page, place);
   expect(done()).toEqual([]);
   await expect(page).toHaveURL(`${ORIGIN}/tasks/${atlas!.id}?session=${main}&beside=${other}`);
   await expect(mainPane.getByLabel('Ask about this task')).toHaveValue('Atlas draft: check the payment client');
@@ -177,10 +183,11 @@ test('Atlas and Birch keep separate drafts and targets across every view', async
   await expect(mainPane.getByLabel('Ask about this task')).toHaveValue('Atlas draft: check the payment client');
   await expect(mainPane.getByRole('list', { name: 'Conversation', exact: true })).not.toContainText('Birch draft');
 
-  // A link to a session in Verify keeps that view.
+  // A link to a session in Verify opens its Tests beside the conversation.
   await page.goto(`/tasks/${atlas!.id}?session=${main}&view=verify`);
-  await expect(verify).toHaveAttribute('aria-selected', 'true');
-  expect(await axe(page), 'verify view').toEqual([]);
+  await expect(shownTestsTab(page)).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(`${ORIGIN}/tasks/${atlas!.id}?session=${main}`);
+  expect(await axe(page), 'tests panel').toEqual([]);
   await page.getByRole('button', { name: 'Show task details' }).click();
 });
 
@@ -209,8 +216,7 @@ test('a running stream keeps one connection while views change, and can still be
   const before = await page.evaluate(() => (window as unknown as { __streams: number }).__streams);
 
   const done = watchForWork(page);
-  const { agent, terminal, changes, verify } = views(page);
-  for (const tab of [changes, verify, terminal, agent, verify, changes, terminal, agent]) await tab.click();
+  for (const place of ['Changes', 'Tests', 'Terminal', 'Code', 'Tests', 'Changes', 'Terminal', 'Preview'] as const) await unifiedPanel(page, place);
   expect(done(), 'no AI request, job or reload').toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { __streams: number }).__streams), 'no second stream').toBe(before);
 
@@ -299,9 +305,9 @@ test('Review shows stale evidence and keeps the exact-plan approval before any r
   await openAdvanced(page);
   await expect(summary).toContainText('stale: the tree changed after this run');
   await expect(page.getByTestId('check-state-unit_tests')).toHaveText('Passed earlier · needs recheck');
-  await views(page).changes.click();
+  await taskView(page, 'Changes');
   await expect(page.getByRole('list', { name: 'Recorded gate output' })).toContainText('$ node check.mjs');
-  await views(page).verify.click();
+  await taskView(page, 'Tests');
 
   // Running still needs the exact plan to be approved, and a view change never runs it.
   await expect(verification.getByRole('button', { name: 'Run now' })).toHaveCount(0);
@@ -311,6 +317,7 @@ test('Review shows stale evidence and keeps the exact-plan approval before any r
 });
 
 test('keyboard and the command palette switch views; a phone shows one surface', async ({ page }) => {
+  await page.setViewportSize(NARROW);
   const { task } = await seed(page, 'Keys service', { task: { title: 'Keyboard task' } });
   await page.goto(`/tasks/${task!.id}`);
   const { agent, terminal, changes, verify } = views(page);
@@ -357,6 +364,7 @@ test('a view never bypasses the access check', async ({ browser }) => {
 });
 
 test('a stored dark theme survives a reload and every view switch', async ({ page }) => {
+  await page.setViewportSize(NARROW);
   await page.emulateMedia({ colorScheme: 'light' });
   const { task } = await seed(page, 'Theme service', { task: { title: 'Theme task' } });
   await page.goto(`/tasks/${task!.id}`);
@@ -374,6 +382,7 @@ test('a stored dark theme survives a reload and every view switch', async ({ pag
 });
 
 test('Alt+1 to Alt+4 switch views without any request, and leave typing alone', async ({ page }) => {
+  await page.setViewportSize(NARROW);
   const { task } = await seed(page, 'Shortcut Atlas', { task: { title: 'Shortcut task' } });
   const id = await manualSession(page, task!.id, 'Investigate shortcuts.', 'A reply.');
   await page.goto(`/tasks/${task!.id}?session=${id}`);
@@ -478,4 +487,41 @@ test('conversation history lists the conversations; New conversation is one butt
   await page.getByRole('button', { name: 'New conversation', exact: true }).click();
   await history.click();
   await expect(page.getByRole('menuitem').first()).not.toHaveAttribute('aria-current', 'true');
+});
+
+test('from 1024 px each place is single: old links and Alt+1–4 open the right panel or the bottom one', async ({ page }) => {
+  const { task } = await seed(page, 'Unified Atlas', { task: { title: 'Unified task' } });
+  const id = await manualSession(page, task!.id, 'Investigate the layout.', 'A reply.');
+  const side = page.getByRole('region', { name: 'Preview, Code and Changes' });
+  const work = watchForWork(page);
+
+  // No switcher, and no second Changes: the right panel's tab is the only one.
+  await page.goto(`/tasks/${task!.id}?session=${id}&view=changes`);
+  await expect(side.getByRole('tab', { name: 'Changes', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tablist', { name: 'Workspace view' })).toBeHidden();
+  await expect(page.getByRole('tab', { name: 'Changes' })).toHaveCount(1);
+  await expect(page.getByTestId('git-commit')).toHaveCount(1);
+  // The address is rewritten in place, keeping the session.
+  await expect(page).toHaveURL(`${ORIGIN}/tasks/${task!.id}?session=${id}`);
+  await expect(page.getByRole('region', { name: 'AI sessions' })).toBeVisible();
+
+  // Tests opens in the bottom panel, beside the conversation.
+  await page.goto(`/tasks/${task!.id}?session=${id}&view=verify`);
+  await expect(shownTestsTab(page)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Project checks', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'AI sessions' })).toBeVisible();
+
+  // The shortcuts still reach each place; the draft is kept.
+  const composer = page.getByLabel('Ask about this task');
+  await composer.fill('Half-written follow-up');
+  await composer.press('Alt+3');
+  await expect(side.getByRole('tab', { name: 'Changes', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Alt+4');
+  await expect(shownTestsTab(page)).toHaveAttribute('aria-selected', 'true');
+  await expect(composer).toHaveValue('Half-written follow-up');
+  // Collapsing the bottom panel hides it without closing anything.
+  await page.getByRole('button', { name: 'Collapse the bottom panel (terminals keep running)' }).click();
+  await expect(page.getByRole('tablist', { name: 'Bottom panel' })).toBeHidden();
+  expect(work().filter(item => !item.startsWith('GET')), 'nothing written').toEqual([]);
+  expect(await axe(page), 'unified workspace').toEqual([]);
 });

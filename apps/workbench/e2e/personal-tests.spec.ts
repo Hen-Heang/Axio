@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { freshRepo, seed, taskView, unlock } from './support';
+import { freshRepo, seed, shownTestsTab, taskView, unlock } from './support';
 
 /*
  * Milestone D: a Personal task's Verify view reads "Tests" (links stay ?view=verify), and
@@ -23,14 +23,15 @@ test('a Personal task names the view Tests and explores found reports without ru
   ].join('\n')));
   const { task } = await seed(page, 'Tests shop', { root, task: { title: 'Fix rounding' } });
 
-  // An old link still opens the view; the tab now reads Tests.
+  // An old link still opens Tests: from 1024 px the bottom panel's Tests tab, with the
+  // address rewritten in place (Back is unchanged); the tab never reads Verify.
   await page.goto(`/tasks/${task!.id}?view=verify`);
-  const tab = page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Tests', exact: true });
-  await expect(tab).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Verify', exact: true })).toHaveCount(0);
+  await expect(shownTestsTab(page)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Verify', exact: true })).toHaveCount(0);
+  await expect(page).not.toHaveURL(/view=verify/);
   await taskView(page, 'Agent');
   await taskView(page, 'Tests');
-  await expect(page).toHaveURL(/view=verify/);
+  await expect(shownTestsTab(page)).toHaveAttribute('aria-selected', 'true');
 
   const explorer = page.getByTestId('test-explorer');
   await expect(explorer.getByRole('list', { name: 'Test reports by repository' })).toHaveCount(0);

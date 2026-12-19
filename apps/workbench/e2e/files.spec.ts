@@ -41,10 +41,12 @@ test('Files lists the project, opens a file read-only, and never lists ignored o
   const { task } = await seed(page, 'Files Atlas', { root, task: { title: 'Read the code' } });
   await page.goto(`/tasks/${task!.id}?view=code`);
 
-  const parts = page.getByRole('group', { name: 'Code view content' });
-  await expect(parts.getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'true');
-  await parts.getByRole('button', { name: 'Files' }).click();
-  await expect(parts.getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
+  // The unified Personal workspace: ?view=code opens the right panel's Code tab (the files).
+  const side = page.getByRole('region', { name: 'Preview, Code and Changes' });
+  const codeTab = side.getByRole('tab', { name: 'Code', exact: true });
+  const changesTab = side.getByRole('tab', { name: 'Changes', exact: true });
+  await expect(codeTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tablist', { name: 'Workspace view' })).toBeHidden();
 
   const tree = page.getByRole('list', { name: 'Project files' });
   await expect(tree.getByRole('button', { name: 'README.md' })).toBeVisible();
@@ -73,10 +75,10 @@ test('Files lists the project, opens a file read-only, and never lists ignored o
   await expect(tree.getByText('No paths match this search.')).toBeVisible();
   await filter.fill('');
 
-  // Switching back to Changes and again to Files keeps the open file.
-  await parts.getByRole('button', { name: 'Changes' }).click();
+  // Switching to Changes and back to Code keeps the open file.
+  await changesTab.click();
   await expect(viewer).toBeHidden();
-  await parts.getByRole('button', { name: 'Files' }).click();
+  await codeTab.click();
   await expect(viewer).toContainText('public class App {');
 
   expect(await axe(page)).toEqual([]);
@@ -90,6 +92,6 @@ test('Files lists the project, opens a file read-only, and never lists ignored o
 test('a project that is not a Git repository says so', async ({ page }) => {
   const { task } = await seed(page, 'Files Birch', { task: { title: 'No Git here' } });
   await page.goto(`/tasks/${task!.id}?view=code`);
-  await page.getByRole('group', { name: 'Code view content' }).getByRole('button', { name: 'Files' }).click();
+  await expect(page.getByRole('region', { name: 'Preview, Code and Changes' }).getByRole('tab', { name: 'Code', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('alert').filter({ hasText: 'not a Git repository' })).toBeVisible();
 });
