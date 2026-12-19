@@ -18,4 +18,6 @@ export interface ProjectRow {
   href: string;
   repos: ProjectRowRepo[];
   updatedAt: string | null;
+  /** Only an idea so far: planned, with no project folder yet. */
+  idea?: boolean;
 }

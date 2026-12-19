@@ -4,7 +4,7 @@ import { cn } from '@ax-harness/reference/lib/utils';
 import { AddProjectButton } from '@/components/add-project-dialog';
 import { Denied } from '@/components/denied';
 import { HomeComposer } from '@/components/home-composer';
-import { EmptyState, PageBody, PageHeader, Section } from '@/components/page';
+import { PageBody, PageHeader, Section } from '@/components/page';
 import { SessionStatusIndicator } from '@/components/session-status-indicator';
 import { isActive } from '@/components/task-summary';
 import { Unreadable } from '@/components/unreadable';
@@ -13,7 +13,6 @@ import { homeFeed, type FeedEntry } from '@/lib/home-feed';
 import { groups, pageAccess, store, work } from '@/lib/server/context';
 import { myProjects } from '@/lib/server/my-projects';
 import { MyProjects } from '@/components/my-projects';
-import { NewGroupButton } from '@/components/new-group-dialog';
 import { providerStatus, templateSummaries, workflowSummaries } from '@/lib/server/workspace';
 import { trdRow } from '@/lib/server/work/rows';
 import { groupContext } from '@/lib/server/group-context';
@@ -115,7 +114,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     if ((lastActivity.get(record.projectId) ?? '') < record.updatedAt) lastActivity.set(record.projectId, record.updatedAt);
   }
   const rows = await myProjects({ projects: allProjects, groups: groupList.groups, keep, home: store().home, lastActivity });
-  const ungrouped = rows.filter(row => row.kind === 'project').map(row => ({ id: row.key, name: row.name }));
   const feed = homeFeed(projects, tasks, sessions, new Map(templates.map(template => [template.id, template.title])));
   // Quick Start defaults to the project of the most recent work.
   const latest = [...feed.attention, ...feed.continue].sort((a, b) => b.at.localeCompare(a.at))[0];
@@ -138,13 +136,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <h1 className="sr-only">Home</h1>
         <Unreadable records={[...unreadable, ...unreadableTasks]} />
 
+        {/* With no project yet, an idea is the way in: it is planned before any folder exists. */}
         {projects.length === 0 ? (
-          <EmptyState title="Add a project to start">
-            <p className="mb-3">A project is a local folder. Tasks and sessions belong to one.</p>
-            <AddProjectButton />
-          </EmptyState>
-        ) : (
-          <>
+          <div className="-mb-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <span>No projects yet. Describe an idea below to plan it, or add a folder you already have.</span>
+            <AddProjectButton variant="outline" label="Add project" />
+          </div>
+        ) : null}
+        <>
             <HomeComposer
               key={`${chosenProject ?? 'default'}:${chosenTemplate ?? ''}:${context?.groupId ?? ''}:${typeof params.workflow === 'string' ? params.workflow : ''}`}
               groupContext={context}
@@ -157,6 +156,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               providers={providers}
               workflows={workflowSummaries()}
               initialWorkflow={typeof params.workflow === 'string' ? params.workflow : null}
+              allowIdea
             />
 
             {feed.attention.length > 0 ? (
@@ -177,14 +177,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               )}
             </Section>
 
-            <Section title="My projects" id="projects-heading" actions={<NewGroupButton projects={ungrouped} />}>
+            {rows.length > 0 ? <Section title="My projects" id="projects-heading" actions={<Link href="/projects" className={linkClass}>Manage projects <ArrowRight className="size-3.5" aria-hidden /></Link>}>
               {groupList.unreadable ? <p role="alert" className="mb-2 text-sm text-destructive">Project groups could not be read (groups.json). It was left as it is.</p> : null}
               <MyProjects rows={rows} />
-            </Section>
+            </Section> : null}
 
             <HomeRunning />
-          </>
-        )}
+        </>
       </PageBody>
     </>
   );

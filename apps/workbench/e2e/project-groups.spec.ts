@@ -32,13 +32,16 @@ async function setMode(page: Page, mode: 'work' | 'personal') {
   await page.context().addCookies([{ name: 'axio_mode', value: mode, url: ORIGIN }]);
 }
 
-test('create a group from Home, see it as one project, and change it without touching any folder', async ({ page }) => {
+test('create a group from Projects, see it on Home as one project, and change it without touching any folder', async ({ page }) => {
   await unlock(page);
   const { web, api } = await fullStack(page, 'ui');
   await page.goto('/');
   const projects = page.getByRole('list', { name: 'My projects' });
   await expect(projects.locator(`[data-project-row="${web.id}"]`)).toBeVisible();
 
+  // Groups are made in project management (Projects), not on Home.
+  await expect(page.getByRole('button', { name: 'New group' })).toHaveCount(0);
+  await page.goto('/projects');
   await page.getByRole('button', { name: 'New group' }).click();
   const dialog = page.getByRole('dialog', { name: 'New project group' });
   await dialog.getByLabel('Name', { exact: true }).fill('Full stack demo');
@@ -98,7 +101,7 @@ test('create a group from Home, see it as one project, and change it without tou
   // Pinning keeps a row first.
   await page.goto('/');
   await page.getByRole('button', { name: 'More for Full stack renamed' }).click();
-  await page.getByRole('menuitem', { name: 'Pin to top' }).click();
+  await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
   await expect(projects.getByRole('listitem').first()).toHaveAttribute('data-project-row', groupId);
 });
 

@@ -5,7 +5,7 @@ import type { SessionEvent, SessionRecord, TurnEnd } from '@ax-harness/core';
 import { templateValues } from './prompt-values';
 import { claudeArgs, isTransientLine, launchOf, parseClaudeLine, resolveClaude } from './providers/claude-code';
 import { clientEnvironment, runProcess, type ProcessEnd } from './providers/process';
-import { checkProjectRoot } from './roots';
+import { sessionRoot } from './ideas';
 import { readWorktree } from './task-review';
 import { MAX_TURN_OUTPUT_BYTES, newSessionId, type StoreResult, type WorkbenchStore } from './store';
 
@@ -166,6 +166,7 @@ export class SessionManager {
     const implementation = input.intent === 'implement';
     if (implementation) {
       if (task.value.phase !== 'implement') return conflict('Approve the plan first: implementation sessions start in the Implement phase.');
+      if (project?.idea) return conflict('This is still an idea: create its project folder first, then build it.');
       if (input.provider !== 'manual') return invalid(IMPLEMENTATION_PROVIDER_REFUSAL);
       if (input.approved !== true) return invalid('Confirm that you approve changes to this project before starting.');
     }
@@ -342,7 +343,7 @@ export class SessionManager {
     if (!ready.ok) return ready;
     const project = await this.store.getProject(session.projectId);
     if (!project) return invalid('The session’s project is no longer registered.');
-    const root = await checkProjectRoot(project.root, this.store.home);
+    const root = await sessionRoot(project, this.store.home);
     if (!root.ok) return invalid('The project directory is no longer available.');
     const resolution = await resolveClaude(this.env);
     if (!resolution.ok) return invalid(resolution.reason);

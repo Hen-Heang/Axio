@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import { Denied } from '@/components/denied';
 import { PageBody, PageHeader, PageTitle } from '@/components/page';
+import { NewGroupButton } from '@/components/new-group-dialog';
 import { RepositoryManager, type ManagedRepository } from '@/components/repository-manager';
 import { isActive } from '@/components/task-summary';
 import { Unreadable } from '@/components/unreadable';
-import { pageAccess, repositories, store, work } from '@/lib/server/context';
+import { groups, pageAccess, repositories, store, work } from '@/lib/server/context';
 import { pageFilter } from '@/lib/server/work/scope';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const access = await pageAccess();
   if (!access.ok) return <Denied reason={access.reason} />;
 
-  const [{ unreadable }, { tasks, unreadable: unreadableTasks }, { mode, keep }] = await Promise.all([
+  const [{ projects, unreadable }, { tasks, unreadable: unreadableTasks }, { mode, keep }] = await Promise.all([
     store().listProjects(),
     store().listTasks(),
     pageFilter(),
@@ -38,6 +39,12 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     openTasks: row.projectId ? tasks.filter(task => task.projectId === row.projectId && isActive(task)).length : 0,
   }));
   const lastScan = index.lastScan[mode] ?? null;
+  // Personal: a group can be made from the registered repositories no group holds yet.
+  let ungrouped: { id: string; name: string }[] = [];
+  if (mode === 'personal') {
+    const grouped = new Set((await groups().list()).groups.flatMap(group => group.members.map(member => member.projectId)));
+    ungrouped = projects.filter(project => keep(project.id) && !project.idea && !grouped.has(project.id)).map(({ id, name }) => ({ id, name }));
+  }
 
   return (
     <>
@@ -46,6 +53,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         <PageTitle description={mode === 'work' ? 'Work repositories on this computer. Connect one to a TRD from the TRD itself.' : 'Local folders your tasks belong to. Adding one saves its path only.'}>
           Projects
         </PageTitle>
+        {mode === 'personal' ? <div className="-mt-3 flex justify-end"><NewGroupButton projects={ungrouped} /></div> : null}
         <Unreadable records={[...unreadable, ...unreadableTasks]} />
         <RepositoryManager
           mode={mode}

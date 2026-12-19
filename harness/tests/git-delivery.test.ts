@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  executeGitDelivery, gitArgv, gitClient, planGitDelivery, readRepositoryState,
+  executeGitDelivery, GIT_MUTATIONS, gitArgv, gitClient, planGitDelivery, readRepositoryState,
   type GitDeliveryRequest, type ProgramRunner, type ProjectConfig,
 } from '../index.js';
 
@@ -407,4 +407,9 @@ test('a push-only plan never creates a branch, and never runs without a push', a
   assert.ok(fresh.blockers.some(blocker => blocker.code === 'no-files'));
   const local = await planGitDelivery(git, request(root, { files: [], message: '', push: false }));
   assert.ok(local.blockers.some(blocker => blocker.code === 'no-files'));
+});
+
+test('git init makes an empty repository with no template, through the closed list', () => {
+  assert.ok(GIT_MUTATIONS.includes('init'));
+  assert.deepEqual(gitArgv({ op: 'init' }).slice(-3), ['init', '--quiet', '--template=']);
 });

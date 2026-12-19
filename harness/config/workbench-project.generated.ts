@@ -14,4 +14,10 @@ export interface WorkbenchProject {
   name: string;
   root: string;
   addedAt: string;
+  /**
+   * Present while the project is only an idea: its root is an empty folder Axio keeps in its own data home for read-only planning, and no repository exists yet. Removed when the approved plan becomes a real project folder.
+   */
+  idea?: {
+    createdAt: string;
+  };
 }

@@ -40,6 +40,8 @@ import { TrdSummary } from '@/components/work/trd-summary';
 import { CriterionText, TrdVerify } from '@/components/work/trd-verify';
 import { TrdContextPanel } from '@/components/work/trd-context';
 import { TaskWorkspaceViews } from '@/components/workspace-views';
+import { IdeaPlan } from '@/components/idea-plan';
+import { readPersonalSettings, suggestFolderName } from '@/lib/server/new-projects';
 import { WorkspaceHeader } from '@/components/workspace-header';
 import { RecordedOutput, ReviewSummary } from '@/components/workspace-summaries';
 import { TrdChecksPanel, TrdTaskPanel, type DrawerCriterion } from '@/components/work/task-drawer';
@@ -121,6 +123,31 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   if (chosenId) {
     const loaded = await manager.load(chosenId);
     if (loaded.ok) initial = { session: loaded.value, history: await manager.history(loaded.value), live: manager.isLive(chosenId) };
+  }
+
+  // An idea (no project folder yet): its plan sits above the conversation, and approving
+  // it walks the task to Implement once the folder exists.
+  let ideaPlan = null;
+  if (project?.idea) {
+    const toImplement: string[] = [];
+    let at = task.phase;
+    while (at !== 'implement' && toImplement.length < ids.length) {
+      const next = getState(at)?.next[0];
+      if (!next) break;
+      toImplement.push(next);
+      at = next;
+    }
+    const newestSession = taskSessions[0];
+    ideaPlan = {
+      latestSession: newestSession ? {
+        id: newestSession.id,
+        finished: newestSession.turns.some(turn => turn.status === 'completed' && turn.kind === 'message'),
+        running: newestSession.turns.some(turn => turn.status === 'running'),
+      } : null,
+      toImplement: at === 'implement' ? toImplement : [],
+      projectsRoot: (await readPersonalSettings(store().home)).projectsRoot,
+      suggestedFolder: suggestFolderName(project.name),
+    };
   }
 
   // Split view: a second existing session beside this one, from any task of the same
@@ -277,6 +304,15 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
     ) : null}
     <div className={cn('grid min-h-0 flex-1 grid-cols-1', besidePane && '@[64rem]:grid-cols-2 @[64rem]:divide-x')}>
       <div className="flex min-h-0 min-w-0 flex-col">
+        {ideaPlan && project ? (
+          <IdeaPlan
+            key={`${ideaPlan.latestSession?.id ?? 'none'}:${ideaPlan.latestSession?.finished ? 1 : 0}`}
+            taskId={task.id}
+            projectId={project.id}
+            projectName={project.name}
+            {...ideaPlan}
+          />
+        ) : null}
         <SessionWorkspace
           task={task}
           sessions={taskSessions}

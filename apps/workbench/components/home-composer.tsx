@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SessionRecord, TaskRecord } from '@ax-harness/core';
-import { BookText, ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { BookText, ChevronDown, FolderOpen, Lightbulb, SlidersHorizontal } from 'lucide-react';
 import { openAddProject } from '@/components/add-project-dialog';
 import { NEW_SESSION } from '@/components/shell/global-shortcuts';
 import { setPreference, usePreference } from '@/components/shell/preferences';
@@ -22,6 +22,7 @@ import type { ProviderStatus, RenderedTemplate, TemplateSummary } from '@/lib/cl
 import { splitCapture } from '@/lib/capture';
 import { parseWorkflowCommand, workflowDetails, workflowSuggestions, type WorkflowSummary } from '@/lib/workflow-commands';
 import { WorkflowCard, WorkflowSuggestions } from '@/components/workflow-command';
+import { ideaPlanPrompt } from '@/lib/idea-plan';
 
 /*
  * Quick Start, Home's composer: describe the work, choose the project and the assistant,
@@ -62,6 +63,8 @@ const INTENTS: { id: Intent; label: string }[] = [
 const DRAFT_KEY = 'home:composer';
 /** The picker's last option, which opens Add project instead of choosing. */
 const ADD_PROJECT = '__add-project__';
+/** The picker's first option in Personal: an idea with no project folder yet, planned read-only. */
+export const NEW_IDEA = '__new-idea__';
 const PREVIEW_DELAY_MS = 300;
 
 export function HomeComposer({
@@ -75,7 +78,10 @@ export function HomeComposer({
   groupContext = null,
   workflows = [],
   initialWorkflow = null,
+  allowIdea = false,
 }: {
+  /** Personal Home: offer "New idea" (plan first, create the folder on approval). */
+  allowIdea?: boolean;
   /** Workflow commands (`/ax-task` …) from the harness catalog: type `/` to choose one. */
   workflows?: WorkflowSummary[];
   /** A workflow chosen in Search before arriving here: the composer starts with its command. */
@@ -103,7 +109,8 @@ export function HomeComposer({
   const storedProvider = usePreference(LAST_PROVIDER_KEY);
   const [pickedProject, setProjectId] = useState<string | null>(explicitProject ? defaultProjectId : null);
   const projectId = pickedProject
-    ?? (storedProject && projects.some(project => project.id === storedProject) ? storedProject : defaultProjectId ?? projects[0]?.id ?? '');
+    ?? (storedProject && projects.some(project => project.id === storedProject) ? storedProject : defaultProjectId ?? projects[0]?.id ?? (allowIdea ? NEW_IDEA : ''));
+  const isIdea = allowIdea && projectId === NEW_IDEA;
   const initialTemplate = templates.find(template => template.id === initialTemplateId);
   const [intent, setIntent] = useState<Intent>(() => INTENTS.find(option => option.id === initialTemplate?.phase && option.id !== 'implement')?.id ?? 'investigate');
   const [pickedTemplateId, setTemplateId] = useState(() => initialTemplate?.id ?? suggestedTemplate(templates, 'investigate'));
@@ -163,7 +170,13 @@ export function HomeComposer({
     }
     setProjectId(value);
     setEdited(null);
-    setPreference(LAST_PROJECT_KEY, value);
+    if (value !== NEW_IDEA) setPreference(LAST_PROJECT_KEY, value);
+  }
+
+  function newIdea() {
+    setProjectId(NEW_IDEA);
+    setEdited(null);
+    textArea.current?.focus();
   }
 
   function chooseProvider(value: 'claude-code' | 'manual') {
@@ -190,7 +203,7 @@ export function HomeComposer({
 
   // The preview follows the draft, a moment after typing stops. It creates nothing.
   useEffect(() => {
-    if (!title || !projectId || !templateId) return;
+    if (!title || !projectId || !templateId || isIdea) return;
     const request = ++sequence.current;
     const timer = window.setTimeout(() => {
       void preview<RenderedTemplate>('/api/prompts/render', { templateId, projectId, title, description, inputs: JSON.parse(inputsKey) }).then(reply => {
@@ -204,13 +217,15 @@ export function HomeComposer({
       });
     }, PREVIEW_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [title, description, projectId, templateId, inputsKey]);
+  }, [title, description, projectId, templateId, inputsKey, isIdea]);
 
   const current = title && rendered?.template.id === templateId ? rendered : null;
   const prompt = edited ?? current?.text ?? '';
   const missing = current?.missing ?? [];
-  const building = effectiveIntent === 'implement';
-  const canStart = building
+  const building = !isIdea && effectiveIntent === 'implement';
+  const canStart = isIdea
+    ? Boolean(title) && !busy && (provider === 'manual' || claudeUsable)
+    : building
     ? Boolean(title && projectId) && !busy
     : Boolean(title && projectId && templateId && current && missing.length === 0 && prompt.trim()) && !busy
       && (provider === 'manual' || claudeUsable);
@@ -230,8 +245,37 @@ export function HomeComposer({
     return created.data.task;
   }
 
+  /**
+   * An idea: recorded as a Personal project with no folder yet, then a task and a
+   * read-only planning session asking for a structured plan. Nothing of the person's is
+   * read or written; the folder is created only when they approve the plan.
+   */
+  async function startIdea() {
+    setBusy(true);
+    setError(null);
+    setCreatedTask(null);
+    const idea = await send<{ project: { id: string } }>('POST', '/api/ideas', { name: title });
+    if (!idea.ok) { setBusy(false); setError(idea.error); return; }
+    const created = await send<{ task: TaskRecord }>('POST', '/api/tasks', { projectId: idea.data.project.id, title, description: typed });
+    if (!created.ok) { setBusy(false); setError(`The idea was saved, but its task could not be created: ${created.error}`); return; }
+    const task = created.data.task;
+    const started = await send<{ session: SessionRecord }>('POST', '/api/sessions', { taskId: task.id, provider, prompt: ideaPlanPrompt(title, typed) });
+    setBusy(false);
+    setText('');
+    if (!started.ok) {
+      setError(`The idea was saved, but planning did not start: ${started.error}`);
+      setCreatedTask(task.id);
+      return;
+    }
+    router.push(`/tasks/${task.id}?session=${started.data.session.id}`);
+  }
+
   async function start() {
     if (!canStart) return;
+    if (isIdea) {
+      await startIdea();
+      return;
+    }
     if (building) {
       // Build: the task, then its implementation setup. Nothing starts and nothing is approved here.
       setBusy(true);
@@ -332,7 +376,15 @@ export function HomeComposer({
       onSubmit={event => { event.preventDefault(); void start(); }}
       className="grid gap-3 rounded-xl border bg-card p-3 shadow-xs"
     >
-      <label htmlFor="home-text" className="px-1 text-base font-semibold">What do you want to build today?</label>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <label htmlFor="home-text" className="text-base font-semibold">What do you want to build today?</label>
+        {allowIdea ? (
+          <span className="flex items-center gap-1">
+            <Button type="button" variant="ghost" size="sm" onClick={newIdea} aria-pressed={isIdea}><Lightbulb aria-hidden />New project</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => openAddProject()}><FolderOpen aria-hidden />Open existing project</Button>
+          </span>
+        ) : null}
+      </div>
       <TextArea
         ref={textArea}
         id="home-text"
@@ -343,7 +395,7 @@ export function HomeComposer({
         rows={2}
         aria-describedby="home-text-hint"
         className="max-h-64 min-h-16 resize-none border-0 bg-transparent px-1 text-base shadow-none field-sizing-content focus-visible:ring-0 sm:text-sm"
-        placeholder="Describe the task. The first line is its name. Type / for a workflow."
+        placeholder={isIdea ? 'Describe your idea. The first line is its name.' : 'Describe your idea or improve an existing project… Type / for a workflow.'}
       />
       <WorkflowSuggestions id="home-workflows" suggestions={suggestions} active={Math.min(suggestionIndex, Math.max(0, suggestions.length - 1))} onChoose={chooseWorkflow} />
       {/* A text area cannot be a combobox, so the list is announced here instead. */}
@@ -363,11 +415,16 @@ export function HomeComposer({
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="home-project" className="sr-only">Project</label>
         <Select id="home-project" value={projectId} onChange={event => chooseProject(event.target.value)} className="h-8 w-auto max-w-56 min-w-0 font-medium">
-          {projects.some(project => project.id === projectId) ? null : <option value={projectId} disabled>Choose a project</option>}
+          {projects.some(project => project.id === projectId) || isIdea ? null : <option value={projectId} disabled>Choose a project</option>}
+          {allowIdea ? <option value={NEW_IDEA}>New idea · no project yet</option> : null}
           {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
           <option value={ADD_PROJECT}>+ Add project…</option>
         </Select>
-        {workflow ? (
+        {isIdea ? (
+          <span className="inline-flex h-8 items-center rounded-md border px-2 text-sm text-muted-foreground" title="An idea is planned first, read-only. The project folder is created when you approve the plan.">
+            Plan · read-only
+          </span>
+        ) : workflow ? (
           <button
             type="button"
             onClick={clearWorkflow}
@@ -406,12 +463,12 @@ export function HomeComposer({
         </button>
         <div className="ml-auto flex items-center gap-2">
           <Button type="submit" size="sm" disabled={!canStart} title="Ctrl+Enter or ⌘+Enter" aria-keyshortcuts="Control+Enter Meta+Enter">
-            {busy ? 'Starting…' : building ? 'Create task and set up Build' : provider === 'manual' ? 'Start manual session' : 'Start with Claude Code'}
+            {busy ? 'Starting…' : isIdea ? 'Plan this idea' : building ? 'Create task and set up Build' : provider === 'manual' ? 'Start manual session' : 'Start with Claude Code'}
           </Button>
         </div>
       </div>
 
-      {workflow ? (
+      {workflow && !isIdea ? (
         <WorkflowCard
           workflow={workflow}
           projectName={projects.find(project => project.id === projectId)?.name ?? null}

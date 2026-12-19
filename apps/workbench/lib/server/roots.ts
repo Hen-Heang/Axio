@@ -19,7 +19,7 @@ export const ROOT_REASONS: Record<Exclude<RootCheck, { ok: true }>['reason'], st
   unreadable: 'The path could not be read.',
 };
 
-function contains(parent: string, child: string, platform: NodeJS.Platform): boolean {
+export function contains(parent: string, child: string, platform: NodeJS.Platform): boolean {
   const a = platform === 'win32' ? parent.toLowerCase() : parent;
   const b = platform === 'win32' ? child.toLowerCase() : child;
   const rel = relative(a, b);

@@ -40,11 +40,12 @@ export type GitMutation =
   | { op: 'add'; paths: readonly string[] }
   | { op: 'unstage'; paths: readonly string[] }
   | { op: 'commit' }
-  | { op: 'push'; remote: string; branch: string };
+  | { op: 'push'; remote: string; branch: string }
+  | { op: 'init' };
 
 export type GitOperation = GitQuery | GitMutation;
 
-export const GIT_MUTATIONS: readonly GitMutation['op'][] = ['switch-create', 'add', 'unstage', 'commit', 'push'];
+export const GIT_MUTATIONS: readonly GitMutation['op'][] = ['switch-create', 'add', 'unstage', 'commit', 'push', 'init'];
 
 /**
  * Options applied to every invocation.
@@ -129,6 +130,9 @@ export function gitArgv(operation: GitOperation): string[] {
       if (operation.paths.length === 0) throw new Error('Refusing to build git restore with no paths.');
       return [...GLOBAL, 'restore', '--staged', '--', ...operation.paths.map(path)];
     }
+    // A new, empty repository in the folder the client runs in; no template directory,
+    // so nothing but Git's own files is copied in.
+    case 'init': return [...GLOBAL, 'init', '--quiet', '--template='];
     // The message arrives on stdin, so no part of it is ever an argument.
     case 'commit': return [...GLOBAL, 'commit', '--file=-', '--cleanup=whitespace'];
     case 'push': {
