@@ -31,7 +31,7 @@ export async function GET(request: Request, { params }: Context) {
   if (path === null) {
     const result = await listProjectFiles(project, store().home);
     if (!result.ok) return NextResponse.json({ error: result.reason }, { status: result.reason === 'root-unavailable' ? 409 : 503, headers: NO_STORE });
-    return NextResponse.json({ files: result.files, truncated: result.truncated }, { headers: NO_STORE });
+    return NextResponse.json({ files: result.files, truncated: result.truncated, project: project.id }, { headers: NO_STORE });
   }
 
   if (path.length > 512 || path.includes('\u0000')) return NextResponse.json({ error: 'not-listed' }, { status: 404, headers: NO_STORE });

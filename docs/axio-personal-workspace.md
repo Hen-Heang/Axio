@@ -21,7 +21,8 @@ The person decided, when this milestone was specified:
   requests stay out of scope. (Milestone D; AGENTS.md records it when it lands.)
 - **Build** (an assistant editing files) keeps the existing manual rule: Axio records the
   approval and the working-tree baseline, then the person runs their own interactive
-  client in a task terminal, where its own permission prompts apply. Axio's own Claude
+  client in a task terminal, where its own permission prompts apply. (Since 2026-12-19,
+  Axio may open that client in the terminal for them; see *Build in a terminal*.) Axio's own Claude
   Code turns stay read-only (Ask, Plan, Review). No `acceptEdits` or `bypassPermissions`.
 - **Delivery** is milestone by milestone on one branch, reviewed before any push.
 
@@ -228,7 +229,39 @@ starts and nothing is approved by the link. Phases still move one step at a time
 with **Plan it first**. Once the task is in Implement and the person approves, Axio
 records the baseline as before, and the manual implementation session offers **Copy
 prompt** and **Open terminal** (the Terminal view; the person opens a terminal and runs
-their own `claude`, which asks before each edit). Axio never starts Claude in a terminal.
+their own `claude`, which asks before each edit). That was the rule until 2026-12-19; see
+**Build in a terminal** below.
+
+### Build in a terminal (decision of 2026-12-19)
+
+In Personal mode, on a Personal task, the manual implementation session the person just
+approved offers **Build with Claude Code**. On that click, `POST /api/terminals/claude-build`
+opens one task terminal that runs the person's own interactive `claude` instead of a
+shell, shows it under the conversation and focuses it:
+
+- **Program**: the one Axio resolves for its read-only sessions (`resolveClaude`; the
+  test override `AX_WORKBENCH_CLAUDE_BIN` is honoured only when `AX_WORKBENCH_TEST=1`).
+- **Folder**: the task's registered project root, checked again, as for every terminal.
+- **Environment**: the token and API keys withheld, as for every terminal.
+- **Arguments**: exactly one, the implementation prompt the server renders from the task,
+  its project and its sessions (the approved plan's accepted result), with the template
+  the approved session used, or `implement-feature` (`lib/server/build-terminal.ts`). The
+  request carries the task id and a size only; nothing it says reaches the argument.
+  The prompt is refused if it is over 64 KB (30,000 characters on Windows, whose command
+  line is shorter), carries control characters, or starts with `-`.
+- **No permission flag**, ever: no `--permission-mode`, `acceptEdits`,
+  `bypassPermissions`, `--dangerously-skip-permissions`, `--allowedTools`, `--add-dir`,
+  `--bare` or `--mcp-config`. Claude Code asks the person before each edit and command, in
+  that terminal. Axio types nothing into it and starts no further turn.
+- **Requires** Claude Code turned on in Settings, the task in Implement, and an approved
+  implementation session (the existing approval, which recorded the baseline). One
+  Claude Code terminal per task; it counts against the four per task and twelve in all.
+  Its tab is titled *Claude Code · build*.
+- **Refused on the server** in Work mode and for Work projects (409 `other-mode`). Work
+  mode's UI is unchanged.
+
+**Copy prompt** stays as the fallback; when Claude Code is off or missing the session
+says why and offers Settings, with **Open terminal** for running it by hand.
 
 ### Repository scope (groups)
 

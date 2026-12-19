@@ -149,7 +149,7 @@ function Implementation({ card, onSetUp }: { card: Extract<DecisionCard, { kind:
       actions={<Button type="button" onClick={onSetUp}>Set up the implementation session</Button>}
     >
       <Scope scope={card.scope} />
-      <p>The plan is approved. An implementation session runs the prompt in your own Claude Code or IDE; you approve it in the session form, and Axio records your approval and the working tree.</p>
+      <p>The plan is approved. An implementation session runs the prompt in your own Claude Code or IDE, which asks before each edit; you approve it in the session form, and Axio records your approval and the working tree. In Personal mode, Build with Claude Code then opens your Claude Code in a terminal here.</p>
       <Risks risks={card.risks} />
     </Card>
   );

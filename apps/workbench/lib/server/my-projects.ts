@@ -17,6 +17,8 @@ export type { ProjectRow, ProjectRowRepo } from '../project-rows';
 export const MAX_GIT_ROWS = 12;
 
 async function repoLine(project: WorkbenchProject, home: string, role: string | null, readGit: boolean): Promise<ProjectRowRepo> {
+  // An idea has no folder of its own yet: nothing to check, no Git to read.
+  if (project.idea) return { projectId: project.id, name: project.name, role, missing: false, branch: null, changes: null };
   const checked = await checkProjectRoot(project.root, home);
   const missing = !checked.ok || checked.root !== project.root;
   const git = missing || !readGit ? null : await repoGit(project.root);
@@ -53,13 +55,17 @@ export async function myProjects(input: {
     if (grouped.has(project.id)) continue;
     shapes.push({ key: project.id, kind: 'project', name: project.name, href: `/projects/${project.id}`, members: [{ project, role: null }] });
   }
-  const latest = (members: { project: WorkbenchProject }[]) => members.map(member => input.lastActivity.get(member.project.id) ?? '').sort().at(-1) || null;
+  // Newest work first; a project nobody has worked on yet counts from when it was added.
+  const latest = (members: { project: WorkbenchProject }[]) => members.map(member => input.lastActivity.get(member.project.id) ?? member.project.addedAt).sort().at(-1) || null;
   shapes.sort((a, b) => (latest(b.members) ?? '').localeCompare(latest(a.members) ?? '') || a.name.localeCompare(b.name));
   let budget = MAX_GIT_ROWS;
   return Promise.all(shapes.map(shape => {
     const readGit = budget > 0;
     budget -= shape.members.length;
     return Promise.all(shape.members.map(member => repoLine(member.project, input.home, member.role, readGit)))
-      .then(repos => ({ key: shape.key, kind: shape.kind, name: shape.name, href: shape.href, repos, updatedAt: latest(shape.members) }));
+      .then(repos => ({
+        key: shape.key, kind: shape.kind, name: shape.name, href: shape.href, repos, updatedAt: latest(shape.members),
+        ...(shape.kind === 'project' && shape.members[0]?.project.idea ? { idea: true } : {}),
+      }));
   }));
 }

@@ -40,6 +40,11 @@ import { TrdSummary } from '@/components/work/trd-summary';
 import { CriterionText, TrdVerify } from '@/components/work/trd-verify';
 import { TrdContextPanel } from '@/components/work/trd-context';
 import { TaskWorkspaceViews } from '@/components/workspace-views';
+import { IdeaPlan } from '@/components/idea-plan';
+import { WorktreeNotice } from '@/components/worktree-notice';
+import { SidePanel } from '@/components/side-panel';
+import { ProjectPreview } from '@/components/project-preview';
+import { readPersonalSettings, suggestFolderName } from '@/lib/server/new-projects';
 import { WorkspaceHeader } from '@/components/workspace-header';
 import { RecordedOutput, ReviewSummary } from '@/components/workspace-summaries';
 import { TrdChecksPanel, TrdTaskPanel, type DrawerCriterion } from '@/components/work/task-drawer';
@@ -121,6 +126,35 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   if (chosenId) {
     const loaded = await manager.load(chosenId);
     if (loaded.ok) initial = { session: loaded.value, history: await manager.history(loaded.value), live: manager.isLive(chosenId) };
+  }
+
+  // An idea (no project folder yet): its plan sits above the conversation, and approving
+  // it walks the task to Implement once the folder exists.
+  let ideaPlan = null;
+  if (project?.idea) {
+    const toImplement: string[] = [];
+    let at = task.phase;
+    while (at !== 'implement' && toImplement.length < ids.length) {
+      const next = getState(at)?.next[0];
+      if (!next) break;
+      toImplement.push(next);
+      at = next;
+    }
+    const newestSession = taskSessions[0];
+    ideaPlan = {
+      latestSession: newestSession ? {
+        id: newestSession.id,
+        finished: newestSession.turns.some(turn => turn.status === 'completed' && turn.kind === 'message'),
+        running: newestSession.turns.some(turn => turn.status === 'running'),
+      } : null,
+      toImplement: at === 'implement' ? toImplement : [],
+      projectsRoot: (await readPersonalSettings(store().home)).projectsRoot,
+      suggestedFolder: suggestFolderName(project.name),
+      claude: {
+        usable: providers.claudeCode.available && providers.claudeCode.enabled,
+        reason: !providers.claudeCode.available ? providers.claudeCode.reason ?? 'Claude Code was not found.' : !providers.claudeCode.enabled ? 'Claude Code is turned off in Settings.' : null,
+      },
+    };
   }
 
   // Split view: a second existing session beside this one, from any task of the same
@@ -265,10 +299,27 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
     />
   );
 
+  // Personal: Preview, Code and Changes beside the conversation (from 1024 px), each kept
+  // mounted once opened so switching never restarts the app or reloads the diff.
+  const sidePanel = personal && project && !project.idea ? (
+    <SidePanel
+      preview={<ProjectPreview projectId={project.id} autoStart fill />}
+      code={<ProjectFiles taskId={task.id} />}
+      changes={(
+        <div className="grid min-w-0 gap-4">
+          <WorktreeNotice projectId={project.id} />
+          <TaskChanges taskId={task.id} layout="panel" />
+          <GitCommitPanel projectId={project.id} projectName={project.name} root={project.root} />
+        </div>
+      )}
+    />
+  ) : null;
+
   // Agent: the conversation, with a second session beside it when one is open and there is room.
   // Without room, a note says so rather than hiding the second session silently.
   const agent = (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-row">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     {besidePane && besideRequested ? (
       <p className="shrink-0 border-b bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground @[64rem]:hidden">
         A session of <span className="font-medium text-foreground">{besidePane.task.title}</span> is open beside, but there is not room to show both here. Hide task details or widen the window, or{' '}
@@ -277,6 +328,15 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
     ) : null}
     <div className={cn('grid min-h-0 flex-1 grid-cols-1', besidePane && '@[64rem]:grid-cols-2 @[64rem]:divide-x')}>
       <div className="flex min-h-0 min-w-0 flex-col">
+        {ideaPlan && project ? (
+          <IdeaPlan
+            key={`${ideaPlan.latestSession?.id ?? 'none'}:${ideaPlan.latestSession?.finished ? 1 : 0}`}
+            taskId={task.id}
+            projectId={project.id}
+            projectName={project.name}
+            {...ideaPlan}
+          />
+        ) : null}
         <SessionWorkspace
           task={task}
           sessions={taskSessions}
@@ -311,11 +371,14 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       ) : null}
     </div>
     </div>
+    {sidePanel}
+    </div>
   );
 
   // Changes: changed paths and their diffs, or the project's files read-only, with the recorded run output.
   const changes = project ? (
     <div className="grid min-w-0 gap-6">
+      {personal && project ? <WorktreeNotice projectId={project.id} /> : null}
       <CodeSurface key={task.id} changes={<TaskChanges taskId={task.id} layout="main" />} files={<ProjectFiles taskId={task.id} />} />
       {personal ? <GitCommitPanel projectId={project.id} projectName={project.name} root={project.root} /> : null}
       <RecordedOutput run={state?.run ?? null} />

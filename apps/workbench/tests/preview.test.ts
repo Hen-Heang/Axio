@@ -36,3 +36,16 @@ test('viewports, custom sizes and fitting', () => {
   assert.equal(fitScale({ width: 430, height: 932 }, { width: 1200, height: 1000 }), 1, 'never enlarged');
   assert.equal(PREVIEW_SANDBOX.includes('allow-top-navigation'), false);
 });
+
+test('the viewport presets, zoom and the reason the preview is empty', async () => {
+  const { VIEWPORTS, zoomScale, previewStatus } = await import('../lib/preview');
+  assert.deepEqual(VIEWPORTS.map(viewport => `${viewport.width}x${viewport.height}`), ['1440x900', '1366x768', '768x1024', '375x812', '430x932']);
+  assert.equal(zoomScale('50', { width: 1440, height: 900 }, { width: 2000, height: 2000 }), 0.5);
+  assert.equal(zoomScale('fit', { width: 1440, height: 900 }, { width: 720, height: 2000 }), 0.5);
+  const base = { url: 'http://localhost:3000', port: 3000, portConfirmed: true, service: true, state: 'running' };
+  assert.equal(previewStatus(base), null);
+  assert.equal(previewStatus({ ...base, state: 'starting', portConfirmed: false })?.title, 'Starting');
+  assert.equal(previewStatus({ ...base, state: 'stopped' })?.title, 'Stopped');
+  assert.equal(previewStatus({ ...base, state: 'failed', message: 'Port 3000 is already in use' })?.detail, 'Port 3000 is already in use');
+  assert.equal(previewStatus({ ...base, service: false })?.title, 'Not a service');
+});

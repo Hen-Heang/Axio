@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, Check, History, Plus, RotateCw, SendHorizontal, Square, X } from 'lucide-react';
+import { ArrowDown, Check, History, Plus, RotateCw, SendHorizontal, Square, SquareTerminal, X } from 'lucide-react';
 import type { SessionEvent, SessionRecord, TaskRecord } from '@ax-harness/core';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@ax-harness/reference/components/ui/dropdown-menu';
@@ -24,7 +24,10 @@ import { goToView } from '@/lib/client/workspace-view';
 import { withView } from '@/lib/workspace-view';
 import { formatWhen } from '@/lib/format';
 import { conversationState } from '@/lib/session-status';
-import { openDetails } from '@/components/workspace-views';
+import { openDetails, TERMINAL_DOCK_KEY } from '@/components/workspace-views';
+import { ClaudeTerminalBuild, useBuildRecord } from '@/components/claude-terminal-build';
+import { useMode } from '@/components/shell/mode-switch';
+import { startBuildTerminal } from '@/components/use-task-terminals';
 import { openSettings } from '@/components/settings/settings-dialog';
 import { setPreference, usePreference } from '@/components/shell/preferences';
 import { LAST_PROVIDER_KEY } from '@/lib/add-project';
@@ -50,12 +53,14 @@ function activity(session: SessionRecord, connection: 'open' | 'lost') {
   return conversationState(session, connection);
 }
 
-function assistantName(session: SessionRecord): string {
+function assistantName(session: SessionRecord, buildSessionId: string | null = null): string {
+  // An implementation built in the Claude Code Terminal is not a copy-and-paste session.
+  if (session.id === buildSessionId) return 'Claude Code Terminal';
   return session.provider === 'manual' ? 'Manual' : 'Claude Code';
 }
 
-function sessionLabel(session: SessionRecord): string {
-  return `${assistantName(session)} · ${formatWhen(session.createdAt)} · ${conversationState(session).label}`;
+function sessionLabel(session: SessionRecord, buildSessionId: string | null = null): string {
+  return `${assistantName(session, buildSessionId)} · ${formatWhen(session.createdAt)} · ${conversationState(session).label}`;
 }
 
 /** ⌘/Ctrl+Enter sends from a composer field, as in most chat and code tools. */
@@ -215,6 +220,11 @@ export function SessionWorkspace({
   const session = starting ? null : detail?.session ?? null;
   const running = session?.status === 'running';
   const clientRunning = running && session?.provider === 'claude-code';
+  // Personal: an approved implementation opened in the Claude Code Terminal is shown as
+  // that, with its real state, never as a Manual copy-and-paste session.
+  const personalTask = useMode() === 'personal' && !work;
+  const { build, reload: reloadBuild } = useBuildRecord(task.id, personalTask && !besideMode);
+  const terminalBuild = Boolean(session && session.provider === 'manual' && session.approval && build && build.sessionId === session.id);
 
   const load = useCallback(async (id: string) => {
     const result = await get<SessionDetail>(`/api/sessions/${id}`);
@@ -312,6 +322,26 @@ export function SessionWorkspace({
     router.replace(mainHref(beside.mainSession ?? session?.id ?? null, id), { scroll: false });
   }
 
+  // Build in a terminal: Personal mode and a Personal (non-TRD) task only. The server
+  // refuses anything else; this only decides what is offered.
+  const personal = useMode() === 'personal' && !work;
+  const claudeUsable = providers.claudeCode.available && providers.claudeCode.enabled;
+  const claudeOff = !providers.claudeCode.available
+    ? providers.claudeCode.reason ?? 'Claude Code was not found.'
+    : !providers.claudeCode.enabled ? 'Claude Code is turned off in Settings.' : null;
+  const [building, setBuilding] = useState(false);
+  async function buildWithClaude() {
+    if (building) return;
+    setBuilding(true);
+    setError(null);
+    // The terminal shows under the conversation, where the person answers Claude Code.
+    setPreference(TERMINAL_DOCK_KEY, 'open');
+    const result = await startBuildTerminal(task.id);
+    setBuilding(false);
+    if (!result.ok) setError(result.error);
+    else setNote('Claude Code opened in a terminal below. It asks before each edit and command; answer it there.');
+  }
+
   const lastTurn = session?.turns.at(-1);
   const state = session ? activity(session, connection) : null;
   const decision = besideMode ? [] : decisions.slice(0, 1);
@@ -324,9 +354,9 @@ export function SessionWorkspace({
         {session && state ? (
           // The conversation's own state only; the assistant and its mode sit in the composer.
           <p className="flex min-w-0 items-center gap-1.5" title={session.template ? `Template ${session.template.id}${session.template.edited ? ' (edited)' : ''} · started ${formatWhen(session.createdAt)}` : `Started ${formatWhen(session.createdAt)}`}>
-            <StatusIndicator tone={state.tone}>{state.label}</StatusIndicator>
+            <StatusIndicator tone={state.tone}>{terminalBuild && running ? 'Building in the terminal' : state.label}</StatusIndicator>
             {/* An approved implementation is the one mode worth naming here: edits are allowed. */}
-            {session.approval ? <span className="truncate text-xs text-muted-foreground">Implementation · approved</span> : null}
+            {session.approval ? <span className="truncate text-xs text-muted-foreground">Implementation · approved{terminalBuild ? ' · Claude Code Terminal' : ''}</span> : null}
           </p>
         ) : (
           <p className="min-w-0 truncate font-medium">{besideMode ? `Beside: ${task.title}` : 'New conversation'}</p>
@@ -351,7 +381,7 @@ export function SessionWorkspace({
                 return (
                   <DropdownMenuItem key={item.id} onSelect={() => choose(item.id)} aria-current={current ? 'true' : undefined}>
                     <Check className={cn('size-3.5', !current && 'invisible')} aria-hidden />
-                    <span className="truncate">{sessionLabel(item)}</span>
+                    <span className="truncate">{sessionLabel(item, build?.sessionId ?? null)}</span>
                   </DropdownMenuItem>
                 );
               })}
@@ -368,10 +398,10 @@ export function SessionWorkspace({
             {session.provider === 'claude-code' && !running && session.status !== 'cancelled' ? (
               <DropdownMenuItem disabled={busy || session.providerSessionId === null} onSelect={() => void act('result', {})}>Generate summary</DropdownMenuItem>
             ) : null}
-            {session.provider === 'manual' && !running && session.status !== 'cancelled' ? (
+            {session.provider === 'manual' && !terminalBuild && !running && session.status !== 'cancelled' ? (
               <DropdownMenuItem onSelect={() => setPasting(true)}>Paste a structured result…</DropdownMenuItem>
             ) : null}
-            {session.provider === 'manual' && !besideMode ? (
+            {session.provider === 'manual' && !terminalBuild && !besideMode ? (
               <DropdownMenuItem onSelect={() => {
                 // A new conversation in this task, with Claude Code chosen and this one attached as context.
                 setPreference(LAST_PROVIDER_KEY, 'claude-code');
@@ -379,7 +409,7 @@ export function SessionWorkspace({
                 setStarting(true);
               }}>Continue with Claude Code…</DropdownMenuItem>
             ) : null}
-            {session.provider === 'manual' && running && lastTurn ? (
+            {session.provider === 'manual' && !terminalBuild && running && lastTurn ? (
               <DropdownMenuItem onSelect={() => void act('stop', {})}>Abandon turn</DropdownMenuItem>
             ) : null}
             <DropdownMenuItem onSelect={() => void copy(session.id, 'Session ID copied.')}>Copy session ID</DropdownMenuItem>
@@ -411,7 +441,7 @@ export function SessionWorkspace({
             ) : (
               <div className="grid gap-5">
                 <ConversationSearch label={besideMode ? 'Conversation beside' : 'Conversation'}>
-                  <Conversation session={session} history={detail.history} liveEvents={liveEvents} streaming={streaming} label={besideMode ? 'Conversation beside' : 'Conversation'} />
+                  <Conversation session={session} history={detail.history} liveEvents={liveEvents} streaming={streaming} label={besideMode ? 'Conversation beside' : 'Conversation'} terminalBuild={terminalBuild} />
                 </ConversationSearch>
                 {session.result ? <SessionResult key={session.id + (session.result.producedAt ?? '')} session={session} task={task} /> : null}
                 <DecisionCards cards={decision} taskId={task.id} onSetUpImplementation={setUpImplementation} />
@@ -448,6 +478,7 @@ export function SessionWorkspace({
               setSuggestion={setSuggestion}
               target={target}
               onStarted={started => {
+                void reloadBuild();
                 setStarting(false);
                 setSuggestion(null);
                 setMessage('');
@@ -473,7 +504,17 @@ export function SessionWorkspace({
               </div>
             ) : null}
 
-            {session.provider === 'manual' && running && lastTurn ? (
+            {terminalBuild && build ? (
+              <ClaudeTerminalBuild
+                taskId={task.id}
+                build={build}
+                onChanged={() => void reloadBuild()}
+                onFinished={async () => {
+                  // The person's own statement closes the turn; nothing is read from the terminal.
+                  if (running && lastTurn) await act('reply', { reply: 'Built in the Claude Code Terminal. Marked done by the person in Axio; review the changes and the preview.' });
+                }}
+              />
+            ) : session.provider === 'manual' && running && lastTurn ? (
               <Composer
                 label="Paste the reply"
                 id={`${uid}-reply`}
@@ -492,6 +533,24 @@ export function SessionWorkspace({
                   </>
                 )}
                 submitLabel="Record reply"
+                above={session.approval && personal && !besideMode ? (
+                  <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+                    {claudeUsable ? (
+                      <>
+                        <Button type="button" size="sm" onClick={() => void buildWithClaude()} disabled={building} aria-busy={building}>
+                          <SquareTerminal aria-hidden />
+                          {building ? 'Opening…' : 'Build with Claude Code'}
+                        </Button>
+                        <span className="min-w-0 flex-1 text-xs text-muted-foreground">Opens your own Claude Code in a terminal in the project folder, with this task’s implementation prompt. It asks before each edit and command; Axio types nothing into it.</span>
+                      </>
+                    ) : (
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>Build with Claude Code is unavailable: {claudeOff ?? 'Claude Code cannot be used.'} Copy the prompt and run it in your own client instead.</span>
+                        <button type="button" onClick={() => openSettings('providers')} className="rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">Settings</button>
+                      </span>
+                    )}
+                  </div>
+                ) : undefined}
               />
             ) : session.status === 'cancelled' ? null : clientRunning ? (
               <Composer
@@ -648,6 +707,12 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
   const [inputs, setInputs] = useState<InputValues>({});
   const [showContext, setShowContext] = useState(false);
   const [approved, setApproved] = useState(false);
+  // Personal mode and a Personal task: after approval, Build with Claude Code is offered.
+  const personalBuild = useMode() === 'personal' && !work;
+  // How an approved implementation runs (Personal): the Claude Code Terminal by default
+  // when Claude Code can be used, Manual only when the person picks it. Never a silent fallback.
+  const [runner, setRunner] = useState<'terminal' | 'manual' | null>(null);
+  const buildRunner = runner ?? (claudeUsable ? 'terminal' : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [carry, setCarry] = useState(true);
@@ -687,7 +752,8 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
 
   const prompt = [carry && earlierText ? earlierText : '', templateId && rendered?.template.id === templateId ? rendered.text : '', focusText, message.trim()].filter(Boolean).join('\n\n');
   const canSend = !busy && !loading && !implementBlocked && missing.length === 0 && (message.trim() !== '' || Boolean(templateId) || Boolean(focusText))
-    && (provider !== 'claude-code' || claudeUsable) && (!implementing || approved);
+    && (provider !== 'claude-code' || claudeUsable) && (!implementing || approved)
+    && (!implementing || !personalBuild || (buildRunner === 'terminal' ? claudeUsable : buildRunner === 'manual'));
 
   async function start() {
     if (!canSend) return;
@@ -697,8 +763,14 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
       taskId: task.id, provider, templateId, prompt, inputs: chosenInputs,
       ...(implementing ? { intent: 'implement', approved } : {}),
     });
+    if (!result.ok) { setBusy(false); setError(result.error); return; }
+    if (implementing && personalBuild && buildRunner === 'terminal') {
+      // The approval is recorded; now the person's own Claude Code opens with that prompt.
+      setPreference(TERMINAL_DOCK_KEY, 'open');
+      const opened = await startBuildTerminal(task.id);
+      if (!opened.ok) setError(`The implementation was approved, but the Claude Code Terminal did not open: ${opened.error} Use Retry build below, or choose Manual.`);
+    }
     setBusy(false);
-    if (!result.ok) { setError(result.error); return; }
     onStarted(result.data.session);
   }
 
@@ -807,8 +879,26 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
             {implementing ? (
               <label className="flex items-start gap-2 text-xs">
                 <input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)} className="mt-0.5" />
-                <span>I approve changes to this project for this task. <span className="text-muted-foreground">Run it in your own Claude Code or IDE, which asks before each edit. Axio records the working tree first and edits nothing.</span></span>
+                <span>I approve changes to this project for this task. <span className="text-muted-foreground">{!personalBuild
+                  ? 'Run it in your own Claude Code or IDE, which asks before each edit. Axio records the working tree first and edits nothing.'
+                  : buildRunner === 'manual'
+                    ? 'You copy the prompt to your own assistant and paste its reply back. Axio records the working tree first and edits nothing.'
+                    : 'Axio records the working tree, then opens your own Claude Code in a terminal here with this prompt. Claude Code asks before each edit and command; you answer it there. Axio edits nothing.'}</span></span>
               </label>
+            ) : null}
+            {implementing && personalBuild ? (
+              <fieldset className="grid gap-1 text-xs">
+                <legend className="sr-only">How to build</legend>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name={`${uid}-runner`} checked={buildRunner === 'terminal'} disabled={!claudeUsable} onChange={() => setRunner('terminal')} />
+                  <span>Claude Code Terminal{claudeUsable ? '' : <span className="text-warning"> · unavailable: {claudeNote ?? 'Claude Code cannot be used.'}</span>}</span>
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name={`${uid}-runner`} checked={buildRunner === 'manual'} onChange={() => setRunner('manual')} />
+                  <span>Manual · copy the prompt and paste the reply</span>
+                </label>
+                {!claudeUsable && buildRunner === null ? <p className="text-warning">Choose Manual to continue without Claude Code, or turn Claude Code on in Settings.</p> : null}
+              </fieldset>
             ) : null}
           </div>
         ) : null}
@@ -854,7 +944,7 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
           <span className="flex-1" />
           <span className="text-xs text-muted-foreground max-sm:hidden">Ctrl+Enter</span>
           <Button type="submit" size="sm" disabled={!canSend} aria-busy={busy}>
-            {busy ? 'Starting…' : implementing ? 'Approve and start' : provider === 'manual' ? 'Start manual session' : 'Send'}
+            {busy ? 'Starting…' : implementing ? (personalBuild && buildRunner === 'terminal' ? 'Approve and build' : 'Approve and start') : provider === 'manual' ? 'Start manual session' : 'Send'}
           </Button>
         </div>
       </form>

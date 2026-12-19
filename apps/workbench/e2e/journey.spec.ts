@@ -275,6 +275,8 @@ test('an approved implementation is compared with its baseline, verified, accept
   await page.getByRole('group', { name: 'Suggested starts' }).getByRole('button', { name: 'Implement' }).click();
   await expect(page.getByLabel('Assistant')).toHaveValue('manual');
   await expect(page.getByLabel('Assistant')).toBeDisabled();
+  // Personal: the Claude Code Terminal is the default when Claude Code is on; Manual is chosen.
+  await page.getByRole('radio', { name: /^Manual/ }).check();
   const startButton = page.getByRole('button', { name: 'Approve and start' });
   await expect(startButton).toBeDisabled();
   await page.getByRole('checkbox', { name: /I approve changes to this project/ }).check();
@@ -451,6 +453,7 @@ test('decision cards ask for each decision in the conversation, through the cont
   await awaiting.getByRole('button', { name: 'Set up the implementation session' }).click();
   await expect(page.getByRole('group', { name: 'Suggested starts' }).getByRole('button', { name: 'Implement' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Assistant')).toHaveValue('manual');
+  await page.getByRole('radio', { name: /^Manual/ }).check();
   await expect(page.getByRole('button', { name: 'Approve and start' })).toBeDisabled();
   await page.getByRole('checkbox', { name: /I approve changes to this project/ }).check();
   await page.getByRole('button', { name: 'Approve and start' }).click();

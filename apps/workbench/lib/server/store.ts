@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { appendFile, mkdir, open, readdir, rm } from 'node:fs/promises';
+import { appendFile, mkdir, open, readdir, rm, rmdir } from 'node:fs/promises';
 import { FileGate } from './file-gate';
 import { replaceFile } from './replace-file';
 import { basename, join } from 'node:path';
@@ -335,6 +335,70 @@ export class WorkbenchStore {
    * project's tasks and their sessions are left as they are (the tasks then show without
    * a project). The caller clears what else points at it.
    */
+  /** The empty folder an idea's read-only planning session runs in, inside the data home. */
+  ideaFolder(id: string): string {
+    return join(this.home, 'ideas', id);
+  }
+
+  /**
+   * Records an idea as a Personal project before any repository exists. Its root is an
+   * empty folder Axio keeps in its own data home, so a read-only planning session has
+   * somewhere to run that holds nothing of the person's.
+   */
+  addIdeaProject(input: { name?: unknown }): Promise<StoreResult<WorkbenchProject>> {
+    return this.exclusive(async () => {
+      const typed = typeof input.name === 'string' ? input.name.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+      const name = typed || 'New idea';
+      const current = await this.listProjects();
+      if (current.unreadable.length) {
+        return { ok: false, error: { code: 'storage', message: 'projects.json has entries that do not validate; fix or remove them before adding another.' } };
+      }
+      const at = this.now().toISOString();
+      const record = { schemaVersion: 1 as const, id: newProjectId(name), name, root: '', addedAt: at, idea: { createdAt: at } };
+      record.root = this.ideaFolder(record.id);
+      const valid = validateWorkbenchProject(record);
+      if (!valid.valid) return { ok: false, error: { code: 'invalid', message: 'The idea could not be recorded.', issues: valid.issues } };
+      try {
+        await mkdir(record.root, { recursive: true });
+        await writeAtomic(this.projectsFile, { schemaVersion: 1, projects: [...current.projects, valid.record] });
+      } catch {
+        return { ok: false, error: { code: 'storage', message: 'The idea could not be saved.' } };
+      }
+      return { ok: true, value: valid.record };
+    });
+  }
+
+  /**
+   * Turns an idea into a real project: the record keeps its id (so its tasks and
+   * sessions stay with it), takes the new folder as its root and loses the idea mark.
+   * The new root is checked like any added folder.
+   */
+  promoteIdea(id: string, input: { root: unknown; name?: unknown }): Promise<StoreResult<WorkbenchProject>> {
+    return this.exclusive(async () => {
+      const current = await this.listProjects();
+      if (current.unreadable.length) return { ok: false, error: { code: 'storage', message: 'projects.json has entries that do not validate.' } };
+      const found = current.projects.find(project => project.id === id);
+      if (!found) return { ok: false, error: { code: 'not-found', message: 'No such idea.' } };
+      if (!found.idea) return { ok: false, error: { code: 'conflict', message: 'This project is no longer an idea.' } };
+      const root = await checkProjectRoot(input.root, this.home, this.platform);
+      if (!root.ok) return { ok: false, error: { code: 'invalid', message: ROOT_REASONS[root.reason] } };
+      const duplicate = current.projects.find(project => project.id !== id && sameRoot(project.root, root.root, this.platform));
+      if (duplicate) return { ok: false, error: { code: 'conflict', message: `That folder is already added as “${duplicate.name}”.` } };
+      const name = typeof input.name === 'string' && input.name.trim() ? input.name.trim().slice(0, 120) : found.name;
+      const { idea: _idea, ...rest } = found;
+      const valid = validateWorkbenchProject({ ...rest, name, root: root.root });
+      if (!valid.valid) return { ok: false, error: { code: 'invalid', message: 'The project could not be recorded.', issues: valid.issues } };
+      try {
+        await writeAtomic(this.projectsFile, { schemaVersion: 1, projects: current.projects.map(project => project.id === id ? valid.record : project) });
+      } catch {
+        return { ok: false, error: { code: 'storage', message: 'The project could not be saved.' } };
+      }
+      // The empty planning folder is Axio's own; remove it only if it is still empty.
+      try { await rmdir(this.ideaFolder(id)); } catch { /* not empty or already gone: leave it */ }
+      return { ok: true, value: valid.record };
+    });
+  }
+
   removeProject(id: string): Promise<StoreResult<WorkbenchProject>> {
     return this.exclusive(async () => {
       if (!isIdentifier(id)) return { ok: false, error: { code: 'not-found', message: 'No such project.' } };

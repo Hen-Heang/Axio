@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { WorkbenchProject } from '@ax-harness/core';
-import { commit, readChanges, stage, unstage } from '../lib/server/git-commit';
+import { commit, readChanges, readFileDiff, stage, unstage } from '../lib/server/git-commit';
 
 /*
  * Stage, unstage and commit in real scratch repositories: exact files only, the index
@@ -159,4 +159,31 @@ test('a credential file staged elsewhere blocks the commit; a detached HEAD is r
   assert.ok(staged.ok);
   const detached = await commit(project, home, { message: 'x', staged: ['app.ts'], head: staged.value.head });
   assert.match(!detached.ok ? detached.error : '', /detached/);
+});
+
+test('a changed file’s diff is read for viewing only; secrets, unchanged and unchecked paths are refused', async () => {
+  const { root, project } = await repo();
+  await writeFile(join(root, 'app.ts'), 'export const a = 2;\n');
+  git(root, 'add', '--', 'app.ts');
+  await writeFile(join(root, 'app.ts'), 'export const a = 3;\n');
+  await writeFile(join(root, 'new.ts'), 'export const n = 1;\n');
+  await writeFile(join(root, '.env'), 'SECRET=synthetic\n');
+  const indexBefore = git(root, 'diff', '--cached', '--name-only');
+
+  const both = await readFileDiff(project, home, 'app.ts');
+  assert.ok(both.ok, JSON.stringify(both));
+  assert.match(both.value.staged!.text, /\+export const a = 2;/);
+  assert.match(both.value.unstaged!.text, /\+export const a = 3;/);
+  const untracked = await readFileDiff(project, home, 'new.ts');
+  assert.ok(untracked.ok);
+  assert.match(untracked.value.untracked!.text, /\+export const n = 1;/);
+
+  for (const [path, status] of [['.env', 404], ['notes.md', 404], ['../outside', 404], ['', 400], [42, 400]] as const) {
+    const refused = await readFileDiff(project, home, path);
+    assert.ok(!refused.ok);
+    assert.equal(refused.status, status, String(path));
+  }
+  // Reading never touches the index or the working tree.
+  assert.equal(git(root, 'diff', '--cached', '--name-only'), indexBefore);
+  assert.equal(await readFile(join(root, 'app.ts'), 'utf8'), 'export const a = 3;\n');
 });

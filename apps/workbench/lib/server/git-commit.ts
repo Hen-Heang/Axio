@@ -1,4 +1,7 @@
-import { gitClient, isHarnessRecord, isSecretPath, type GitClient, type WorkbenchProject } from '@ax-harness/core';
+import {
+  checkRepositoryPath, gitClient, isHarnessRecord, isSecretPath, readGitFileDiff,
+  type GitChange, type GitClient, type GitFileDiff, type WorkbenchProject,
+} from '@ax-harness/core';
 import { parseBranchStatus, type BranchStatus, type StatusFile } from '../git-status';
 import { forgetDisplayGitReads } from './git-reads';
 import { checkProjectRoot } from './roots';
@@ -89,6 +92,37 @@ async function read(git: GitClient): Promise<GitResult<GitChanges>> {
 export async function readChanges(project: WorkbenchProject, home: string): Promise<GitResult<GitChanges>> {
   const git = await client(project, home);
   return git.ok ? read(git.value) : git;
+}
+
+/**
+ * One changed file's staged and unstaged diff, read-only, for the person to look at
+ * before staging. The path must be one Git lists as changed right now; credential-like
+ * paths and Axio's own records are never read, and the diff is bounded by core.
+ */
+export async function readFileDiff(project: WorkbenchProject, home: string, path: unknown): Promise<GitResult<GitFileDiff>> {
+  if (typeof path !== 'string' || path === '' || path.length > 1024 || path.includes('\u0000')) return { ok: false, status: 400, error: 'Unknown file.' };
+  const checked = checkRepositoryPath(path, 'linux');
+  if (!checked.ok || checked.value !== path || isSecretPath(path) || isHarnessRecord(path)) return { ok: false, status: 404, error: 'Axio does not show this file.' };
+  const git = await client(project, home);
+  if (!git.ok) return git;
+  const current = await read(git.value);
+  if (!current.ok) return current;
+  const file = current.value.files.find(entry => entry.path === path);
+  if (!file) return { ok: false, status: 404, error: `${path} has no changes. Refresh the list.` };
+  const diff = await readGitFileDiff(git.value, asGitChange(file));
+  return { ok: true, value: diff };
+}
+
+/** Core's diff reader speaks porcelain v1 (space for unchanged); status-branch prints a dot. */
+function asGitChange(file: GitChangeFile): GitChange {
+  const index = file.index === '.' ? ' ' : file.index;
+  const worktree = file.worktree === '.' ? ' ' : file.worktree;
+  const kind: GitChange['kind'] = file.kind === 'conflict' ? 'conflicted'
+    : file.kind === 'untracked' ? 'untracked'
+    : index === 'A' ? 'added'
+    : index === 'D' || worktree === 'D' ? 'deleted'
+    : 'modified';
+  return { path: file.path, index, worktree, kind, staged: file.staged };
 }
 
 function choose(paths: unknown): GitResult<string[]> {

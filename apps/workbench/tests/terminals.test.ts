@@ -382,5 +382,6 @@ test('listAll returns every task\'s terminals, names and states only', async () 
   assert.ok((await manager.create(second.value.id)).ok);
   const all = manager.listAll();
   assert.deepEqual(all.map(item => item.taskId), [one.taskId, second.value.id]);
-  for (const item of all) assert.deepEqual(Object.keys(item).sort(), ['createdAt', 'cwd', 'endedAt', 'exitCode', 'id', 'status', 'stopped', 'taskId', 'title']);
+  for (const item of all) assert.deepEqual(Object.keys(item).sort(), ['createdAt', 'cwd', 'endedAt', 'exitCode', 'id', 'kind', 'status', 'stopped', 'taskId', 'title']);
+  assert.ok(all.every(item => item.kind === 'shell'), 'a terminal opened with New terminal is a shell');
 });

@@ -44,6 +44,8 @@ test('an approved Build session hands off to the terminal: copy the prompt, open
   await advance(page, task!.id, ['load-context', 'investigate', 'plan', 'implement']);
   await page.goto(`/tasks/${task!.id}?start=implement`);
   await page.getByRole('checkbox', { name: /I approve changes to this project/ }).check();
+  // Manual, chosen explicitly: the Claude Code Terminal is the default when Claude Code is on.
+  await page.getByRole('radio', { name: /^Manual/ }).check();
   await page.getByRole('button', { name: 'Approve and start' }).click();
   const open = page.getByRole('button', { name: 'Open terminal' });
   await expect(open).toBeVisible();

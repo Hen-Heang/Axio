@@ -186,12 +186,20 @@ test('only the AI client launcher, the task terminals, the WE-ADP relay, approve
   // nothing from the request chooses the program, its arguments, folder or environment.
   const terminals = await readFile(join(appRoot, 'lib/server/terminals.ts'), 'utf8');
   assert.equal(/'-(Command|c|e|EncodedCommand)'|'\/c'/i.test(terminals), false, 'a terminal is started with a command');
-  const routes = [join(appRoot, 'app/api/terminals/route.ts'), join(appRoot, 'app/api/terminals/events/route.ts'), join(appRoot, 'app/api/terminals/[id]/[action]/route.ts')];
+  const routes = [join(appRoot, 'app/api/terminals/route.ts'), join(appRoot, 'app/api/terminals/events/route.ts'), join(appRoot, 'app/api/terminals/[id]/[action]/route.ts'), join(appRoot, 'app/api/terminals/claude-build/route.ts')];
   for (const route of routes) {
     const code = await readFile(route, 'utf8');
     assert.doesNotMatch(code, /\b(shell|args|argv|cwd|env|command|program|file)\b['"]?\]/, `${relative(appRoot, route)} reads a launch setting from the request`);
     assert.match(code, /refused\(request\)/, `${relative(appRoot, route)} skips the access check`);
   }
+  // Build in a terminal: Personal only on the server, the prompt never from the request,
+  // and no permission flag anywhere in what starts it.
+  const buildRoute = await readFile(join(appRoot, 'app/api/terminals/claude-build/route.ts'), 'utf8');
+  assert.match(buildRoute, /personalOnly\(request\)/, 'the build route does not refuse Work mode');
+  assert.doesNotMatch(buildRoute, /body\.value\[['"](prompt|text|message)['"]\]/, 'the build route reads the prompt from the request');
+  const buildTerminal = await readFile(join(appRoot, 'lib/server/build-terminal.ts'), 'utf8');
+  assert.doesNotMatch(buildTerminal, /'--?(permission-mode|dangerously-skip-permissions|allow-dangerously-skip-permissions|allowedTools|allowed-tools|add-dir|bare|mcp-config|p|print)'|'(acceptEdits|bypassPermissions)'/, 'the build terminal passes a permission flag');
+  assert.doesNotMatch(buildTerminal, /node:child_process|node-pty/, 'build-terminal.ts starts a process itself');
   // Project services and open-in-app: a request names a project, an approved action or an
   // application id, never the program, its arguments, the folder or the environment.
   const serviceRoutes = ['app/api/services/route.ts', 'app/api/services/[id]/route.ts', 'app/api/projects/[id]/actions/route.ts', 'app/api/projects/[id]/open/route.ts'];
@@ -211,6 +219,14 @@ test('the file explorer only reads: no writes, no process but Git, and the acces
   const explorer = await readFile(join(appRoot, 'lib/server/project-files.ts'), 'utf8');
   assert.doesNotMatch(explorer, /\b(writeFile|appendFile|rename|unlink|rm|rmdir|mkdir|copyFile|truncate|chmod|createWriteStream|open)\s*\(/, 'project-files.ts writes or opens for writing');
   assert.doesNotMatch(explorer, /node:child_process/, 'project-files.ts starts a process itself');
+  // The static preview is a file server inside this process: it starts nothing.
+  const staticPreview = await readFile(join(appRoot, 'lib/server/static-preview.ts'), 'utf8');
+  assert.doesNotMatch(staticPreview, /node:child_process|node-pty|\bspawn\(|\bexec(File)?\(/, 'static-preview.ts starts a process');
+  assert.doesNotMatch(staticPreview, /\b(writeFile|appendFile|rename|unlink|rmdir|mkdir|copyFile|truncate|chmod|createWriteStream)\s*\(/, 'static-preview.ts writes');
+  assert.doesNotMatch(staticPreview, /Access-Control-Allow/i, 'static-preview.ts sets CORS');
+  const previewRoute = await readFile(join(appRoot, 'app/api/projects/[id]/preview/route.ts'), 'utf8');
+  assert.match(previewRoute, /refused\(request\)/, 'the preview route skips the access check');
+  assert.match(previewRoute, /personalOnly\(request\)/, 'the preview route does not refuse Work mode');
   // The only Git operations it asks for are reads.
   const operations = [...explorer.matchAll(/op: '([a-z-]+)'/g)].map(match => match[1]).sort();
   assert.deepEqual([...new Set(operations)], ['list-files', 'toplevel']);

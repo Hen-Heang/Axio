@@ -10,7 +10,7 @@ import {
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { CopyButton } from '@/components/copy-button';
-import { FormError } from '@/components/fields';
+import { FormError, TextInput } from '@/components/fields';
 import {
   clearPreference, CONTEXT_KEY, INSPECTOR_TAB_KEY, INSPECTOR_WIDTH_KEY, setPreference, SIDEBAR_KEY, THEME_KEY, TREE_KEY, usePreference,
   type ThemePreference,
@@ -66,7 +66,54 @@ const LAYOUT_KEYS = [
   ...WORKSPACE_VIEWS.map(view => (view === 'agent' ? INSPECTOR_TAB_KEY : `${INSPECTOR_TAB_KEY}:${view}`)),
 ];
 
-function GeneralSection({ home }: { home: string | null }) {
+/**
+ * Where approving an idea's plan may create a new project folder. Personal only: the
+ * server refuses it in Work mode, and a folder overlapping Work is refused.
+ */
+function ProjectsFolderRow() {
+  const [root, setRoot] = useState<string | null | undefined>(undefined);
+  const [draft, setDraft] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void get<{ settings: { projectsRoot: string | null } }>('/api/personal/projects-root').then(reply => {
+      if (reply.ok) { setRoot(reply.data.settings.projectsRoot); setDraft(reply.data.settings.projectsRoot ?? ''); }
+      else setRoot(null);
+    });
+  }, []);
+  async function save() {
+    setBusy(true);
+    setError(null);
+    const reply = await send<{ settings: { projectsRoot: string | null } }>('PUT', '/api/personal/projects-root', { projectsRoot: draft });
+    setBusy(false);
+    if (!reply.ok) { setError(reply.error); return; }
+    setRoot(reply.data.settings.projectsRoot);
+    setEditing(false);
+  }
+  return (
+    <SettingRow
+      label="Personal projects folder"
+      description={root === undefined ? 'Loading…' : root ? <span className="font-mono break-all">{root}</span> : 'Not chosen yet'}
+      help="Approving an idea’s plan creates one new, empty folder here. Never a Work folder; Axio never writes into an existing project."
+    >
+      {editing ? (
+        <span className="grid w-full max-w-96 gap-1">
+          <span className="flex gap-1">
+            <TextInput aria-label="Personal projects folder" value={draft} onChange={event => setDraft(event.target.value)} placeholder="/Users/you/Projects" className="h-8 font-mono text-xs" />
+            <Button type="button" size="sm" onClick={() => void save()} disabled={busy || !draft.trim()}>Save</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => { setEditing(false); setError(null); }}>Cancel</Button>
+          </span>
+          <FormError message={error} />
+        </span>
+      ) : (
+        root === undefined ? null : <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>{root ? 'Change' : 'Choose'}</Button>
+      )}
+    </SettingRow>
+  );
+}
+
+function GeneralSection({ home, personal }: { home: string | null; personal: boolean }) {
   const [reset, setReset] = useState(false);
   function resetLayout() {
     for (const key of LAYOUT_KEYS) clearPreference(key);
@@ -91,6 +138,7 @@ function GeneralSection({ home }: { home: string | null }) {
           <RotateCcw className="size-3.5" aria-hidden />Reset layout
         </Button>
       </SettingRow>
+      {personal ? <ProjectsFolderRow /> : null}
       <p role="status" aria-live="polite" className="sr-only">{reset ? 'Layout reset.' : ''}</p>
     </SettingsGroup>
   );
@@ -446,7 +494,7 @@ export function SettingsView({ mode, initialSection, onClose, closeRequestRef, i
           ) : null}
         </div>
         <div id={panelId} role="tabpanel" aria-labelledby={`${base}-tab-${section}`} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:px-5">
-          {section === 'general' ? <GeneralSection home={home} /> : null}
+          {section === 'general' ? <GeneralSection home={home} personal={context === 'personal'} /> : null}
           {section === 'appearance' ? <AppearanceSection /> : null}
           {section === 'connections' ? <ConnectionsSection /> : null}
           {section === 'terminal' ? <TerminalSection draft={current} setDraft={next => { setDraft(next); setSaved(false); }} /> : null}

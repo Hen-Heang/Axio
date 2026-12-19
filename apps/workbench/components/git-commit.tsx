@@ -1,10 +1,12 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
-import { GitCommitHorizontal, Minus, Plus, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FileDiff, GitCommitHorizontal, Minus, Plus, RefreshCw, X } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
+import { openInCode, useCodeSurfaceAvailable } from '@/components/code-surface';
 import { Dialog } from '@/components/dialog';
+import { DiffView } from '@/components/diff-view';
 import { Field, FormError, TextArea } from '@/components/fields';
 import { get, send } from '@/lib/client/api';
 
@@ -17,6 +19,8 @@ import { get, send } from '@/lib/client/api';
 
 interface ChangeFile { path: string; kind: 'tracked' | 'untracked' | 'conflict'; index: string; worktree: string; staged: boolean; unstaged: boolean; secret: boolean }
 interface Changes { branch: string | null; detached: boolean; head: string | null; upstream: string | null; ahead: number | null; behind: number | null; files: ChangeFile[]; staged: string[]; conflicts: number }
+interface DiffPart { text: string; binary: boolean; truncated: boolean }
+interface FileDiffRead { path: string; staged: DiffPart | null; unstaged: DiffPart | null; untracked: DiffPart | null; unavailable: string | null }
 interface Committed { head: string | null; branch: string | null; files: string[]; output: string; changes: Changes }
 
 const LETTER: Record<string, string> = { M: 'Modified', A: 'Added', D: 'Deleted', T: 'Type changed', U: 'Conflict', '?': 'New' };
@@ -37,6 +41,26 @@ export function GitCommitPanel({ projectId, projectName, root }: { projectId: st
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState<Changes | null>(null);
   const [done, setDone] = useState<Committed | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [diff, setDiff] = useState<FileDiffRead | null>(null);
+  const [diffNote, setDiffNote] = useState<string | null>(null);
+  const diffRequest = useRef(0);
+  const codeAvailable = useCodeSurfaceAvailable();
+
+  // Looking at a diff only reads; choosing files to stage stays the checkbox's job.
+  const showDiff = useCallback(async (path: string | null) => {
+    const request = ++diffRequest.current;
+    setViewing(path);
+    setDiff(null);
+    setDiffNote(path ? 'Reading the diff…' : null);
+    if (!path) return;
+    const reply = await get<{ diff: FileDiffRead }>(`${url}?path=${encodeURIComponent(path)}`);
+    if (request !== diffRequest.current) return;
+    if (reply.ok) {
+      setDiff(reply.data.diff);
+      setDiffNote(reply.data.diff.unavailable ? `The diff is unavailable (${reply.data.diff.unavailable}).` : null);
+    } else setDiffNote(reply.error);
+  }, [url]);
 
   const load = useCallback(async () => {
     const reply = await get<{ changes: Changes }>(url);
@@ -63,6 +87,7 @@ export function GitCommitPanel({ projectId, projectName, root }: { projectId: st
     const reply = await send<{ changes: Changes }>('POST', url, { op, paths });
     setBusy(false);
     setChosen(new Set());
+    if (viewing) void showDiff(viewing);
     if (reply.ok) setChanges(reply.data.changes);
     else {
       setError(reply.error);
@@ -91,6 +116,7 @@ export function GitCommitPanel({ projectId, projectName, root }: { projectId: st
       setDone(reply.data.commit);
       setChanges(reply.data.commit.changes);
       setMessage('');
+      void showDiff(null);
     } else {
       setError(reply.error);
       await load();
@@ -128,12 +154,39 @@ export function GitCommitPanel({ projectId, projectName, root }: { projectId: st
       {changes && changes.files.length === 0 ? <p className="text-sm text-muted-foreground">No uncommitted changes.</p> : null}
 
       {staged.length > 0 ? (
-        <FileGroup title="Staged" files={staged} side="index" chosen={chosen} onPick={pick} busy={busy}
+        <FileGroup title="Staged" files={staged} side="index" chosen={chosen} onPick={pick} busy={busy} viewing={viewing} onView={path => void showDiff(path)}
           action={<Button type="button" variant="outline" size="sm" disabled={busy || chosenStaged.length === 0} onClick={() => void act('unstage', chosenStaged)}><Minus className="size-4" aria-hidden /> Unstage selected</Button>} />
       ) : null}
       {unstaged.length > 0 ? (
-        <FileGroup title="Not staged" files={unstaged} side="worktree" chosen={chosen} onPick={pick} busy={busy}
+        <FileGroup title="Not staged" files={unstaged} side="worktree" chosen={chosen} onPick={pick} busy={busy} viewing={viewing} onView={path => void showDiff(path)}
           action={<Button type="button" variant="outline" size="sm" disabled={busy || chosenUnstaged.length === 0} onClick={() => void act('stage', chosenUnstaged)}><Plus className="size-4" aria-hidden /> Stage selected</Button>} />
+      ) : null}
+
+      {viewing ? (
+        <div className="grid min-w-0 gap-3 rounded-md border p-3" data-testid="commit-diff">
+          <div className="flex min-w-0 items-start justify-between gap-2">
+            <h3 className="min-w-0 break-all font-mono text-xs font-semibold">{viewing}</h3>
+            <Button type="button" variant="ghost" size="sm" onClick={() => void showDiff(null)} aria-label={`Close the diff of ${viewing}`}>
+              <X className="size-4" aria-hidden />
+            </Button>
+          </div>
+          {diffNote ? <p className="text-sm text-muted-foreground">{diffNote}</p> : null}
+          {diff ? ([['Staged', diff.staged], ['Unstaged', diff.unstaged], ['Untracked', diff.untracked]] as const).map(([title, part]) => (
+            part && (part.binary || part.text || part.truncated) ? (
+              <DiffView
+                key={`${viewing}:${title}`}
+                path={viewing}
+                label={title}
+                text={part.text}
+                binary={part.binary}
+                truncated={part.truncated}
+                status={title === 'Untracked' ? 'untracked' : undefined}
+                onOpenInCode={codeAvailable ? (path, line) => openInCode(path, line) : undefined}
+              />
+            ) : null
+          )) : null}
+          {diff && !diff.unavailable && !diff.staged && !diff.unstaged && !diff.untracked ? <p className="text-sm text-muted-foreground">No text diff is available for this change.</p> : null}
+        </div>
       ) : null}
 
       {staged.length > 0 ? (
@@ -185,8 +238,9 @@ export function GitCommitPanel({ projectId, projectName, root }: { projectId: st
   );
 }
 
-function FileGroup({ title, files, side, chosen, onPick, busy, action }: {
+function FileGroup({ title, files, side, chosen, onPick, busy, action, viewing, onView }: {
   title: string; files: ChangeFile[]; side: 'index' | 'worktree'; chosen: Set<string>; onPick: (path: string, on: boolean) => void; busy: boolean; action: React.ReactNode;
+  viewing: string | null; onView: (path: string | null) => void;
 }) {
   return (
     <div className="grid gap-2">
@@ -196,8 +250,8 @@ function FileGroup({ title, files, side, chosen, onPick, busy, action }: {
       </div>
       <ul aria-label={`${title} files`} className="grid gap-0.5">
         {files.map(file => (
-          <li key={`${side}:${file.path}`} className="min-w-0 text-sm">
-            <label className="flex min-h-8 min-w-0 cursor-pointer items-center gap-2 rounded px-1 hover:bg-muted has-disabled:cursor-default has-disabled:hover:bg-transparent">
+          <li key={`${side}:${file.path}`} className="flex min-w-0 items-center gap-1 text-sm">
+            <label className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded px-1 hover:bg-muted has-disabled:cursor-default has-disabled:hover:bg-transparent">
             <input
               type="checkbox"
               className="size-4 shrink-0"
@@ -209,6 +263,18 @@ function FileGroup({ title, files, side, chosen, onPick, busy, action }: {
             <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{file.secret ? 'Credential-like: use your own Git' : label(file, side)}</span>
             </label>
+            {file.secret ? null : (
+              <button
+                type="button"
+                aria-pressed={viewing === file.path}
+                aria-label={`Show diff of ${file.path}`}
+                title="Show diff"
+                onClick={() => onView(viewing === file.path ? null : file.path)}
+                className="inline-grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-muted aria-pressed:text-foreground"
+              >
+                <FileDiff className="size-4" aria-hidden />
+              </button>
+            )}
           </li>
         ))}
       </ul>

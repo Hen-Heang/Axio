@@ -427,8 +427,12 @@ diagrams and measurements.
 - **+ Shell** at the end of the tabs starts the person's shell; its caret (**New
   session**) offers **System shell**, which Axio starts, and lists Claude Code,
   Codex CLI and Gemini CLI as *Start it yourself*, with the command to copy and type in a
-  shell you opened. Axio never types a command into a terminal and never starts an AI
-  client there. *Running elsewhere* lists running terminals of other tasks.
+  shell you opened. Axio never types a command into a terminal and starts no AI client
+  from this menu. The one exception is **Build with Claude Code** (Personal only, decision
+  of 2026-12-19): after the person approved an implementation session, one terminal of the
+  task runs their own interactive `claude` with exactly one argument, the implementation
+  prompt the server renders, and no permission flag, so it asks before each edit. See
+  [Build in a terminal](axio-personal-workspace.md#build-in-a-terminal-decision-of-2026-12-19). *Running elsewhere* lists running terminals of other tasks.
 - States are what Axio knows: *Starting*, *Running*, *Exited · code N*, *Exited ·
   stopped*, *Error* (a start that failed) and *Disconnected* (the page's stream is lost;
   the server's terminals keep running). There is no *working*, *waiting* or *completed*:

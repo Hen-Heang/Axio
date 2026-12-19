@@ -11,6 +11,7 @@ import { RepositoryService } from './repos/repositories';
 import { ServiceManager } from './services';
 import { GroupStore } from './groups';
 import { GroupRunner } from './group-services';
+import { StaticPreviewManager } from './static-preview';
 
 /*
  * One store and one session manager per server process, so the write queue and the
@@ -18,7 +19,7 @@ import { GroupRunner } from './group-services';
  * development server reloads modules; a second manager would lose track of a running
  * client process.
  */
-const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager; __axWorkbenchTerminals?: TerminalManager; __axWorkbenchWork?: WorkService; __axWorkbenchRepositories?: RepositoryService; __axWorkbenchServices?: ServiceManager; __axWorkbenchGroups?: GroupStore; __axWorkbenchGroupRunner?: GroupRunner };
+const shared = globalThis as typeof globalThis & { __axWorkbenchStore?: WorkbenchStore; __axWorkbenchSessions?: SessionManager; __axWorkbenchTerminals?: TerminalManager; __axWorkbenchWork?: WorkService; __axWorkbenchRepositories?: RepositoryService; __axWorkbenchServices?: ServiceManager; __axWorkbenchGroups?: GroupStore; __axWorkbenchGroupRunner?: GroupRunner; __axWorkbenchStaticPreviews?: StaticPreviewManager };
 
 export function store(): WorkbenchStore {
   shared.__axWorkbenchStore ??= new WorkbenchStore(workbenchHome());
@@ -48,6 +49,21 @@ export function services(): ServiceManager {
     process.once('exit', () => manager.stopAll());
   }
   return shared.__axWorkbenchServices;
+}
+
+/**
+ * Static previews (Personal only): file servers inside this process, no child process.
+ * Listed with the services Axio started; every one of them closes when this process does.
+ */
+export function staticPreviews(): StaticPreviewManager {
+  if (!shared.__axWorkbenchStaticPreviews) {
+    const manager = new StaticPreviewManager(store(), {
+      isPersonal: async projectId => !(await work().workProjects()).has(projectId),
+    });
+    shared.__axWorkbenchStaticPreviews = manager;
+    process.once('exit', () => manager.stopAll());
+  }
+  return shared.__axWorkbenchStaticPreviews;
 }
 
 /** Work mode (WE-ADP TRDs). Its relay, when one runs, stops when this process does. */

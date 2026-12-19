@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  executeGitDelivery, gitArgv, gitClient, planGitDelivery, readRepositoryState,
+  executeGitDelivery, GIT_MUTATIONS, gitArgv, gitClient, planGitDelivery, readRepositoryState,
   type GitDeliveryRequest, type ProgramRunner, type ProjectConfig,
 } from '../index.js';
 
@@ -407,4 +407,35 @@ test('a push-only plan never creates a branch, and never runs without a push', a
   assert.ok(fresh.blockers.some(blocker => blocker.code === 'no-files'));
   const local = await planGitDelivery(git, request(root, { files: [], message: '', push: false }));
   assert.ok(local.blockers.some(blocker => blocker.code === 'no-files'));
+});
+
+test('git init makes an empty repository with no template, through the closed list', () => {
+  assert.ok(GIT_MUTATIONS.includes('init'));
+  assert.deepEqual(gitArgv({ op: 'init' }).slice(-3), ['init', '--quiet', '--template=']);
+});
+
+test('worktrees are read from git worktree list, read-only, and parsed from its NUL format', async () => {
+  const { parseWorktreeList } = await import('../index.js');
+  assert.deepEqual(gitArgv({ op: 'worktree-list' }).slice(-4), ['worktree', 'list', '--porcelain', '-z']);
+  assert.ok(!GIT_MUTATIONS.includes('worktree-list' as never));
+  const sha = 'a'.repeat(40);
+  const output = `worktree /p/app\0HEAD ${sha}\0branch refs/heads/main\0\0worktree /p/app-m1\0HEAD ${sha}\0branch refs/heads/feat/m1\0locked\0\0worktree /p/app-x\0HEAD ${sha}\0detached\0\0`;
+  const parsed = parseWorktreeList(output);
+  assert.deepEqual(parsed.map(item => [item.path, item.branch, item.detached, item.locked]), [
+    ['/p/app', 'main', false, false], ['/p/app-m1', 'feat/m1', false, true], ['/p/app-x', null, true, false],
+  ]);
+});
+
+test('a real linked worktree is listed', async t => {
+  const { listWorktrees } = await import('../index.js');
+  const base = await mkdtemp(join(tmpdir(), 'ax-worktree-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const repo = join(base, 'repo');
+  await mkdir(repo);
+  const git = (...args: string[]) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repo, encoding: 'utf8' });
+  git('init', '--quiet', '-b', 'main');
+  git('worktree', 'add', '--quiet', '-b', 'feat/m1', join(base, 'repo-m1'));
+  const listed = await listWorktrees(gitClient(repo));
+  assert.ok(listed);
+  assert.deepEqual(listed!.map(item => item.branch), ['main', 'feat/m1']);
 });

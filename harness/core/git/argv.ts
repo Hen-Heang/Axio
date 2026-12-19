@@ -33,18 +33,20 @@ export type GitQuery =
   | { op: 'remote-branch'; remote: string; branch: string }
   | { op: 'is-ancestor'; commit: string; branch: string }
   | { op: 'commit-files'; commit: string }
-  | { op: 'list-files' };
+  | { op: 'list-files' }
+  | { op: 'worktree-list' };
 
 export type GitMutation =
   | { op: 'switch-create'; branch: string }
   | { op: 'add'; paths: readonly string[] }
   | { op: 'unstage'; paths: readonly string[] }
   | { op: 'commit' }
-  | { op: 'push'; remote: string; branch: string };
+  | { op: 'push'; remote: string; branch: string }
+  | { op: 'init' };
 
 export type GitOperation = GitQuery | GitMutation;
 
-export const GIT_MUTATIONS: readonly GitMutation['op'][] = ['switch-create', 'add', 'unstage', 'commit', 'push'];
+export const GIT_MUTATIONS: readonly GitMutation['op'][] = ['switch-create', 'add', 'unstage', 'commit', 'push', 'init'];
 
 /**
  * Options applied to every invocation.
@@ -119,6 +121,8 @@ export function gitArgv(operation: GitOperation): string[] {
       return [...GLOBAL, 'diff-tree', '--root', '--no-commit-id', '--name-only', '-r', '-z', '--no-renames', sha(operation.commit)];
     // Tracked and untracked files, without what .gitignore excludes. Paths only; no contents.
     case 'list-files': return [...GLOBAL, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate'];
+    // The repository's working trees, read from its own metadata; nothing is changed.
+    case 'worktree-list': return [...GLOBAL, 'worktree', 'list', '--porcelain', '-z'];
     case 'switch-create': return [...GLOBAL, 'switch', '--create', branch(operation.branch)];
     case 'add': {
       if (operation.paths.length === 0) throw new Error('Refusing to build git add with no paths.');
@@ -129,6 +133,9 @@ export function gitArgv(operation: GitOperation): string[] {
       if (operation.paths.length === 0) throw new Error('Refusing to build git restore with no paths.');
       return [...GLOBAL, 'restore', '--staged', '--', ...operation.paths.map(path)];
     }
+    // A new, empty repository in the folder the client runs in; no template directory,
+    // so nothing but Git's own files is copied in.
+    case 'init': return [...GLOBAL, 'init', '--quiet', '--template='];
     // The message arrives on stdin, so no part of it is ever an argument.
     case 'commit': return [...GLOBAL, 'commit', '--file=-', '--cleanup=whitespace'];
     case 'push': {

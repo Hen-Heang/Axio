@@ -72,6 +72,8 @@ export class TerminalRouter {
 export interface TerminalSummary {
   id: string;
   taskId: string;
+  /** `build`: the person's own Claude Code after an approved implementation (Personal only). */
+  kind?: 'shell' | 'build';
   title: string;
   cwd: string;
   status: 'running' | 'exited';
@@ -86,6 +88,23 @@ export function announceTerminals(): void {
 }
 
 const gone = (error: string) => /No such terminal/.test(error);
+
+/** Asks the task's terminal panel to show and focus one terminal. */
+export const FOCUS_TERMINAL = 'ax-workbench:focus-terminal';
+
+/**
+ * Build in a terminal (Personal only): opens the person's own Claude Code for the task,
+ * after an approved implementation session. The request names the task and a size only;
+ * the server renders the prompt and chooses the program, folder and environment. On
+ * success the task's terminal panel is asked to show and focus the new terminal.
+ */
+export async function startBuildTerminal(taskId: string, size: { cols: number; rows: number } = { cols: 100, rows: 24 }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const reply = await preview<{ terminal: TerminalSummary }>('/api/terminals/claude-build', { taskId, ...size });
+  if (!reply.ok) return { ok: false, error: reply.error };
+  announceTerminals();
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(FOCUS_TERMINAL, { detail: { taskId, id: reply.data.terminal.id } }));
+  return { ok: true, id: reply.data.terminal.id };
+}
 
 export function useTaskTerminals(taskId: string | null) {
   const [list, setList] = useState<TerminalSummary[]>([]);

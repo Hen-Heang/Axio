@@ -19,7 +19,33 @@
 // It refuses to run, loudly, if it is given a flag the workbench must never pass.
 // When AX_FAKE_CLAUDE_LOG is set, each invocation's arguments and prompt are appended
 // there as one JSON line, so tests can assert what was actually sent.
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+
+const COUNTER_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Counter</title>
+<style>
+  body { font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; }
+  output { font-size: 4rem; display: block; text-align: center; }
+  button { font-size: 1.5rem; padding: 0.5rem 1.5rem; color: #fff; background: #2563eb; border: 0; border-radius: 0.5rem; }
+</style>
+</head>
+<body>
+<main>
+  <output id="count" aria-live="polite">0</output>
+  <button id="inc" type="button">+1</button>
+</main>
+<script>
+  let count = 0;
+  const output = document.getElementById('count');
+  document.getElementById('inc').addEventListener('click', () => { count += 1; output.textContent = String(count); });
+</script>
+</body>
+</html>
+`;
 
 const args = process.argv.slice(2);
 const FORBIDDEN = ['--bare', '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions', 'bypassPermissions', 'acceptEdits'];
@@ -34,7 +60,57 @@ if (bad) {
   process.stderr.write(`fake-claude: forbidden flag ${bad}\n`);
   process.exit(3);
 }
-if (args[args.indexOf('--permission-mode') + 1] !== 'plan') {
+// Interactive mode, as the build terminal starts it: exactly one argument, the prompt,
+// and no option at all. It shows what it received (never the whole prompt), then
+// answers each typed line, as the real client waits for the person.
+if (args.length === 1 && !args[0].startsWith('-')) {
+  const prompt = args[0];
+  if (process.env.AX_FAKE_CLAUDE_LOG) {
+    appendFileSync(process.env.AX_FAKE_CLAUDE_LOG, `${JSON.stringify({ args, interactive: true, cwd: process.cwd(), env: { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY ?? null, AX_WORKBENCH_TOKEN: process.env.AX_WORKBENCH_TOKEN ?? null } })}\n`);
+  }
+  const firstLine = prompt.split('\n')[0].slice(0, 120);
+  process.stdout.write(`FAKE-CLAUDE interactive args=${args.length} cwd=${process.cwd()} token=${process.env.AX_WORKBENCH_TOKEN ? 'present' : 'absent'} key=${process.env.ANTHROPIC_API_KEY ? 'present' : 'absent'}\r\n`);
+  process.stdout.write(`prompt: ${firstLine}\r\n`);
+  process.stdout.write(`task line: ${prompt.split('\n').find(line => line.startsWith('Task: ')) ?? '(none)'}\r\n`);
+  process.stdout.write('Do you want to make this edit? (asks before each edit)\r\n> ');
+  // Simulated edits only where a test asks for them (the browser tests set this).
+  const edits = process.env.AX_FAKE_CLAUDE_EDITS === '1';
+  let pending = edits ? 'create' : null;
+  let buffer = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', chunk => {
+    buffer += chunk;
+    let end;
+    while ((end = buffer.search(/\r|\n/)) !== -1) {
+      const line = buffer.slice(0, end).trim();
+      buffer = buffer.slice(end + 1);
+      if (!line) continue;
+      if (line === '/exit') process.exit(0);
+      // A simulated approved edit, for the Approve & Build tests: "yes" answers the
+      // question on screen, as the person would. The first writes a static counter page;
+      // after "restyle", the next "yes" changes its button colour. Only in the test folder.
+      if (line === 'yes' && pending === 'create') {
+        writeFileSync('index.html', COUNTER_PAGE);
+        pending = null;
+        process.stdout.write('\r\nWrote index.html\r\nDone. Anything else?\r\n> ');
+        continue;
+      }
+      if (edits && line === 'restyle') {
+        pending = 'restyle';
+        process.stdout.write('\r\nDo you want to make this edit to index.html? (yes/no)\r\n> ');
+        continue;
+      }
+      if (line === 'yes' && pending === 'restyle') {
+        writeFileSync('index.html', readFileSync('index.html', 'utf8').replace('background: #2563eb', 'background: #16a34a'));
+        pending = null;
+        process.stdout.write('\r\nUpdated index.html\r\n> ');
+        continue;
+      }
+      process.stdout.write(`\r\nfake-claude heard: ${line}\r\n> `);
+    }
+  });
+} else {
+if (args.includes('--permission-mode') === false || args[args.indexOf('--permission-mode') + 1] !== 'plan') {
   process.stderr.write('fake-claude: expected --permission-mode plan\n');
   process.exit(3);
 }
@@ -136,3 +212,4 @@ line({
   type: 'result', subtype: 'success', is_error: false, result: reply, session_id: sessionId, duration_ms: 1500, total_cost_usd: 0, num_turns: 2,
   permission_denials: prompt.includes('FAKE:DENY') ? [{ tool_name: 'Edit', tool_use_id: 'toolu_9', tool_input: { file_path: 'src/order-service.ts' } }] : [],
 });
+}

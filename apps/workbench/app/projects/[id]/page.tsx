@@ -16,6 +16,7 @@ import { OtherMode } from '@/components/other-mode';
 import { pageOtherMode } from '@/lib/server/work/scope';
 import { ProjectScope } from '@/components/work/project-scope';
 import { ProjectActions } from '@/components/project-actions';
+import { ProjectPreview } from '@/components/project-preview';
 import { ResumeCard } from '@/components/resume-card';
 import { resumeView } from '@/lib/resume';
 import { reviewState, visiblePath } from '@/lib/server/task-review';
@@ -49,6 +50,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           </div>
 
           <ProjectActions projectId={project.id} embedPreview={!workProjects.has(project.id)} />
+          {workProjects.has(project.id) || project.idea ? null : <ProjectPreview projectId={project.id} staticOnly />}
 
           {resume ? <ResumeCard view={resume} projectId={project.id} /> : null}
 

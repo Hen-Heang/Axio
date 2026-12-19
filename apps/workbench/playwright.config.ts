@@ -3,7 +3,7 @@ import { FAKE_CLAUDE, FAKE_SHELL, HOME, ORIGIN, PORT, TOKEN } from './e2e/suppor
 
 const chrome = devices['Desktop Chrome'];
 const everyWidth = /(responsive|accessibility|drawer-layout)\.spec\.ts/;
-const once = /(access|navigation|activity|add-project|engineering|journey|keyboard|shell|sessions|services|settings|terminals|terminal-sessions|terminal-workspace|files|workspace-views|workspace-audit|work|isolation|workflow-repositories|personal-conversation|personal-modes|project-groups|git-commit|personal-tests|personal-widths|workflow-commands)\.spec\.ts/;
+const once = /(access|navigation|activity|add-project|engineering|journey|keyboard|shell|sessions|services|settings|terminals|terminal-sessions|terminal-workspace|files|workspace-views|workspace-audit|work|isolation|workflow-repositories|personal-conversation|personal-modes|project-groups|git-commit|personal-tests|personal-widths|workflow-commands|build-terminal|approve-build|idea-builder|diff-view|static-preview)\.spec\.ts/;
 
 /**
  * Browser verification for the workbench.
@@ -46,7 +46,7 @@ export default defineConfig({
     // AI sessions use the fake client in tests/fixtures, never a real model or subscription.
     env: {
       AX_WORKBENCH_TOKEN: TOKEN, AX_WORKBENCH_HOME: HOME, NEXT_TELEMETRY_DISABLED: '1',
-      AX_WORKBENCH_TEST: '1', AX_WORKBENCH_CLAUDE_BIN: FAKE_CLAUDE, AX_WORKBENCH_TERMINAL_SHELL: FAKE_SHELL,
+      AX_WORKBENCH_TEST: '1', AX_WORKBENCH_CLAUDE_BIN: FAKE_CLAUDE, AX_FAKE_CLAUDE_EDITS: '1', AX_WORKBENCH_TERMINAL_SHELL: FAKE_SHELL,
       // Serve the build made with the same folder (see next.config.ts), never another process's.
       ...(process.env['AX_WORKBENCH_DIST_DIR'] ? { AX_WORKBENCH_DIST_DIR: process.env['AX_WORKBENCH_DIST_DIR'] } : {}),
     },

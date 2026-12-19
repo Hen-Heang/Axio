@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, ArrowRight, ExternalLink, RotateCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, Maximize2, Minimize2, Monitor, RotateCw, Scan, Smartphone, Square, Tablet } from 'lucide-react';
+import { Button } from '@ax-harness/reference/components/ui/button';
 import { CopyButton } from '@/components/copy-button';
 import { Select, TextInput } from '@/components/fields';
 import { IconButton } from '@/components/icon-button';
-import { clampSize, fitScale, PREVIEW_SANDBOX, previewPath, previewUrl, VIEWPORTS, type Viewport } from '@/lib/preview';
+import { cn } from '@ax-harness/reference/lib/utils';
+import { clampSize, PREVIEW_SANDBOX, previewPath, previewStatus, previewUrl, QUICK_VIEWPORTS, VIEWPORTS, ZOOMS, zoomScale, type Viewport, type Zoom } from '@/lib/preview';
 import type { ServiceView } from '@/lib/services-view';
 
 export interface PreviewCandidate {
@@ -21,18 +23,38 @@ const subscribeHost = () => () => {};
  * own address history (paths typed or reloaded here); navigation inside the application
  * is the application's own, so Back and Forward walk Axio's list, not the frame's.
  * Mounted only while shown: a closed preview loads nothing.
+ *
+ * `version` is a change token (the static preview's): when it changes, the frame reloads
+ * at the same path. `onStop`, when given, adds a Stop preview button.
  */
-export function LivePreview({ candidates, defaultServiceId }: { candidates: PreviewCandidate[]; defaultServiceId?: string | null }) {
+export function LivePreview({ candidates, defaultServiceId, version = null, onStop, fill = false }: {
+  candidates: PreviewCandidate[];
+  defaultServiceId?: string | null;
+  version?: string | null;
+  onStop?: (service: PreviewCandidate['service']) => void | Promise<void>;
+  /** Fill the height of the container (the side panel) rather than a share of the window. */
+  fill?: boolean;
+}) {
   const host = useSyncExternalStore(subscribeHost, () => window.location.host, () => '');
   const [chosen, setChosen] = useState<string | null>(defaultServiceId ?? null);
   const current = candidates.find(candidate => candidate.service.id === chosen) ?? candidates[0] ?? null;
   const [history, setHistory] = useState<{ paths: string[]; index: number }>({ paths: ['/'], index: 0 });
   const [typed, setTyped] = useState('/');
   const [invalid, setInvalid] = useState(false);
-  const [viewportId, setViewportId] = useState<Viewport['id']>('desktop');
+  // "Fit pane" by default: the app at its own CSS size in the space there is, unscaled, so
+  // it stays readable in a narrow pane. A device size is one click away.
+  const [viewportId, setViewportId] = useState<Viewport['id'] | 'pane'>('pane');
   const [custom, setCustom] = useState({ width: 1024, height: 768 });
-  const [zoom, setZoom] = useState<'fit' | '100'>('fit');
+  const [zoom, setZoom] = useState<Zoom>('fit');
+  const [maximized, setMaximized] = useState(false);
+  // Whether the frame reported loading, for the current address; a frame that never
+  // loads gets a short hint instead of staying blank without a word.
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const [slow, setSlow] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [stopping, setStopping] = useState(false);
+  const [refreshed, setRefreshed] = useState<string | null>(null);
+  const seenVersion = useRef<string | null>(version);
   const stage = useRef<HTMLDivElement>(null);
   const [space, setSpace] = useState({ width: 0, height: 0 });
 
@@ -46,9 +68,38 @@ export function LivePreview({ candidates, defaultServiceId }: { candidates: Prev
 
   const path = history.paths[history.index] ?? '/';
   const url = current && host ? previewUrl(current.service, host, path) : null;
-  const viewport = viewportId === 'custom' ? { ...clampSize(custom.width, custom.height) } : VIEWPORTS.find(entry => entry.id === viewportId)!;
-  const scale = zoom === 'fit' ? fitScale(viewport, space) : 1;
-  const sizeLabel = useMemo(() => `${viewport.width} × ${viewport.height}${scale < 1 ? ` at ${Math.round(scale * 100)}%` : ''}`, [viewport.width, viewport.height, scale]);
+  const pane = viewportId === 'pane';
+  const viewport = pane
+    ? { width: Math.max(320, Math.floor(space.width) || 320), height: Math.max(320, Math.floor(space.height) || 320) }
+    : viewportId === 'custom' ? { ...clampSize(custom.width, custom.height) } : VIEWPORTS.find(entry => entry.id === viewportId)!;
+  const scale = pane ? 1 : zoomScale(zoom, viewport, space);
+  const frameKey = url ? `${url}:${reload}` : null;
+  const status = current ? previewStatus(current.service) : null;
+
+  useEffect(() => {
+    if (!frameKey) return;
+    const timer = window.setTimeout(() => setSlow(frameKey), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [frameKey]);
+
+  // The files changed: reload the frame at the same path, and say so once.
+  useEffect(() => {
+    if (version === null) return;
+    if (seenVersion.current !== null && seenVersion.current !== version) {
+      setReload(value => value + 1);
+      setRefreshed(new Date().toLocaleTimeString());
+    }
+    seenVersion.current = version;
+  }, [version]);
+
+  // Escape leaves the maximized preview.
+  useEffect(() => {
+    if (!maximized) return;
+    const leave = (event: KeyboardEvent) => { if (event.key === 'Escape') setMaximized(false); };
+    window.addEventListener('keydown', leave);
+    return () => window.removeEventListener('keydown', leave);
+  }, [maximized]);
+  const sizeLabel = useMemo(() => `${pane ? 'Fits the pane: ' : ''}${viewport.width} × ${viewport.height}${scale < 1 ? ` at ${Math.round(scale * 100)}%` : ''}`, [pane, viewport.width, viewport.height, scale]);
 
   const go = (input: string) => {
     const next = previewPath(input);
@@ -64,11 +115,22 @@ export function LivePreview({ candidates, defaultServiceId }: { candidates: Prev
   });
 
   if (candidates.length === 0) {
-    return <p className="text-sm text-muted-foreground">Nothing to preview yet: start a service. Only a service Axio started, whose port answers, can be previewed.</p>;
+    return (
+      <div className="grid gap-1 rounded-md border border-dashed p-4 text-sm" data-testid="live-preview-empty">
+        <p className="font-medium">No frontend running</p>
+        <p className="text-muted-foreground">Start the project’s dev or start command. Only a service Axio started, whose port answers, can be previewed.</p>
+      </div>
+    );
   }
 
   return (
-    <div className="grid min-w-0 gap-2" data-testid="live-preview">
+    <div
+      className={cn('grid min-w-0 gap-2', fill && !maximized && 'flex h-full flex-col', maximized && 'fixed inset-0 z-50 grid-rows-[auto_auto_minmax(0,1fr)] bg-background p-3')}
+      data-testid="live-preview"
+      role={maximized ? 'dialog' : undefined}
+      aria-modal={maximized || undefined}
+      aria-label={maximized ? 'Preview, maximized' : undefined}
+    >
       <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Preview">
         {candidates.length > 1 ? (
           <Select aria-label="Service to preview" value={current?.service.id ?? ''} onChange={event => { setChosen(event.target.value); setHistory({ paths: ['/'], index: 0 }); setTyped('/'); }} className="h-8 w-auto">
@@ -77,7 +139,7 @@ export function LivePreview({ candidates, defaultServiceId }: { candidates: Prev
         ) : null}
         <IconButton label="Back" compact disabled={history.index === 0} onClick={() => step(-1)}><ArrowLeft aria-hidden /></IconButton>
         <IconButton label="Forward" compact disabled={history.index >= history.paths.length - 1} onClick={() => step(1)}><ArrowRight aria-hidden /></IconButton>
-        <IconButton label="Reload" compact onClick={() => setReload(value => value + 1)}><RotateCw aria-hidden /></IconButton>
+        <IconButton label="Refresh" compact onClick={() => setReload(value => value + 1)}><RotateCw aria-hidden /></IconButton>
         <form className="min-w-40 flex-1" onSubmit={event => { event.preventDefault(); go(typed); }}>
           <TextInput aria-label="Preview path" aria-invalid={invalid || undefined} value={typed} onChange={event => { setTyped(event.target.value); setInvalid(false); }} className="h-8 font-mono text-xs" spellCheck={false} />
         </form>
@@ -89,7 +151,21 @@ export function LivePreview({ candidates, defaultServiceId }: { candidates: Prev
             <CopyButton value={url} label="Copy preview address" />
           </>
         ) : null}
-        <Select aria-label="Viewport" value={viewportId} onChange={event => setViewportId(event.target.value as Viewport['id'])} className="h-8 w-auto">
+        <span className="inline-flex items-center gap-0.5" role="group" aria-label="Device size">
+          <IconButton label="Fit pane size" compact aria-pressed={pane} onClick={() => setViewportId('pane')} className="aria-pressed:bg-muted aria-pressed:text-foreground">
+            <Scan aria-hidden />
+          </IconButton>
+          {QUICK_VIEWPORTS.map(entry => {
+            const Icon = entry.id === 'desktop' ? Monitor : entry.id === 'tablet' ? Tablet : Smartphone;
+            return (
+              <IconButton key={entry.id} label={`${entry.label} size`} compact aria-pressed={viewportId === entry.id} onClick={() => setViewportId(entry.id)} className="aria-pressed:bg-muted aria-pressed:text-foreground">
+                <Icon aria-hidden />
+              </IconButton>
+            );
+          })}
+        </span>
+        <Select aria-label="Viewport" value={viewportId} onChange={event => setViewportId(event.target.value as Viewport['id'] | 'pane')} className="h-8 w-auto">
+          <option value="pane">Fit pane</option>
           {VIEWPORTS.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
           <option value="custom">Custom…</option>
         </Select>
@@ -100,20 +176,44 @@ export function LivePreview({ candidates, defaultServiceId }: { candidates: Prev
             <TextInput aria-label="Viewport height" type="number" min={320} max={2400} value={custom.height} onChange={event => setCustom(value => ({ ...value, height: Number(event.target.value) }))} className="h-8 w-20" />
           </span>
         ) : null}
-        <Select aria-label="Zoom" value={zoom} onChange={event => setZoom(event.target.value as 'fit' | '100')} className="h-8 w-auto">
-          <option value="fit">Fit</option>
-          <option value="100">100%</option>
+        <Select aria-label="Zoom" value={zoom} disabled={pane} onChange={event => setZoom(event.target.value as Zoom)} className="h-8 w-auto">
+          {ZOOMS.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
         </Select>
+        <IconButton label={maximized ? 'Restore preview size (Escape)' : 'Maximize preview'} compact onClick={() => setMaximized(value => !value)} aria-pressed={maximized}>
+          {maximized ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+        </IconButton>
+        {onStop && current ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={stopping || current.service.state === 'stopping'}
+            onClick={() => { setStopping(true); void Promise.resolve(onStop(current.service)).finally(() => setStopping(false)); }}
+          >
+            <Square aria-hidden />{stopping ? 'Stopping…' : 'Stop preview'}
+          </Button>
+        ) : null}
       </div>
+      {url ? (
+        <p className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={url}>
+          <span className="sr-only">Preview address: </span><span data-testid="preview-url">{url}</span>
+        </p>
+      ) : null}
+      <p className="sr-only" role="status" aria-live="polite">{refreshed ? `The files changed; the preview reloaded at ${refreshed}.` : ''}</p>
       {invalid ? <p role="alert" className="text-xs text-destructive">Type a path on this application, starting with /.</p> : null}
       <p className="text-xs text-muted-foreground">
         {sizeLabel} · a viewport simulation, not a real device. If it stays blank, the application may refuse to be shown in a frame: open it in the browser.
       </p>
-      <div ref={stage} className="h-[min(70vh,56rem)] min-h-80 overflow-auto rounded-md border bg-muted/30">
+      {frameKey && slow === frameKey && loaded !== frameKey ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          The page has not finished loading. It may be slow, or it may refuse to be framed (X-Frame-Options or frame-ancestors); Axio does not change its headers. Open it in the browser to check.
+        </p>
+      ) : null}
+      <div ref={stage} className={cn('min-h-80 rounded-md border bg-muted/30', pane ? 'overflow-hidden' : 'overflow-auto', maximized ? 'h-full' : fill ? 'flex-1' : 'h-[min(70vh,56rem)]')}>
         {url ? (
           <div style={{ width: viewport.width * scale, height: viewport.height * scale }} className="mx-auto">
             <iframe
-              key={`${url}:${reload}`}
+              key={frameKey!}
+              onLoad={() => setLoaded(frameKey)}
               src={url}
               title={`Preview of ${current?.name ?? 'the application'}`}
               sandbox={PREVIEW_SANDBOX}
@@ -122,7 +222,12 @@ export function LivePreview({ candidates, defaultServiceId }: { candidates: Prev
               className="border-0 bg-white"
             />
           </div>
-        ) : <p className="p-4 text-sm text-muted-foreground">This service has no confirmed address yet.</p>}
+        ) : (
+          <div className="grid gap-1 p-4 text-sm" role="status">
+            <p className="font-medium">{status?.title ?? 'No address yet'}</p>
+            <p className="text-muted-foreground">{status?.detail ?? 'This service has no confirmed address yet.'}</p>
+          </div>
+        )}
       </div>
     </div>
   );

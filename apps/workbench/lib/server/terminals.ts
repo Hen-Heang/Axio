@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { basename, isAbsolute, win32 } from 'node:path';
 import { isIdentifier } from '@ax-harness/core';
+import { BUILD_TITLE, prepareBuild } from './build-terminal';
 import { clientEnvironment, type Environment } from './providers/process';
 import { checkProjectRoot, ROOT_REASONS } from './roots';
 import type { WorkbenchStore } from './store';
@@ -26,7 +27,12 @@ import type { WorkbenchStore } from './store';
  *   terminal when its page opens again; it is gone when the terminal closes.
  * - At most four terminals per task and twelve in all. Closing one ends its whole
  *   process tree, and every terminal ends when Axio stops.
- * - Claude Code is not started here: AI sessions stay in the conversation.
+ * - Build in a terminal (Personal only, decision of 2026-12-19): after the person
+ *   approved an implementation session, one terminal of the task may run their own
+ *   interactive `claude` instead of a shell (createBuild). The program, its one argument
+ *   (the implementation prompt the server renders) and the folder are chosen here and
+ *   in build-terminal.ts; no permission flag is passed, so Claude Code asks before each
+ *   edit and command. Axio types nothing into it. It counts against the same limits.
  */
 
 export const MAX_PER_TASK = 4;
@@ -54,6 +60,8 @@ export function isTerminalId(value: unknown): value is string {
 export interface TerminalInfo {
   id: string;
   taskId: string;
+  /** `build`: the person's own Claude Code after an approved implementation; `shell` otherwise. */
+  kind: 'shell' | 'build';
   title: string;
   cwd: string;
   status: 'running' | 'exited';
@@ -254,6 +262,8 @@ export class TerminalManager {
    */
   private readonly starting = new Map<string, number>();
   private startingTotal = 0;
+  /** Tasks whose build terminal is being started: one Claude Code per task. */
+  private readonly buildStarting = new Set<string>();
   private readonly env: Environment;
   private readonly platform: NodeJS.Platform;
 
@@ -275,7 +285,21 @@ export class TerminalManager {
     return this.terminals.size;
   }
 
-  async create(taskId: unknown, size: { cols?: unknown; rows?: unknown } = {}): Promise<TerminalResult<TerminalInfo>> {
+  /** Opens the person's shell in the task's project root. */
+  create(taskId: unknown, size: { cols?: unknown; rows?: unknown } = {}): Promise<TerminalResult<TerminalInfo>> {
+    return this.open(taskId, size, 'shell');
+  }
+
+  /**
+   * Opens the person's own interactive Claude Code in the task's project root, with the
+   * implementation prompt rendered by the server as its one argument. The caller (the
+   * route) has already refused Work mode and Work projects.
+   */
+  createBuild(taskId: unknown, size: { cols?: unknown; rows?: unknown } = {}): Promise<TerminalResult<TerminalInfo>> {
+    return this.open(taskId, size, 'build');
+  }
+
+  private async open(taskId: unknown, size: { cols?: unknown; rows?: unknown }, kind: 'shell' | 'build'): Promise<TerminalResult<TerminalInfo>> {
     if (!isIdentifier(taskId)) return { ok: false, status: 404, error: 'No such task.' };
     const task = await this.store.getTask(taskId);
     if (!task.ok) return { ok: false, status: task.error.code === 'not-found' ? 404 : 500, error: task.error.message };
@@ -287,21 +311,34 @@ export class TerminalManager {
     const startingHere = this.starting.get(taskId) ?? 0;
     if (this.list(taskId).length + startingHere >= MAX_PER_TASK) return { ok: false, status: 429, error: `A task can have ${MAX_PER_TASK} terminals. Close one first.` };
     if (this.terminals.size + this.startingTotal >= MAX_TOTAL) return { ok: false, status: 429, error: `Axio has ${MAX_TOTAL} terminals open. Close one first.` };
+    if (kind === 'build' && (this.buildStarting.has(taskId) || this.list(taskId).some(item => item.kind === 'build' && item.status === 'running'))) {
+      return { ok: false, status: 409, error: 'Claude Code is already open in a terminal for this task.' };
+    }
     this.starting.set(taskId, startingHere + 1);
     this.startingTotal += 1;
+    if (kind === 'build') this.buildStarting.add(taskId);
     try {
-      return await this.start(taskId, root.root, size);
+      return await this.start(taskId, root.root, size, kind);
     } finally {
       const left = (this.starting.get(taskId) ?? 1) - 1;
       if (left > 0) this.starting.set(taskId, left);
       else this.starting.delete(taskId);
       this.startingTotal -= 1;
+      if (kind === 'build') this.buildStarting.delete(taskId);
     }
   }
 
-  private async start(taskId: string, cwd: string, size: { cols?: unknown; rows?: unknown }): Promise<TerminalResult<TerminalInfo>> {
-    const shell = await chooseShell(this.platform, this.env, this.options.check);
-    if (!shell) return { ok: false, status: 503, error: 'No shell was found: install PowerShell, or set SHELL.' };
+  private async start(taskId: string, cwd: string, size: { cols?: unknown; rows?: unknown }, kind: 'shell' | 'build'): Promise<TerminalResult<TerminalInfo>> {
+    let shell: ShellChoice | null;
+    if (kind === 'build') {
+      // Program and arguments from the server only: build-terminal.ts renders the prompt.
+      const build = await prepareBuild(this.store, taskId, this.env, this.platform);
+      if (!build.ok) return build;
+      shell = build.value;
+    } else {
+      shell = await chooseShell(this.platform, this.env, this.options.check);
+      if (!shell) return { ok: false, status: 503, error: 'No shell was found: install PowerShell, or set SHELL.' };
+    }
 
     const env = Object.fromEntries(Object.entries(clientEnvironment(this.env)).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
     env['TERM'] = 'xterm-256color';
@@ -313,7 +350,7 @@ export class TerminalManager {
       const spawn = this.options.spawn ?? await loadPty();
       pty = spawn(shell.file, shell.args, { cwd, cols, rows, env });
     } catch (error) {
-      const message = `The shell could not be started: ${(error as Error).message}`;
+      const message = `${kind === 'build' ? 'Claude Code' : 'The shell'} could not be started: ${(error as Error).message}`;
       // npm can install node-pty's spawn-helper without execute permission, and then
       // every spawn fails this way. The root postinstall restores it.
       const reported = /posix_spawnp/.test(message) ? `${message.replace(/\.$/, '')}. Run npm install in the Axio folder to restore node-pty's spawn-helper permission, then try again.` : message;
@@ -327,7 +364,8 @@ export class TerminalManager {
     const info: TerminalInfo = {
       id: `term-${randomBytes(6).toString('hex')}`,
       taskId,
-      title: `${shell.name} ${number}`,
+      kind,
+      title: kind === 'build' ? BUILD_TITLE : `${shell.name} ${number}`,
       cwd,
       status: 'running',
       exitCode: null,

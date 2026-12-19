@@ -161,6 +161,14 @@ the project folder, 127.0.0.1 only with the token checks, at most four per task,
 when Axio stops); keep Claude in the conversation rather than in a terminal; remove the
 *Open terminal here* button.
 
+> **Changed 2026-12-19.** By the person's later decision, in Personal mode an approved
+> implementation session may open one task terminal that runs their own interactive
+> `claude` instead of a shell: the same resolved program, the checked project root, the
+> token and API keys withheld, exactly one argument (the implementation prompt the
+> server renders) and no permission flag. Axio's own Claude Code sessions stay
+> read-only and in the conversation. See
+> [Build in a terminal](axio-personal-workspace.md#build-in-a-terminal-decision-of-2026-12-19).
+
 It differs from A as written above in four ways, each to keep the existing boundaries:
 
 - **No WebSocket and no second port.** Output streams as server-sent events, and
