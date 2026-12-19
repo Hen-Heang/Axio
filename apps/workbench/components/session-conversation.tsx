@@ -306,9 +306,12 @@ export function Conversation({
   liveEvents,
   streaming,
   label = 'Conversation',
+  terminalBuild = false,
 }: {
   /** The list's accessible name; two conversations on one page need different ones. */
   label?: string;
+  /** Built in the Claude Code Terminal: nothing is pasted back. */
+  terminalBuild?: boolean;
   session: SessionRecord;
   history: TurnHistory[];
   liveEvents: SessionEvent[];
@@ -355,7 +358,7 @@ export function Conversation({
                   <EventLine key={index} event={block.event} />
                 ))}
               {running && streaming ? <Markdown text={streaming} className="text-muted-foreground" /> : null}
-              {running && session.provider === 'manual' ? <p className="text-xs text-muted-foreground">Waiting for you to paste the reply.</p> : null}
+              {running && session.provider === 'manual' ? <p className="text-xs text-muted-foreground">{terminalBuild ? 'Claude Code is working in the terminal. Its questions are answered there.' : 'Waiting for you to paste the reply.'}</p> : null}
               {running && session.provider !== 'manual' && shown.length === 0 && !streaming ? <p className="text-xs text-muted-foreground">Starting Claude Code…</p> : null}
               {!running && shown.length === 0 && session.provider !== 'manual' ? <p className="text-xs text-muted-foreground">{note ?? 'Nothing was recorded for this turn.'}</p> : null}
               {turn.error ? <p className="text-sm text-destructive">{turn.error}</p> : null}

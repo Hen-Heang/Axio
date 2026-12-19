@@ -42,6 +42,8 @@ import { TrdContextPanel } from '@/components/work/trd-context';
 import { TaskWorkspaceViews } from '@/components/workspace-views';
 import { IdeaPlan } from '@/components/idea-plan';
 import { WorktreeNotice } from '@/components/worktree-notice';
+import { SidePanel } from '@/components/side-panel';
+import { ProjectPreview } from '@/components/project-preview';
 import { readPersonalSettings, suggestFolderName } from '@/lib/server/new-projects';
 import { WorkspaceHeader } from '@/components/workspace-header';
 import { RecordedOutput, ReviewSummary } from '@/components/workspace-summaries';
@@ -148,6 +150,10 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       toImplement: at === 'implement' ? toImplement : [],
       projectsRoot: (await readPersonalSettings(store().home)).projectsRoot,
       suggestedFolder: suggestFolderName(project.name),
+      claude: {
+        usable: providers.claudeCode.available && providers.claudeCode.enabled,
+        reason: !providers.claudeCode.available ? providers.claudeCode.reason ?? 'Claude Code was not found.' : !providers.claudeCode.enabled ? 'Claude Code is turned off in Settings.' : null,
+      },
     };
   }
 
@@ -293,10 +299,27 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
     />
   );
 
+  // Personal: Preview, Code and Changes beside the conversation (from 1024 px), each kept
+  // mounted once opened so switching never restarts the app or reloads the diff.
+  const sidePanel = personal && project && !project.idea ? (
+    <SidePanel
+      preview={<ProjectPreview projectId={project.id} autoStart />}
+      code={<ProjectFiles taskId={task.id} />}
+      changes={(
+        <div className="grid min-w-0 gap-4">
+          <WorktreeNotice projectId={project.id} />
+          <TaskChanges taskId={task.id} layout="panel" />
+          <GitCommitPanel projectId={project.id} projectName={project.name} root={project.root} />
+        </div>
+      )}
+    />
+  ) : null;
+
   // Agent: the conversation, with a second session beside it when one is open and there is room.
   // Without room, a note says so rather than hiding the second session silently.
   const agent = (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-row">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     {besidePane && besideRequested ? (
       <p className="shrink-0 border-b bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground @[64rem]:hidden">
         A session of <span className="font-medium text-foreground">{besidePane.task.title}</span> is open beside, but there is not room to show both here. Hide task details or widen the window, or{' '}
@@ -347,6 +370,8 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
         </section>
       ) : null}
     </div>
+    </div>
+    {sidePanel}
     </div>
   );
 

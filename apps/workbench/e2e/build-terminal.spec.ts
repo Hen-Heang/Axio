@@ -25,64 +25,80 @@ async function closeAll(page: Page, taskId: string) {
   for (const terminal of terminals) await page.request.post(`/api/terminals/${terminal.id}/close`, { headers: { origin: ORIGIN }, data: {} });
 }
 
-async function approveImplementation(page: Page, taskId: string) {
+async function openImplementation(page: Page, taskId: string) {
   await advance(page, taskId, ['load-context', 'investigate', 'plan', 'implement']);
   await page.goto(`/tasks/${taskId}`);
   await page.getByRole('group', { name: 'Suggested starts' }).getByRole('button', { name: 'Implement' }).click();
-  await expect(page.getByText(/Build with Claude Code opens your own Claude Code in a terminal here/)).toBeVisible();
   await page.getByRole('checkbox', { name: /I approve changes to this project/ }).check();
-  await page.getByRole('button', { name: 'Approve and start' }).click();
-  await expect(page.getByText(/^Implementation · approved/)).toBeVisible();
 }
 
-test('Build with Claude Code opens the person\'s own Claude Code in a focused task terminal', async ({ page }) => {
+test('Approve and build opens the Claude Code Terminal, shown as such, never as Manual', async ({ page }) => {
   await setClaude(page, true);
   const { task, project } = await seed(page, 'Build terminal', { task: { title: 'Build terminal cancellation', checks: ['Orders can be cancelled'] } });
   try {
-    await approveImplementation(page, task!.id);
+    await openImplementation(page, task!.id);
+    // The Claude Code Terminal is the default; Manual is an explicit choice.
+    await expect(page.getByRole('radio', { name: /^Claude Code Terminal/ })).toBeChecked();
+    await expect(page.getByRole('radio', { name: /^Manual/ })).not.toBeChecked();
+    await page.getByRole('button', { name: 'Approve and build' }).click();
 
-    // Approval started nothing in a terminal.
-    const before = await (await page.request.get(`/api/terminals?taskId=${task!.id}`)).json() as { terminals: unknown[] };
-    expect(before.terminals).toHaveLength(0);
-
-    // Copy prompt stays as the fallback; the primary action builds.
-    await expect(page.getByRole('button', { name: 'Copy prompt' })).toBeVisible();
-    await page.getByRole('button', { name: 'Build with Claude Code' }).click();
+    const panel = page.getByRole('region', { name: 'Claude Code Terminal' });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId('build-state')).toContainText('Claude Code is running');
+    await expect(page.getByText(/^Implementation · approved · Claude Code Terminal/)).toBeVisible();
+    // No copy-and-paste controls for a terminal build.
+    for (const name of ['Copy prompt', 'Record reply']) await expect(page.getByRole('button', { name })).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'Paste the reply' })).toHaveCount(0);
 
     const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Terminal', exact: true }) });
     const tab = section.getByRole('list', { name: 'Terminals' }).getByRole('listitem');
     await expect(tab).toHaveCount(1);
     await expect(tab.first()).toContainText('Claude Code · build');
     const screen = section.locator('[data-terminal]').first();
-    await expect(screen).toBeVisible();
     await expect(screen).toContainText('FAKE-CLAUDE interactive args=1');
     await expect(screen).toContainText(`cwd=${project.root}`);
     await expect(screen).toContainText('token=absent key=absent');
     await expect(screen).toContainText('task line: Task: Build terminal cancellation');
     await expect(screen).toContainText('asks before each edit');
-    // The cursor is in the new terminal: the person answers Claude Code there.
-    await expect(screen.locator('textarea')).toBeFocused();
-    await page.keyboard.type('yes');
+    await screen.locator('textarea').focus();
+    await page.keyboard.type('hello');
     await page.keyboard.press('Enter');
-    await expect(screen).toContainText('fake-claude heard: yes');
+    await expect(screen).toContainText('fake-claude heard: hello');
 
-    // One Claude Code per task.
-    await page.getByRole('button', { name: 'Build with Claude Code' }).click();
-    await expect(page.getByText('Claude Code is already open in a terminal for this task.')).toBeVisible();
+    // One Claude Code per task, on the server too.
+    const twice = await page.request.post('/api/terminals/claude-build', { headers: { origin: ORIGIN }, data: { taskId: task!.id } });
+    expect(twice.status()).toBe(409);
     await expect(tab).toHaveCount(1);
+
+    // Stop, then Retry opens it again with the same approved prompt.
+    await panel.getByRole('button', { name: 'Stop' }).click();
+    await expect(panel.getByTestId('build-state')).toContainText('Stopped');
+    await panel.getByRole('button', { name: 'Retry build' }).click();
+    await expect(panel.getByTestId('build-state')).toContainText('Claude Code is running');
+    await expect(tab).toHaveCount(1);
+
+    // Done is the person's word, not the terminal's.
+    await panel.getByRole('button', { name: 'Stop' }).click();
+    await panel.getByRole('button', { name: 'Mark build done' }).click();
+    await expect(panel.getByTestId('build-state')).toContainText('Marked done by you');
   } finally {
     await closeAll(page, task!.id);
   }
 });
 
-test('with Claude Code off, Build explains why and keeps Copy prompt; the server refuses too', async ({ page }) => {
+test('with Claude Code off, the reason is shown and Manual must be chosen; the server refuses too', async ({ page }) => {
   await setClaude(page, false);
   const { task } = await seed(page, 'Build off', { task: { title: 'Rename a field' } });
-  await approveImplementation(page, task!.id);
-  await expect(page.getByRole('button', { name: 'Build with Claude Code' })).toHaveCount(0);
-  await expect(page.getByText(/Build with Claude Code is unavailable/)).toBeVisible();
+  await openImplementation(page, task!.id);
+  await expect(page.getByRole('radio', { name: /^Claude Code Terminal/ })).toBeDisabled();
+  await expect(page.getByText(/Choose Manual to continue without Claude Code/)).toBeVisible();
+  // Never a silent fallback: nothing starts until Manual is picked.
+  await expect(page.getByRole('button', { name: 'Approve and start' })).toBeDisabled();
+  await page.getByRole('radio', { name: /^Manual/ }).check();
+  await page.getByRole('button', { name: 'Approve and start' }).click();
+  await expect(page.getByText(/^Implementation · approved$/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy prompt' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Open terminal' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Claude Code Terminal' })).toHaveCount(0);
   const refused = await page.request.post('/api/terminals/claude-build', { headers: { origin: ORIGIN }, data: { taskId: task!.id } });
   expect(refused.status()).toBe(409);
   expect((await (await page.request.get(`/api/terminals?taskId=${task!.id}`)).json() as { terminals: unknown[] }).terminals).toHaveLength(0);

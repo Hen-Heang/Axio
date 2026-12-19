@@ -49,3 +49,27 @@ export function planSections(text: string): { heading: string | null; body: stri
   if (current.heading !== null || current.lines.some(item => item.trim())) sections.push({ heading: current.heading, body: current.lines.join('\n').trim() });
   return sections;
 }
+
+const COMMAND = /^(?:npm|npx|pnpm|yarn|bun|node|deno|python3?|pip3?|uv|go|cargo|mvn|\.\/mvnw|gradle|\.\/gradlew|java|git|open|make)\b[^`\n]{0,120}$/;
+
+/**
+ * What the Approve & Build summary shows from a plan: the first version's items, the
+ * technology line, and the commands the plan mentions in code spans or blocks — the ones
+ * Claude Code is likely to ask to run. These are read from the plan as text, for the
+ * person to see; Axio runs none of them, and Claude Code still asks before each.
+ */
+export function planSummary(text: string): { firstVersion: string[]; technology: string | null; commands: string[] } {
+  const sections = planSections(text);
+  const body = (name: string) => sections.find(section => section.heading?.toLowerCase().startsWith(name.toLowerCase()))?.body ?? '';
+  const items = (value: string) => value.split('\n').map(line => line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+  const technology = items(body('Technology'))[0] ?? null;
+  const commands = new Set<string>();
+  for (const match of text.matchAll(/`([^`\n]+)`/g)) if (COMMAND.test(match[1]!.trim())) commands.add(match[1]!.trim());
+  for (const block of text.matchAll(/```[a-z]*\n([\s\S]*?)```/g)) {
+    for (const line of block[1]!.split('\n')) {
+      const command = line.replace(/^\s*\$\s*/, '').trim();
+      if (COMMAND.test(command)) commands.add(command);
+    }
+  }
+  return { firstVersion: items(body('First version')).slice(0, 6), technology, commands: [...commands].slice(0, 8) };
+}

@@ -44,13 +44,15 @@ test('an idea is planned read-only, edited, approved, and becomes a new project 
   await expect(plan.getByRole('heading', { name: 'Milestones' })).toBeVisible();
 
   // Approve, choose the projects folder, create.
-  await plan.getByRole('button', { name: 'Approve and create project' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Create the project' });
+  await plan.getByRole('button', { name: 'Approve & Build' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Approve & Build' });
+  // Another test in this server may have chosen a projects folder already.
+  if (await dialog.getByRole('button', { name: 'Change' }).isVisible()) await dialog.getByRole('button', { name: 'Change' }).click();
   await dialog.getByLabel('Personal projects folder').fill(projectsRoot);
   await dialog.getByRole('button', { name: 'Use this folder' }).click();
   await expect(dialog.getByText('Personal projects folder:')).toBeVisible();
   await dialog.getByLabel('Folder name').fill(`habit-tracker-${suffix}`);
-  await dialog.getByRole('button', { name: 'Create project' }).click();
+  await dialog.getByRole('button', { name: 'Create project only' }).click();
   await expect(page).toHaveURL(/\?start=implement/, { timeout: 20_000 });
 
   const root = join(await realpath(projectsRoot), `habit-tracker-${suffix}`);

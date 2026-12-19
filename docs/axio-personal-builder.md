@@ -42,8 +42,24 @@ Ask for changes (focuses the conversation's message box) and Save idea for later
 
 ## 3. Creating the project folder
 
-By the person's decision of 2026-12-19 (AGENTS.md, *New Personal projects*). Approving
-opens a dialog; **Create project** (`POST /api/ideas/<id>/create`,
+By the person's decision of 2026-12-19 (AGENTS.md, *New Personal projects* and
+*Approve & Build*). **Approve & Build** on the plan opens one summary of everything the
+approval allows: the plan revision (written to PLAN.md) and its technology line, the
+project name, the target folder, git init, the scope (the plan's first version, in this
+folder on its current branch), the commands the plan mentions (read as text; Claude Code
+may ask to run them, Axio runs none), and the permissions (the person's own Claude Code,
+no permission flag, asking before each edit and command). **Not now** approves and
+creates nothing. One click then runs, each step shown with its result, the first failure
+stopping the rest:
+
+1. approve the plan revision;
+2. create the project (below);
+3. move the task to Implement;
+4. approve the implementation session, which records the working-tree baseline;
+5. open the Claude Code Terminal (section 4), and show the Preview beside it.
+
+**Create project only** stops after step 3. When Claude Code cannot be used the dialog
+says why and offers only that. Creating the project (`POST /api/ideas/<id>/create`,
 `lib/server/new-projects.ts`):
 
 1. checks the Personal projects folder chosen in Settings → General (or in the dialog):
@@ -57,9 +73,7 @@ opens a dialog; **Create project** (`POST /api/ideas/<id>/create`,
 4. writes the approved plan to `PLAN.md`, never over an existing one;
 5. turns the idea into that project (same id, so its task and sessions stay).
 
-Every step is reported (done, skipped, already there, failed). Then the task walks the
-lifecycle to Implement, one checked move at a time, and the implementation setup opens:
-the person approves, Axio records the baseline, and building happens as below.
+Every step is reported (done, skipped, already there, failed).
 
 Axio never runs a scaffolder, installs anything, creates a remote repository, pushes,
 overwrites or deletes. Scaffolding is left to the person's Claude Code.
@@ -71,9 +85,46 @@ person approves an implementation session, one task terminal may run their own
 interactive `claude` with the server-rendered prompt as its one argument and no
 permission flag, so Claude Code asks before each edit and command.
 
+**Claude Code Terminal, not Manual.** A session built this way is recorded in
+`<data home>/builds/<task>.json` (`lib/server/builds.ts`: the session, when it was
+opened, how often, and `finishedAt` only when the person marks it done). The
+conversation then names it *Claude Code Terminal*, shows no Copy prompt, Paste the reply
+or Record reply, and has a panel (`components/claude-terminal-build.tsx`) with its real
+state read from the terminal list (running, exited with its code, stopped, closed after a
+restart), Show terminal, Stop, Retry build, Preview, Review changes and **Mark build
+done**. Claude Code's activity and its permission questions are in the terminal, where
+the person answers them; Axio parses nothing from the terminal's text and never calls a
+build complete by itself.
+
+Starting an implementation from the session form in Personal offers **Claude Code
+Terminal** (the default when Claude Code is on) or **Manual** as an explicit choice. When
+Claude Code is unavailable the reason is shown and nothing starts until Manual is
+chosen: never a silent fallback.
+
 ## 5. Preview
 
-`components/live-preview.tsx`, `lib/preview.ts`. Viewports 1440×900, 1366×768,
+**Where.** A Personal task shows **Preview | Code | Changes** beside the conversation
+from 1024 px (`components/side-panel.tsx`), resizable by dragging or with the arrow keys
+on its edge, up to 45% of the workspace so the conversation keeps the larger part, and
+hidden with the header's panel button. A tab is mounted when first chosen and then only
+hidden, so switching between Preview and Changes never restarts or reloads the app. The
+terminal stays the collapsible panel under the conversation.
+
+**What.** `components/project-preview.tsx` asks `GET /api/projects/<id>/preview` for the
+project's strategy: a service Axio started that is running on a confirmed port; a static
+preview; a detected run command (started only if the person approved it, never
+otherwise); or nothing, with the reason (an idea, no `index.html`, not a repository). A
+project with an `index.html` and no run command gets a **static preview**
+(AGENTS.md, *Static preview*; `lib/server/static-preview.ts`): a file server inside the
+Axio process on 127.0.0.1 and a free port, one per project, serving only Git-listed web
+files, never credential-like paths, `.git`, links or anything outside the root. On the
+task page it starts by itself once a Build has written `index.html`; it reloads the frame
+when the served files change, appears with the services Axio started, and stops on Stop
+preview, after 30 minutes unused, when the project is removed or when Axio stops.
+
+`components/live-preview.tsx`, `lib/preview.ts`. Toolbar: Refresh, the full address,
+Desktop, Tablet and Mobile, other sizes and custom, zoom, maximize, Open in browser and
+Stop preview. Viewports 1440×900, 1366×768,
 768×1024, 375×812, 430×932 and custom; zoom Fit, 50, 75, 100%; maximize (Escape
 restores). An empty preview says why: no frontend running, starting and waiting for the
 port, stopped, failed (with the service's own message — a port held by another program
@@ -102,9 +153,13 @@ only, never credential-like paths).
 ## 8. Not done in this milestone
 
 - Attaching files or other context to the Home composer.
-- A split workspace with Preview / Code / Changes beside the conversation and a
-  Terminal / Tests / Logs bottom panel; the existing views (Agent, Changes, Verify,
-  Terminal) and the terminal dock are kept.
+- Tests and Logs in the bottom panel: the bottom panel holds the terminal only; Tests
+  stays a view of its own, and a service's output stays on the project page.
+- Showing Claude Code's tool activity and permission questions outside its terminal:
+  they stay in the terminal, which is the only honest source without an integration
+  that reports them as data.
+- The Preview | Code | Changes panel below 1024 px: narrower windows keep the Changes
+  view, and the preview on the project page.
 - Push, pull requests, remote repositories.
 - Totals of added and removed lines across all files (core reads no `--numstat`), and
   renames (status is read with `--no-renames`).

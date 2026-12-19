@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@ax-harness/reference/c
 import { MoreMenu } from '@/components/icon-button';
 import { StatusIndicator } from '@/components/page';
 import { DetailsToggle, openDetails, TerminalDockToggle, ViewSwitcher } from '@/components/workspace-views';
+import { SideToggle } from '@/components/side-panel';
 import { send } from '@/lib/client/api';
 
 /*
@@ -135,6 +136,7 @@ export function WorkspaceHeader({ title, project, trd, branch, taskStatus, termi
         {note ? <span role="status" className="mr-1 max-w-56 truncate text-xs text-muted-foreground">{note}</span> : null}
         <ViewSwitcher personal={personal} />
         <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+        {personal ? <SideToggle /> : null}
         {terminals ? <TerminalDockToggle /> : null}
         <DetailsToggle />
         <MoreMenu label="More task actions" compact>
