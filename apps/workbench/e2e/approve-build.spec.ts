@@ -72,7 +72,7 @@ test('a static counter is planned, built, previewed, changed and reviewed withou
   await dialog.getByLabel('Folder name').fill(folder);
   await dialog.getByRole('button', { name: 'Approve & Build' }).click();
   const panel = page.getByRole('region', { name: 'Claude Code Terminal' });
-  await expect(panel.getByTestId('build-state')).toContainText('Claude Code is running', { timeout: 30_000 });
+  await expect(panel.getByTestId('build-state')).toContainText('Waiting for your approval', { timeout: 30_000 });
 
   const root = join(await realpath(projectsRoot), folder);
   expect((await lstat(join(root, '.git'))).isDirectory()).toBe(true);

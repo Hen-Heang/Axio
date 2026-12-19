@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { basename, isAbsolute, win32 } from 'node:path';
 import { isIdentifier } from '@ax-harness/core';
+import { forgetActivity, prepareActivity } from './activity';
 import { BUILD_TITLE, prepareBuild } from './build-terminal';
 import { clientEnvironment, type Environment } from './providers/process';
 import { checkProjectRoot, ROOT_REASONS } from './roots';
@@ -330,9 +331,20 @@ export class TerminalManager {
 
   private async start(taskId: string, cwd: string, size: { cols?: unknown; rows?: unknown }, kind: 'shell' | 'build'): Promise<TerminalResult<TerminalInfo>> {
     let shell: ShellChoice | null;
+    const id = `term-${randomBytes(6).toString('hex')}`;
+    let activityFile: string | null = null;
     if (kind === 'build') {
+      // Build activity: a hooks-only settings file and an events file for this terminal.
+      let settingsPath: string | null = null;
+      try {
+        const files = await prepareActivity(this.store.home, id);
+        settingsPath = files.settingsPath;
+        activityFile = files.eventsPath;
+      } catch {
+        // Without them Claude Code still runs; its activity is then shown as unknown.
+      }
       // Program and arguments from the server only: build-terminal.ts renders the prompt.
-      const build = await prepareBuild(this.store, taskId, this.env, this.platform);
+      const build = await prepareBuild(this.store, taskId, this.env, this.platform, settingsPath);
       if (!build.ok) return build;
       shell = build.value;
     } else {
@@ -343,6 +355,9 @@ export class TerminalManager {
     const env = Object.fromEntries(Object.entries(clientEnvironment(this.env)).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
     env['TERM'] = 'xterm-256color';
     env['AXIO_TERMINAL'] = '1';
+    if (activityFile) {
+      env['AXIO_ACTIVITY_FILE'] = activityFile;
+    }
     const cols = clamp(size.cols, COLS, 100);
     const rows = clamp(size.rows, ROWS, 24);
     let pty: PtyProcess;
@@ -362,7 +377,7 @@ export class TerminalManager {
     let number = 1;
     while (used.has(`${shell.name} ${number}`)) number += 1;
     const info: TerminalInfo = {
-      id: `term-${randomBytes(6).toString('hex')}`,
+      id,
       taskId,
       kind,
       title: kind === 'build' ? BUILD_TITLE : `${shell.name} ${number}`,
@@ -465,6 +480,7 @@ export class TerminalManager {
     const terminal = this.find(id);
     if (!terminal) return { ok: false, status: 404, error: 'No such terminal.' };
     this.terminals.delete(terminal.info.id);
+    if (terminal.info.kind === 'build') void forgetActivity(this.store.home, terminal.info.id);
     this.end(terminal, false);
     this.emit(terminal.info.taskId, { type: 'closed', id: terminal.info.id });
     return { ok: true, value: null };

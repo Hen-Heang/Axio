@@ -143,9 +143,14 @@ test('the build terminal runs the resolved claude in the checked root with one s
   assert.equal(launch.file, process.execPath);
   assert.equal(launch.args[0], FAKE_CLAUDE);
   const args = launch.args.slice(1);
-  assert.equal(args.length, 1, 'exactly one argument');
+  // Build activity: `--settings <Axio's hooks-only file>`, then the prompt as the one last argument.
+  assert.equal(args.length, 3, 'the settings file and the prompt');
+  assert.equal(args[0], '--settings');
+  const settings = JSON.parse(await readFile(args[1]!, 'utf8')) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(settings), ['hooks'], 'hooks only: no permission setting');
+  assert.match(launch.env['AXIO_ACTIVITY_FILE'] ?? '', /[\\/]activity[\\/]term-[0-9a-f]{12}\.jsonl$/);
   for (const flag of NEVER) assert.equal(args.includes(flag), false, `${flag} is passed`);
-  const [prompt] = args as [string];
+  const prompt = args[2]!;
   assert.match(prompt, /^You are working on one task in the repository at /);
   assert.match(prompt, /Task: Cancel orders/);
   assert.match(prompt, /Customers can cancel an unpaid order\./);
@@ -215,7 +220,11 @@ test('a real pseudoterminal runs the fake claude interactively with one argument
   assert.match(output, /task line: Task: Cancel orders/);
   const logged = JSON.parse((await readFile(log, 'utf8')).trim().split('\n')[0]!) as { args: string[]; interactive: boolean };
   assert.equal(logged.interactive, true);
-  assert.equal(logged.args.length, 1);
+  // Build activity: Axio's hooks-only settings file, then the prompt as the one last argument.
+  assert.equal(logged.args.length, 3);
+  assert.equal(logged.args[0], '--settings');
+  assert.match(logged.args[1]!, /[\\/]activity[\\/]term-[0-9a-f]{12}\.settings\.json$/);
+  assert.ok(!logged.args.some(arg => /permission|dangerously|bypass/i.test(arg)));
   // The person types; the fake answers.
   assert.ok(manager.write(made.value.id, 'yes\r').ok);
   const typed = Date.now() + 5000;

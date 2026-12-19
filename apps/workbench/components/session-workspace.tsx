@@ -24,8 +24,12 @@ import { goToView } from '@/lib/client/workspace-view';
 import { withView } from '@/lib/workspace-view';
 import { formatWhen } from '@/lib/format';
 import { conversationState } from '@/lib/session-status';
-import { openDetails, TERMINAL_DOCK_KEY } from '@/components/workspace-views';
-import { ClaudeTerminalBuild, useBuildRecord } from '@/components/claude-terminal-build';
+import { openDetails, openDock } from '@/components/workspace-views';
+import { AiStatus, ClaudeTerminalBuild, useBuildRecord } from '@/components/claude-terminal-build';
+import { useAutoDock } from '@/components/auto-dock';
+import { LegacyManualChoice } from '@/components/legacy-manual';
+
+const STAY_MANUAL_KEY = 'ax-workbench-stay-manual';
 import { useMode } from '@/components/shell/mode-switch';
 import { startBuildTerminal } from '@/components/use-task-terminals';
 import { openSettings } from '@/components/settings/settings-dialog';
@@ -223,8 +227,10 @@ export function SessionWorkspace({
   // Personal: an approved implementation opened in the Claude Code Terminal is shown as
   // that, with its real state, never as a Manual copy-and-paste session.
   const personalTask = useMode() === 'personal' && !work;
-  const { build, reload: reloadBuild } = useBuildRecord(task.id, personalTask && !besideMode);
+  const { build, activity: buildActivity, reload: reloadBuild } = useBuildRecord(task.id, personalTask && !besideMode);
   const terminalBuild = Boolean(session && session.provider === 'manual' && session.approval && build && build.sessionId === session.id);
+  // The terminal panel opens when Claude Code needs the person and folds away once its turn is over.
+  useAutoDock(terminalBuild && !build?.finishedAt ? buildActivity : null);
 
   const load = useCallback(async (id: string) => {
     const result = await get<SessionDetail>(`/api/sessions/${id}`);
@@ -335,7 +341,7 @@ export function SessionWorkspace({
     setBuilding(true);
     setError(null);
     // The terminal shows under the conversation, where the person answers Claude Code.
-    setPreference(TERMINAL_DOCK_KEY, 'open');
+    openDock('auto');
     const result = await startBuildTerminal(task.id);
     setBuilding(false);
     if (!result.ok) setError(result.error);
@@ -343,6 +349,8 @@ export function SessionWorkspace({
   }
 
   const lastTurn = session?.turns.at(-1);
+  // The person chose to keep an old Manual session in Manual (this browser).
+  const stayManual = usePreference(`${STAY_MANUAL_KEY}:${session?.id ?? ''}`) === '1';
   const state = session ? activity(session, connection) : null;
   const decision = besideMode ? [] : decisions.slice(0, 1);
 
@@ -354,9 +362,15 @@ export function SessionWorkspace({
         {session && state ? (
           // The conversation's own state only; the assistant and its mode sit in the composer.
           <p className="flex min-w-0 items-center gap-1.5" title={session.template ? `Template ${session.template.id}${session.template.edited ? ' (edited)' : ''} · started ${formatWhen(session.createdAt)}` : `Started ${formatWhen(session.createdAt)}`}>
-            <StatusIndicator tone={state.tone}>{terminalBuild && running ? 'Building in the terminal' : state.label}</StatusIndicator>
+            {terminalBuild && running ? (
+              // Claude Code's own turn (from its hooks), not the session being open.
+              <>
+                <span className="font-medium">Claude Code</span>
+                <AiStatus activity={buildActivity} />
+              </>
+            ) : <StatusIndicator tone={state.tone}>{state.label}</StatusIndicator>}
             {/* An approved implementation is the one mode worth naming here: edits are allowed. */}
-            {session.approval ? <span className="truncate text-xs text-muted-foreground">Implementation · approved{terminalBuild ? ' · Claude Code Terminal' : ''}</span> : null}
+            {session.approval && !(terminalBuild && running) ? <span className="truncate text-xs text-muted-foreground">Implementation · approved{terminalBuild ? ' · Claude Code Terminal' : ''}</span> : null}
           </p>
         ) : (
           <p className="min-w-0 truncate font-medium">{besideMode ? `Beside: ${task.title}` : 'New conversation'}</p>
@@ -441,7 +455,7 @@ export function SessionWorkspace({
             ) : (
               <div className="grid gap-5">
                 <ConversationSearch label={besideMode ? 'Conversation beside' : 'Conversation'}>
-                  <Conversation session={session} history={detail.history} liveEvents={liveEvents} streaming={streaming} label={besideMode ? 'Conversation beside' : 'Conversation'} terminalBuild={terminalBuild} />
+                  <Conversation session={session} history={detail.history} liveEvents={liveEvents} streaming={streaming} label={besideMode ? 'Conversation beside' : 'Conversation'} terminalBuild={terminalBuild} buildActivity={buildActivity} />
                 </ConversationSearch>
                 {session.result ? <SessionResult key={session.id + (session.result.producedAt ?? '')} session={session} task={task} /> : null}
                 <DecisionCards cards={decision} taskId={task.id} onSetUpImplementation={setUpImplementation} />
@@ -508,11 +522,19 @@ export function SessionWorkspace({
               <ClaudeTerminalBuild
                 taskId={task.id}
                 build={build}
+                activity={buildActivity}
                 onChanged={() => void reloadBuild()}
                 onFinished={async () => {
                   // The person's own statement closes the turn; nothing is read from the terminal.
                   if (running && lastTurn) await act('reply', { reply: 'Built in the Claude Code Terminal. Marked done by the person in Axio; review the changes and the preview.' });
                 }}
+              />
+            ) : session.provider === 'manual' && running && lastTurn && session.approval && personal && !besideMode && claudeUsable && !stayManual ? (
+              <LegacyManualChoice
+                taskId={task.id}
+                busy={building}
+                onContinue={() => void buildWithClaude().then(() => reloadBuild())}
+                onStay={() => setPreference(`${STAY_MANUAL_KEY}:${session.id}`, '1')}
               />
             ) : session.provider === 'manual' && running && lastTurn ? (
               <Composer
@@ -533,7 +555,7 @@ export function SessionWorkspace({
                   </>
                 )}
                 submitLabel="Record reply"
-                above={session.approval && personal && !besideMode ? (
+                above={session.approval && personal && !besideMode && !stayManual ? (
                   <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
                     {claudeUsable ? (
                       <>
@@ -766,10 +788,12 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
     if (!result.ok) { setBusy(false); setError(result.error); return; }
     if (implementing && personalBuild && buildRunner === 'terminal') {
       // The approval is recorded; now the person's own Claude Code opens with that prompt.
-      setPreference(TERMINAL_DOCK_KEY, 'open');
+      openDock('auto');
       const opened = await startBuildTerminal(task.id);
       if (!opened.ok) setError(`The implementation was approved, but the Claude Code Terminal did not open: ${opened.error} Use Retry build below, or choose Manual.`);
     }
+    // Manual chosen now, on purpose: never asked again to switch this session.
+    if (implementing && personalBuild && buildRunner === 'manual') setPreference(`${STAY_MANUAL_KEY}:${result.data.session.id}`, '1');
     setBusy(false);
     onStarted(result.data.session);
   }

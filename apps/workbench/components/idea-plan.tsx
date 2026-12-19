@@ -8,7 +8,7 @@ import { Dialog } from '@/components/dialog';
 import { Field, FormError, TextArea, TextInput } from '@/components/fields';
 import { Markdown } from '@/components/markdown';
 import { openSide } from '@/components/side-panel';
-import { TERMINAL_DOCK_KEY } from '@/components/workspace-views';
+import { openDock } from '@/components/workspace-views';
 import { setPreference } from '@/components/shell/preferences';
 import { startBuildTerminal } from '@/components/use-task-terminals';
 import { get, preview, send } from '@/lib/client/api';
@@ -298,7 +298,7 @@ function ApproveBuildDialog({
     mark('session', 'done');
 
     mark('terminal', 'running');
-    setPreference(TERMINAL_DOCK_KEY, 'open');
+    openDock('auto');
     const terminal = await startBuildTerminal(taskId);
     if (!terminal.ok) {
       // Everything before stays done; the task page offers Retry build.

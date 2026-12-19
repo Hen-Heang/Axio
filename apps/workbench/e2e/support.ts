@@ -125,6 +125,31 @@ export async function taskView(page: Page, name: 'Agent' | 'Terminal' | 'Changes
   // One view: a Personal task names it Tests, a Work task Verify. Its id is `verify` either way.
   const label = name === 'Verify' || name === 'Tests' ? /^(Verify|Tests)$/ : name;
   const tab = page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', typeof label === 'string' ? { name: label, exact: true } : { name: label });
+  // The unified Personal workspace (from 1024 px) has no switcher: Changes is the right
+  // panel's tab, Terminal and Tests the bottom panel's. Each still has one place.
+  await expect(page.getByRole('tablist', { name: 'Workspace view' }).or(page.getByRole('button', { name: /Preview, Code and Changes/ })).first()).toBeVisible();
+  if (await tab.isVisible()) {
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    return;
+  }
+  await unifiedPanel(page, name === 'Verify' ? 'Tests' : name);
+}
+
+/** Opens one place of the unified Personal workspace: the conversation, a right-panel tab or a bottom-panel tab. */
+export async function unifiedPanel(page: Page, name: 'Agent' | 'Terminal' | 'Changes' | 'Tests' | 'Preview' | 'Code'): Promise<void> {
+  if (name === 'Agent') return;
+  if (name === 'Changes' || name === 'Preview' || name === 'Code') {
+    const show = page.getByRole('button', { name: 'Show Preview, Code and Changes' });
+    if (await show.isVisible()) await show.click();
+    const tab = page.getByRole('region', { name: 'Preview, Code and Changes' }).getByRole('tab', { name, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    return;
+  }
+  const dock = page.getByRole('tablist', { name: 'Bottom panel' });
+  if (!(await dock.isVisible())) await page.getByRole('button', { name: 'Show terminal' }).click();
+  const tab = dock.getByRole('tab', { name, exact: true });
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
@@ -172,4 +197,14 @@ export async function noSidewaysScroll(page: Page, label: string) {
   });
   expect(result.scrollWidth, `${label} scrolls sideways`).toBeLessThanOrEqual(result.clientWidth + 1);
   expect(result.escapees, `${label} has content outside the viewport`).toEqual([]);
+}
+
+/**
+ * The Tests place that is shown: the bottom panel's Tests tab in the unified Personal
+ * workspace (from 1024 px), the Tests view's tab below that.
+ */
+export function shownTestsTab(page: Page) {
+  return page.getByRole('tablist', { name: 'Bottom panel' }).getByRole('tab', { name: 'Tests', exact: true })
+    .or(page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Tests', exact: true }))
+    .filter({ visible: true });
 }

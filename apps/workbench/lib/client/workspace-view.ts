@@ -12,3 +12,11 @@ export function goToView(view: WorkspaceView): void {
   if (next === search) return;
   window.history.pushState(null, '', `${pathname}${next}${hash}`);
 }
+
+/** The same, replacing the history entry: an old link mapped to its new place adds no step to Back. */
+export function replaceView(view: WorkspaceView): void {
+  const { pathname, search, hash } = window.location;
+  const next = viewSearch(search, view);
+  if (next === search) return;
+  window.history.replaceState(null, '', `${pathname}${next}${hash}`);
+}

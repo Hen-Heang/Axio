@@ -53,7 +53,7 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export function WorkspaceHeader({ title, project, trd, branch, taskStatus, terminals, personal = false }: {
+export function WorkspaceHeader({ title, project, trd, branch, taskStatus, terminals, personal = false, unified = false }: {
   title: string;
   project: { id: string; name: string } | null;
   trd: HeaderTrd | null;
@@ -63,6 +63,8 @@ export function WorkspaceHeader({ title, project, trd, branch, taskStatus, termi
   terminals: boolean;
   /** A Personal task: the Verify view reads "Tests". */
   personal?: boolean;
+  /** The unified Personal workspace: Changes, Tests and Terminal have their own panels from 1024 px. */
+  unified?: boolean;
 }) {
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
@@ -134,9 +136,9 @@ export function WorkspaceHeader({ title, project, trd, branch, taskStatus, termi
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {note ? <span role="status" className="mr-1 max-w-56 truncate text-xs text-muted-foreground">{note}</span> : null}
-        <ViewSwitcher personal={personal} />
+        <ViewSwitcher personal={personal} unified={unified} />
         <span className="mx-1 h-5 w-px bg-border" aria-hidden />
-        {personal ? <SideToggle /> : null}
+        {personal && unified ? <SideToggle /> : null}
         {terminals ? <TerminalDockToggle /> : null}
         <DetailsToggle />
         <MoreMenu label="More task actions" compact>

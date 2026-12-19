@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { HOME, ORIGIN, REPOS, advance, breadcrumb, expectLifecycle, freshRepo, openAddProject, openAdvanced, seed, taskDetails, taskView, unlock } from './support';
+import { HOME, ORIGIN, REPOS, advance, breadcrumb, expectLifecycle, freshRepo, openAddProject, openAdvanced, seed, shownTestsTab, taskDetails, taskView, unlock } from './support';
 
 /** The task workspace header: project link, title and the task's status. */
 function taskHeader(page: Page) {
@@ -189,7 +189,7 @@ test('the task Changes panel reads selected Git diffs without changing the repos
   const { task } = await seed(page, 'Changes service', { root, task: { title: 'Inspect task changes' } });
   await page.goto(`/tasks/${task!.id}`);
   await taskView(page, 'Changes');
-  const panel = page.getByRole('region', { name: 'Changes' });
+  const panel = page.getByRole('region', { name: 'Changes', exact: true });
   await expect(panel.getByText(/Read-only Git snapshot · main/)).toBeVisible();
   await expect(panel.getByRole('button', { name: /app\.ts/ })).toBeVisible();
   await expect(panel.getByRole('button', { name: /new\.ts/ })).toBeVisible();
@@ -286,7 +286,7 @@ test('an approved implementation is compared with its baseline, verified, accept
   // The person's own client makes the change.
   await writeFile(join(root, 'ok.txt'), 'done\n');
   await taskView(page, 'Changes');
-  const changes = page.getByRole('region', { name: 'Changes' });
+  const changes = page.getByRole('region', { name: 'Changes', exact: true });
   await changes.getByRole('button', { name: 'Refresh' }).click();
   await expect(changes.getByText(/Compared with the baseline recorded/)).toBeVisible();
   await expect(changes.getByRole('button', { name: /ok\.txt/ })).toContainText('new since baseline');
@@ -325,7 +325,7 @@ test('an approved implementation is compared with its baseline, verified, accept
   await expect(evidence.getByRole('region', { name: 'Acceptance checklist' })).toContainText('Observed: gate Unit tests');
   // Open Handoff lands on the Handoff section of the Verify view, with focus there.
   await evidence.getByRole('region', { name: 'Ready to hand off' }).getByRole('button', { name: 'Open Handoff' }).click();
-  await expect(page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Tests' })).toHaveAttribute('aria-selected', 'true');
+  await expect(shownTestsTab(page)).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Handoff', exact: true })).toBeFocused();
   expect(await axe(page), 'task page with evidence cards').toEqual([]);
 
@@ -468,7 +468,7 @@ test('decision cards ask for each decision in the conversation, through the cont
   await expect(verification).toContainText('No quality run yet');
   await expect(verification.getByRole('button', { name: /Run|Accept/ })).toHaveCount(0);
   await verification.getByRole('button', { name: 'Open Verify' }).click();
-  await expect(page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab', { name: 'Tests' })).toHaveAttribute('aria-selected', 'true');
+  await expect(shownTestsTab(page)).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Project checks', exact: true })).toBeFocused();
   await expect(page.getByRole('region', { name: 'Project checks', exact: true })).toBeVisible();
 

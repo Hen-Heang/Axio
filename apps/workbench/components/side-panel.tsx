@@ -1,9 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Code2, Eye, FileDiff, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '@ax-harness/reference/lib/utils';
 import { setPreference, usePreference } from '@/components/shell/preferences';
+import { CodeTargetHost } from '@/components/code-surface';
+
+const showCode = () => openSide('code');
+const LARGE = '(min-width: 1024px)';
 
 /*
  * The Personal task workspace's right-hand panel: Preview, Code and Changes beside the
@@ -42,8 +46,20 @@ export function useSideOpen(): boolean {
   return usePreference(SIDE_KEY) !== 'closed';
 }
 
+/** Whether the window is wide enough for the right panel (1024 px). */
+function useLarge(): boolean {
+  return useSyncExternalStore(
+    listener => { const query = window.matchMedia(LARGE); query.addEventListener('change', listener); return () => query.removeEventListener('change', listener); },
+    () => window.matchMedia(LARGE).matches,
+    () => false,
+  );
+}
+
 export function SideToggle() {
   const open = useSideOpen();
+  // Below 1024 px there is no panel to show or hide.
+  const large = useLarge();
+  if (!large) return null;
   const label = open ? 'Hide Preview, Code and Changes' : 'Show Preview, Code and Changes';
   const Icon = open ? PanelRightClose : PanelRightOpen;
   return (
@@ -71,6 +87,7 @@ export function SidePanel({ preview, code, changes }: { preview: ReactNode; code
   const width = Number.isFinite(widthPreference) && widthPreference >= MIN ? widthPreference : DEFAULT;
   const panel = useRef<HTMLElement>(null);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const wide = useLarge();
 
   // An openSide() from elsewhere also scrolls the panel into view on narrow layouts.
   useEffect(() => {
@@ -114,10 +131,13 @@ export function SidePanel({ preview, code, changes }: { preview: ReactNode; code
     if (event.key === 'ArrowRight') { event.preventDefault(); setPreference(SIDE_WIDTH_KEY, String(clampWidth(width - step))); }
   }
 
-  if (!open) return null;
+  // The Code tab answers "Open in Code" and ?path=…&line=… links, even while it is hidden.
+  // Below 1024 px the panel is not shown, so nothing in it is mounted: no second Stage and
+  // commit beside the Changes view, no hidden preview frame, no reads.
+  if (!open || !wide) return <CodeTargetHost onShow={showCode}>{null}</CodeTargetHost>;
   const content: Record<SideTab, ReactNode> = { preview, code, changes };
   return (
-    <>
+    <CodeTargetHost onShow={showCode}>
       <div
         role="separator"
         aria-orientation="vertical"
@@ -175,6 +195,6 @@ export function SidePanel({ preview, code, changes }: { preview: ReactNode; code
           </div>
         ))}
       </section>
-    </>
+    </CodeTargetHost>
   );
 }

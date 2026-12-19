@@ -104,6 +104,19 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   records, `.git`, links or real paths outside the root; never a directory listing. It is
   shown in the sandboxed frame on the other loopback name like any service, so Axio's
   cookie and API are never reachable from it. It is listed with the services Axio started.
+- **Build activity** (Personal only): by the person's decision of 2026-12-19, Claude Code's
+  own lifecycle hooks tell Axio what a Build terminal's Claude is doing, because a live
+  process does not mean a turn is running. For each Build terminal Axio writes, in its data
+  home, a settings file holding hooks only, passed with `--settings` (its one option
+  besides the prompt; no permission setting). Each hook runs a relay (this Node, exec form,
+  no shell) that appends the event name, the time, Claude's session and prompt ids, a
+  tool's name and a notification's kind to that terminal's events file, and exits 0 with no
+  output, so it never blocks, answers or adds context. No prompt text, tool input or output
+  is kept. Hooks add to the person's own; `~/.claude` and the project are not changed. With
+  no event (trust not accepted, hooks disabled, an older Claude Code) the activity is
+  shown as unknown, never as working. A Stop ends a response; it never marks a build done
+  or says a change works. The terminal panel opens when Claude asks and folds away once a
+  turn is over, never closing the terminal. See `docs/axio-personal-builder.md` §4.
 - **Project files** are readable in the Code view, by the person's decision of
   2026-12-15, read-only: only paths Git lists for the task's registered project root
   (tracked and untracked, without ignored files), never credential-like paths, AX run

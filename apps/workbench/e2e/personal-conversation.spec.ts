@@ -68,7 +68,7 @@ test('Personal opens a task with the details drawer put away, and a saved choice
   await expect(drawer).toBeVisible();
 });
 
-test('the composer asks about the project, sends with an icon, and the views read Agent, Changes, Verify, Terminal', async ({ page }) => {
+test('the composer asks about the project, sends with an icon; Preview, Code and Changes beside it, four views below 1024 px', async ({ page }) => {
   const { task } = await seed(page, 'Composer Atlas', { task: { title: 'Composer task' } });
   const id = await manualSession(page, task!.id, 'First question.', 'An answer.');
   await page.goto(`/tasks/${task!.id}?session=${id}`);
@@ -81,10 +81,16 @@ test('the composer asks about the project, sends with an icon, and the views rea
   await field.fill('Which tests exist?');
   await expect(send).toBeEnabled();
 
+  // From 1024 px: one place each. Preview, Code and Changes beside the conversation; no view switcher.
+  await expect(page.getByRole('region', { name: 'Preview, Code and Changes' }).getByRole('tab')).toHaveText(['Preview', 'Code', 'Changes']);
+  await expect(page.getByRole('tablist', { name: 'Workspace view' })).toBeHidden();
+  // Narrower, where the right panel does not fit, the four views remain, each with its shortcut.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 1000, height: size.height });
   const tabs = page.getByRole('tablist', { name: 'Workspace view' }).getByRole('tab');
   await expect(tabs).toHaveText(['Agent', 'Changes', 'Tests', 'Terminal']);
-  // Each view keeps its shortcut: Terminal is still Alt+2.
   await expect(page.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-keyshortcuts', 'Alt+2');
+  await page.setViewportSize(size);
 
   // The draft survives a reload.
   await page.waitForTimeout(400);
@@ -172,7 +178,7 @@ test('one check runs on its own: it fails with its output, Ask AI to fix only dr
 
   // Ask AI to fix: the failure goes to the composer as a draft; nothing is sent.
   await unit.getByRole('button', { name: 'Ask AI to fix' }).click();
-  await expect(page.getByRole('tab', { name: 'Agent' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('region', { name: 'AI sessions' })).toBeVisible();
   const composer = page.getByLabel('Ask about this task');
   await expect(composer).toHaveValue(/The "Unit tests" check failed \(exit code 1\) running `node check\.mjs`/);
   await expect(composer).toHaveValue(/Do not change any file until I approve it\./);

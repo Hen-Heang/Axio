@@ -109,7 +109,7 @@ export interface BuildLaunch { file: string; args: string[]; name: string }
  * Settings, the task in the Implement phase with an approved implementation session,
  * the prompt rendered here, and the program resolved.
  */
-export async function prepareBuild(store: WorkbenchStore, taskId: string, env: Environment, platform: NodeJS.Platform = process.platform): Promise<BuildResult<BuildLaunch>> {
+export async function prepareBuild(store: WorkbenchStore, taskId: string, env: Environment, platform: NodeJS.Platform = process.platform, settingsPath: string | null = null): Promise<BuildResult<BuildLaunch>> {
   const settings = await store.getSettings();
   if (!settings.claudeCode.enabled) return { ok: false, status: 409, error: 'Claude Code is turned off. Turn it on in Settings first.' };
   const prompt = await buildPrompt(store, taskId);
@@ -118,6 +118,8 @@ export async function prepareBuild(store: WorkbenchStore, taskId: string, env: E
   if (!args.ok) return args;
   const resolved = await resolveClaude(env, platform);
   if (!resolved.ok) return { ok: false, status: 503, error: resolved.reason };
-  const launch = launchOf(resolved.executable, args.value);
+  // The one option: Axio's hooks-only settings file in its data home (Build activity).
+  // It holds no permission setting; the prompt stays the last, single argument.
+  const launch = launchOf(resolved.executable, settingsPath ? ['--settings', settingsPath, ...args.value] : args.value);
   return { ok: true, value: { file: launch.file, args: launch.args, name: BUILD_TITLE } };
 }

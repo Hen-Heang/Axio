@@ -67,7 +67,8 @@ test('Personal surfaces fit every width in the brief and pass axe', async ({ pag
       await page.getByTestId('test-explorer').getByRole('button', { name: 'Find test reports' }).click();
       await expect(page.getByTestId('test-explorer')).toContainText('1 failed');
     }],
-    ['task-terminal', `/tasks/${taskId}?view=terminal`, async () => { await expect(page.getByRole('tab', { name: 'Terminal', selected: true })).toBeVisible(); }],
+    // The terminal at full size: the Terminal view below 1024 px, the maximized bottom panel above.
+    ['task-terminal', `/tasks/${taskId}?view=terminal`, async () => { await expect(page.locator('#workspace-view-terminal')).toBeVisible(); await expect(page.getByRole('region', { name: 'AI sessions' })).toBeHidden(); }],
   ];
 
   const failures: string[] = [];

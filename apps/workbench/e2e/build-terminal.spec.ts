@@ -44,8 +44,9 @@ test('Approve and build opens the Claude Code Terminal, shown as such, never as 
 
     const panel = page.getByRole('region', { name: 'Claude Code Terminal' });
     await expect(panel).toBeVisible();
-    await expect(panel.getByTestId('build-state')).toContainText('Claude Code is running');
-    await expect(page.getByText(/^Implementation · approved · Claude Code Terminal/)).toBeVisible();
+    // The turn comes from Claude Code's hooks (the fake runs them): it asks for approval.
+    await expect(panel.getByTestId('build-state')).toContainText('Waiting for your approval');
+    await expect(page.locator('[data-testid="ai-status"][data-turn="waiting-approval"]').first()).toBeVisible();
     // No copy-and-paste controls for a terminal build.
     for (const name of ['Copy prompt', 'Record reply']) await expect(page.getByRole('button', { name })).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Paste the reply' })).toHaveCount(0);
@@ -64,6 +65,9 @@ test('Approve and build opens the Claude Code Terminal, shown as such, never as 
     await page.keyboard.type('hello');
     await page.keyboard.press('Enter');
     await expect(screen).toContainText('fake-claude heard: hello');
+    // Its response ended (Stop): the process lives on, and nothing says "working".
+    await expect(panel.getByTestId('build-state')).toContainText('Response ready');
+    await expect(page.getByText(/Working/)).toHaveCount(0);
 
     // One Claude Code per task, on the server too.
     const twice = await page.request.post('/api/terminals/claude-build', { headers: { origin: ORIGIN }, data: { taskId: task!.id } });
@@ -74,7 +78,7 @@ test('Approve and build opens the Claude Code Terminal, shown as such, never as 
     await panel.getByRole('button', { name: 'Stop' }).click();
     await expect(panel.getByTestId('build-state')).toContainText('Stopped');
     await panel.getByRole('button', { name: 'Retry build' }).click();
-    await expect(panel.getByTestId('build-state')).toContainText('Claude Code is running');
+    await expect(panel.getByTestId('build-state')).toContainText('Waiting for your approval');
     await expect(tab).toHaveCount(1);
 
     // Done is the person's word, not the terminal's.

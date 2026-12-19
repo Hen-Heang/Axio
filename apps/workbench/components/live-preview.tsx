@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, ArrowRight, ExternalLink, Maximize2, Minimize2, Monitor, RotateCw, Scan, Smartphone, Square, Tablet } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, Info, Maximize2, Minimize2, Monitor, RotateCw, Scan, Smartphone, Square, Tablet } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { CopyButton } from '@/components/copy-button';
 import { Select, TextInput } from '@/components/fields';
@@ -27,6 +27,8 @@ const subscribeHost = () => () => {};
  * `version` is a change token (the static preview's): when it changes, the frame reloads
  * at the same path. `onStop`, when given, adds a Stop preview button.
  */
+const SIMULATION_NOTE = 'A viewport simulation, not a real device. If the page stays blank it may refuse to be shown in a frame: open it in the browser.';
+
 export function LivePreview({ candidates, defaultServiceId, version = null, onStop, fill = false }: {
   candidates: PreviewCandidate[];
   defaultServiceId?: string | null;
@@ -99,7 +101,10 @@ export function LivePreview({ candidates, defaultServiceId, version = null, onSt
     window.addEventListener('keydown', leave);
     return () => window.removeEventListener('keydown', leave);
   }, [maximized]);
-  const sizeLabel = useMemo(() => `${pane ? 'Fits the pane: ' : ''}${viewport.width} × ${viewport.height}${scale < 1 ? ` at ${Math.round(scale * 100)}%` : ''}`, [pane, viewport.width, viewport.height, scale]);
+  const sizeName = pane ? 'Fit pane' : viewportId === 'custom' ? 'Custom' : VIEWPORTS.find(entry => entry.id === viewportId)?.label ?? QUICK_VIEWPORTS.find(entry => entry.id === viewportId)?.label ?? '';
+  // Short: the size and scale only. The explanation is in the info tooltip, and the
+  // framing advice appears only when a page does not load.
+  const sizeLabel = useMemo(() => `${sizeName} · ${viewport.width} × ${viewport.height}${scale < 1 ? ` · ${Math.round(scale * 100)}%` : ''}`, [sizeName, viewport.width, viewport.height, scale]);
 
   const go = (input: string) => {
     const next = previewPath(input);
@@ -145,8 +150,8 @@ export function LivePreview({ candidates, defaultServiceId, version = null, onSt
         </form>
         {url ? (
           <>
-            <a href={url} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-              <ExternalLink className="size-3.5" aria-hidden />Open in browser
+            <a href={url} target="_blank" rel="noreferrer" aria-label="Open in browser" title="Open in browser" className="inline-grid size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+              <ExternalLink className="size-3.5" aria-hidden />
             </a>
             <CopyButton value={url} label="Copy preview address" />
           </>
@@ -176,33 +181,33 @@ export function LivePreview({ candidates, defaultServiceId, version = null, onSt
             <TextInput aria-label="Viewport height" type="number" min={320} max={2400} value={custom.height} onChange={event => setCustom(value => ({ ...value, height: Number(event.target.value) }))} className="h-8 w-20" />
           </span>
         ) : null}
-        <Select aria-label="Zoom" value={zoom} disabled={pane} onChange={event => setZoom(event.target.value as Zoom)} className="h-8 w-auto">
-          {ZOOMS.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-        </Select>
+        {pane ? null : (
+          <Select aria-label="Zoom" value={zoom} onChange={event => setZoom(event.target.value as Zoom)} className="h-8 w-auto">
+            {ZOOMS.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+          </Select>
+        )}
         <IconButton label={maximized ? 'Restore preview size (Escape)' : 'Maximize preview'} compact onClick={() => setMaximized(value => !value)} aria-pressed={maximized}>
           {maximized ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
         </IconButton>
         {onStop && current ? (
-          <Button
-            variant="outline"
-            size="sm"
+          <IconButton
+            label={stopping ? 'Stopping the preview…' : 'Stop preview'}
+            compact
             disabled={stopping || current.service.state === 'stopping'}
             onClick={() => { setStopping(true); void Promise.resolve(onStop(current.service)).finally(() => setStopping(false)); }}
           >
-            <Square aria-hidden />{stopping ? 'Stopping…' : 'Stop preview'}
-          </Button>
+            <Square className="fill-current" aria-hidden />
+          </IconButton>
         ) : null}
       </div>
-      {url ? (
-        <p className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={url}>
-          <span className="sr-only">Preview address: </span><span data-testid="preview-url">{url}</span>
-        </p>
-      ) : null}
+      <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {url ? <span className="min-w-0 truncate font-mono" title={url}><span className="sr-only">Preview address: </span><span data-testid="preview-url">{url}</span></span> : null}
+        {url ? <span aria-hidden>·</span> : null}
+        <span className="shrink-0" data-testid="preview-size">{sizeLabel}</span>
+        <span className="shrink-0" title={SIMULATION_NOTE}><Info className="size-3.5" aria-hidden /><span className="sr-only">{SIMULATION_NOTE}</span></span>
+      </p>
       <p className="sr-only" role="status" aria-live="polite">{refreshed ? `The files changed; the preview reloaded at ${refreshed}.` : ''}</p>
       {invalid ? <p role="alert" className="text-xs text-destructive">Type a path on this application, starting with /.</p> : null}
-      <p className="text-xs text-muted-foreground">
-        {sizeLabel} · a viewport simulation, not a real device. If it stays blank, the application may refuse to be shown in a frame: open it in the browser.
-      </p>
       {frameKey && slow === frameKey && loaded !== frameKey ? (
         <p role="status" className="text-xs text-muted-foreground">
           The page has not finished loading. It may be slow, or it may refuse to be framed (X-Frame-Options or frame-ancestors); Axio does not change its headers. Open it in the browser to check.

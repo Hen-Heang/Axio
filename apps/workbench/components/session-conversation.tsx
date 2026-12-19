@@ -1,5 +1,6 @@
 'use client';
 
+import { AiStatus, type BuildActivity } from '@/components/claude-terminal-build';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { SessionEvent, SessionRecord } from '@ax-harness/core';
@@ -307,18 +308,21 @@ export function Conversation({
   streaming,
   label = 'Conversation',
   terminalBuild = false,
+  buildActivity = null,
 }: {
   /** The list's accessible name; two conversations on one page need different ones. */
   label?: string;
   /** Built in the Claude Code Terminal: nothing is pasted back. */
   terminalBuild?: boolean;
+  /** That terminal's activity, from Claude Code's hooks: shown instead of the session's own "running". */
+  buildActivity?: BuildActivity | null;
   session: SessionRecord;
   history: TurnHistory[];
   liveEvents: SessionEvent[];
   streaming: string;
 }) {
   const byTurn = new Map(history.map(item => [item.turn, item]));
-  const assistant = session.provider === 'manual' ? 'Reply' : 'Claude Code';
+  const assistant = session.provider === 'manual' ? (terminalBuild ? 'Claude Code' : 'Reply') : 'Claude Code';
   if (session.turns.length === 0) return <p className="text-sm text-muted-foreground">No turns yet.</p>;
   const live = session.turns.some(turn => turn.status === 'running');
   return (
@@ -340,10 +344,11 @@ export function Conversation({
             <Prompt text={turn.prompt} kind={turn.kind} />
             <div className="grid gap-2 border-l-2 border-border pl-3">
               <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                <SessionStatusIndicator status={status.mark} decorative />
+                {running && terminalBuild ? null : <SessionStatusIndicator status={status.mark} decorative />}
                 <span className="font-medium text-foreground">{assistant}</span>
                 <span>turn {turn.index}</span>
-                <span className={cn(!status.shown && 'sr-only', turn.status === 'failed' && 'text-destructive')}>{status.text}</span>
+                {/* A terminal build's turn is what Claude Code's hooks say, never "working" because the session is open. */}
+                {running && terminalBuild ? <AiStatus activity={buildActivity} /> : <span className={cn(!status.shown && 'sr-only', turn.status === 'failed' && 'text-destructive')}>{status.text}</span>}
                 {session.provider !== 'manual' ? <Elapsed startedAt={turn.startedAt} endedAt={turn.endedAt} /> : null}
                 {turn.exitCode !== null && turn.exitCode !== 0 ? <span className="text-destructive">exit {turn.exitCode}</span> : null}
                 {doing ? <span className="min-w-0 truncate">· {doing}</span> : null}
@@ -358,7 +363,7 @@ export function Conversation({
                   <EventLine key={index} event={block.event} />
                 ))}
               {running && streaming ? <Markdown text={streaming} className="text-muted-foreground" /> : null}
-              {running && session.provider === 'manual' ? <p className="text-xs text-muted-foreground">{terminalBuild ? 'Claude Code is working in the terminal. Its questions are answered there.' : 'Waiting for you to paste the reply.'}</p> : null}
+              {running && session.provider === 'manual' && !terminalBuild ? <p className="text-xs text-muted-foreground">Waiting for you to paste the reply.</p> : null}
               {running && session.provider !== 'manual' && shown.length === 0 && !streaming ? <p className="text-xs text-muted-foreground">Starting Claude Code…</p> : null}
               {!running && shown.length === 0 && session.provider !== 'manual' ? <p className="text-xs text-muted-foreground">{note ?? 'Nothing was recorded for this turn.'}</p> : null}
               {turn.error ? <p className="text-sm text-destructive">{turn.error}</p> : null}
