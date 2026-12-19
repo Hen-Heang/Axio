@@ -8,6 +8,7 @@ import { Denied } from '@/components/denied';
 import { TaskContext, type LifecycleContext } from '@/components/task-context';
 import { NextAction, TaskDetails } from '@/components/task-editor';
 import { TaskChanges } from '@/components/task-changes';
+import { ChangesModes } from '@/components/ai-changes';
 import { GitCommitPanel } from '@/components/git-commit';
 import { TestExplorer } from '@/components/test-explorer';
 import { CodeSurface } from '@/components/code-surface';
@@ -311,12 +312,17 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       changes={(
         // The same content as the Changes view (which remains below 1024 px): the changed
         // paths with the diff's empty state, Stage and commit, and the recorded run output.
-        <div className="grid min-w-0 gap-4">
-          <WorktreeNotice projectId={project.id} />
-          <TaskChanges taskId={task.id} layout="main" />
-          <GitCommitPanel projectId={project.id} projectName={project.name} root={project.root} />
-          <RecordedOutput run={state?.run ?? null} />
-        </div>
+        <ChangesModes
+          projectId={project.id}
+          git={(
+            <div className="grid min-w-0 gap-4">
+              <WorktreeNotice projectId={project.id} />
+              <TaskChanges taskId={task.id} layout="main" />
+              <GitCommitPanel projectId={project.id} projectName={project.name} root={project.root} />
+              <RecordedOutput run={state?.run ?? null} />
+            </div>
+          )}
+        />
       )}
     />
   ) : null;

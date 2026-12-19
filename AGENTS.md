@@ -117,6 +117,27 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   shown as unknown, never as working. A Stop ends a response; it never marks a build done
   or says a change works. The terminal panel opens when Claude asks and folds away once a
   turn is over, never closing the terminal. See `docs/axio-personal-builder.md` §4.
+- **Follow-ups** (Personal only): by the person's decision of 2026-12-19, a message from
+  the conversation's composer may be typed into the task's own Build terminal (Claude Code,
+  never a shell) — the one exception to "the server types nothing into a terminal". Only
+  when Claude Code's hooks say its last turn is over (not working, no permission or input
+  question, not unknown) and the person has not typed in that terminal since; never a
+  message starting with `/`, `!` or `#`, never control characters; one line typed as it
+  is, several pasted as one block, then Enter. It counts as sent only when Claude Code's
+  UserPromptSubmit hook reports a new prompt, and a request id is never typed twice.
+  Permission questions are still answered in the terminal.
+- **Checkpoints** (Personal only): by the same decision, the Build terminal's hook relay also
+  copies each file Claude Code's Write/Edit/MultiEdit/NotebookEdit touches, before and
+  after, into `<data home>/checkpoints/<project>/` (content-addressed, 512 KB a file,
+  100 MB a project, never a link, a file outside the root, `.git`, a credential-like path
+  or a binary), with each turn's boundaries and whether a shell command ran. The Changes
+  panel shows a turn's own diff from them. Undo and Redo restore a turn's files only after a
+  preview the person confirms (by its digest), and only when every file is exactly as the
+  turn left it (or found it), none is staged, the branch is the same and no later AI turn
+  touched it — all or nothing, by temporary file and rename, never `git reset`, `clean`,
+  `checkout` or `restore`, never the index, a commit or a stash. Code only: browser
+  storage, databases and shell side effects are not restored. See
+  `docs/axio-personal-builder.md` §4b.
 - **Project files** are readable in the Code view, by the person's decision of
   2026-12-15, read-only: only paths Git lists for the task's registered project root
   (tracked and untracked, without ignored files), never credential-like paths, AX run
