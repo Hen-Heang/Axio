@@ -60,18 +60,38 @@ Read `docs/implementation-plan.md` and the current package instructions before c
   into a terminal except the answer to the startup query ConPTY asks on Windows. Keystrokes, output and size travel only through the token- and
   origin-checked routes under `/api/terminals`; output is kept in memory for redrawing
   and never written to disk; every terminal ends when it is closed or the workbench
-  stops. Claude is not started in a terminal by the workbench, and no client's settings
-  (such as `~/.claude`) are changed. A terminal runs as the person and is not a sandbox.
+  stops. Claude is not started in a terminal by the workbench except as **Build in a
+  terminal** below, and no client's settings (such as `~/.claude`) are changed. A terminal runs as the person and is not a sandbox.
   The Terminal workspace (`/terminals`) shows the same terminals at full size and starts
   nothing on its own; it lists AI CLIs (Claude Code, Codex, Gemini) only as commands the
   person may copy and type, and a rename is a label that runs nothing.
   See `docs/axio-phase-3-terminal.md` and `docs/axio-terminal-workspace.md`.
+- **Build in a terminal** (Personal only): by the person's decision of 2026-12-19, approving
+  an implementation session may open one task terminal that runs the person's own
+  interactive `claude` instead of a shell: the same program Axio resolves for its read-only
+  sessions, in the task's registered project root checked again, with the token and API keys
+  withheld, and with exactly one argument: the implementation prompt the server renders
+  from the task and its approved plan (never text from the request). No permission flag is
+  ever passed (no `--permission-mode`, `acceptEdits`, `bypassPermissions`,
+  `--dangerously-skip-permissions`, `--allowedTools`, `--add-dir`), so Claude Code asks the
+  person before each edit and command, in that terminal. Axio types nothing into it, starts
+  no further turn and runs nothing after it; Axio's own Claude Code sessions stay read-only.
+  Work mode and Work projects are refused on the server.
+- **New Personal projects**: by the person's decision of 2026-12-19, approving an idea's plan
+  may create one new, empty folder inside a Personal projects root the person chose in
+  Settings (never inside a Work project or a Work scan folder, never an existing path, never
+  through a link), optionally run `git init` there through core's closed git operations, and
+  write the approved plan to `PLAN.md` in it; then the folder is registered as a Personal
+  project. Axio never runs a scaffolder, never installs dependencies, never creates a remote
+  repository, and never overwrites or deletes anything; scaffolding is left to the person's
+  Claude Code, which asks before each command.
 - **Project files** are readable in the Code view, by the person's decision of
   2026-12-15, read-only: only paths Git lists for the task's registered project root
   (tracked and untracked, without ignored files), never credential-like paths, AX run
   records, links, files whose real path leaves the root, binaries or files over 512 KB.
   A request names a path that is looked up in that list and never opens a file on its
-  own. The workbench never writes, renames or deletes a project file.
+  own. The workbench never writes, renames or deletes a project file, except `PLAN.md` in a
+  folder it has just created for a new Personal project (above).
 - **Folder names** can be browsed in the Add project dialog, by the person's decision of
   2026-12-17, read-only: `GET /api/folders` (token-, Host- and Origin-checked) lists the
   names of the folders inside one absolute local folder, starting from home and the
