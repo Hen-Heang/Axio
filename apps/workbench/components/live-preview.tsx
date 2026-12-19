@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, ArrowRight, ExternalLink, Maximize2, Minimize2, Monitor, RotateCw, Smartphone, Square, Tablet } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, Maximize2, Minimize2, Monitor, RotateCw, Scan, Smartphone, Square, Tablet } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { CopyButton } from '@/components/copy-button';
 import { Select, TextInput } from '@/components/fields';
@@ -27,11 +27,13 @@ const subscribeHost = () => () => {};
  * `version` is a change token (the static preview's): when it changes, the frame reloads
  * at the same path. `onStop`, when given, adds a Stop preview button.
  */
-export function LivePreview({ candidates, defaultServiceId, version = null, onStop }: {
+export function LivePreview({ candidates, defaultServiceId, version = null, onStop, fill = false }: {
   candidates: PreviewCandidate[];
   defaultServiceId?: string | null;
   version?: string | null;
   onStop?: (service: PreviewCandidate['service']) => void | Promise<void>;
+  /** Fill the height of the container (the side panel) rather than a share of the window. */
+  fill?: boolean;
 }) {
   const host = useSyncExternalStore(subscribeHost, () => window.location.host, () => '');
   const [chosen, setChosen] = useState<string | null>(defaultServiceId ?? null);
@@ -39,7 +41,9 @@ export function LivePreview({ candidates, defaultServiceId, version = null, onSt
   const [history, setHistory] = useState<{ paths: string[]; index: number }>({ paths: ['/'], index: 0 });
   const [typed, setTyped] = useState('/');
   const [invalid, setInvalid] = useState(false);
-  const [viewportId, setViewportId] = useState<Viewport['id']>('desktop');
+  // "Fit pane" by default: the app at its own CSS size in the space there is, unscaled, so
+  // it stays readable in a narrow pane. A device size is one click away.
+  const [viewportId, setViewportId] = useState<Viewport['id'] | 'pane'>('pane');
   const [custom, setCustom] = useState({ width: 1024, height: 768 });
   const [zoom, setZoom] = useState<Zoom>('fit');
   const [maximized, setMaximized] = useState(false);
@@ -64,8 +68,11 @@ export function LivePreview({ candidates, defaultServiceId, version = null, onSt
 
   const path = history.paths[history.index] ?? '/';
   const url = current && host ? previewUrl(current.service, host, path) : null;
-  const viewport = viewportId === 'custom' ? { ...clampSize(custom.width, custom.height) } : VIEWPORTS.find(entry => entry.id === viewportId)!;
-  const scale = zoomScale(zoom, viewport, space);
+  const pane = viewportId === 'pane';
+  const viewport = pane
+    ? { width: Math.max(320, Math.floor(space.width) || 320), height: Math.max(320, Math.floor(space.height) || 320) }
+    : viewportId === 'custom' ? { ...clampSize(custom.width, custom.height) } : VIEWPORTS.find(entry => entry.id === viewportId)!;
+  const scale = pane ? 1 : zoomScale(zoom, viewport, space);
   const frameKey = url ? `${url}:${reload}` : null;
   const status = current ? previewStatus(current.service) : null;
 
@@ -92,7 +99,7 @@ export function LivePreview({ candidates, defaultServiceId, version = null, onSt
     window.addEventListener('keydown', leave);
     return () => window.removeEventListener('keydown', leave);
   }, [maximized]);
-  const sizeLabel = useMemo(() => `${viewport.width} × ${viewport.height}${scale < 1 ? ` at ${Math.round(scale * 100)}%` : ''}`, [viewport.width, viewport.height, scale]);
+  const sizeLabel = useMemo(() => `${pane ? 'Fits the pane: ' : ''}${viewport.width} × ${viewport.height}${scale < 1 ? ` at ${Math.round(scale * 100)}%` : ''}`, [pane, viewport.width, viewport.height, scale]);
 
   const go = (input: string) => {
     const next = previewPath(input);
@@ -118,7 +125,7 @@ export function LivePreview({ candidates, defaultServiceId, version = null, onSt
 
   return (
     <div
-      className={cn('grid min-w-0 gap-2', maximized && 'fixed inset-0 z-50 grid-rows-[auto_auto_minmax(0,1fr)] bg-background p-3')}
+      className={cn('grid min-w-0 gap-2', fill && !maximized && 'flex h-full flex-col', maximized && 'fixed inset-0 z-50 grid-rows-[auto_auto_minmax(0,1fr)] bg-background p-3')}
       data-testid="live-preview"
       role={maximized ? 'dialog' : undefined}
       aria-modal={maximized || undefined}
@@ -145,6 +152,9 @@ export function LivePreview({ candidates, defaultServiceId, version = null, onSt
           </>
         ) : null}
         <span className="inline-flex items-center gap-0.5" role="group" aria-label="Device size">
+          <IconButton label="Fit pane size" compact aria-pressed={pane} onClick={() => setViewportId('pane')} className="aria-pressed:bg-muted aria-pressed:text-foreground">
+            <Scan aria-hidden />
+          </IconButton>
           {QUICK_VIEWPORTS.map(entry => {
             const Icon = entry.id === 'desktop' ? Monitor : entry.id === 'tablet' ? Tablet : Smartphone;
             return (
@@ -154,7 +164,8 @@ export function LivePreview({ candidates, defaultServiceId, version = null, onSt
             );
           })}
         </span>
-        <Select aria-label="Viewport" value={viewportId} onChange={event => setViewportId(event.target.value as Viewport['id'])} className="h-8 w-auto">
+        <Select aria-label="Viewport" value={viewportId} onChange={event => setViewportId(event.target.value as Viewport['id'] | 'pane')} className="h-8 w-auto">
+          <option value="pane">Fit pane</option>
           {VIEWPORTS.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
           <option value="custom">Custom…</option>
         </Select>
@@ -165,7 +176,7 @@ export function LivePreview({ candidates, defaultServiceId, version = null, onSt
             <TextInput aria-label="Viewport height" type="number" min={320} max={2400} value={custom.height} onChange={event => setCustom(value => ({ ...value, height: Number(event.target.value) }))} className="h-8 w-20" />
           </span>
         ) : null}
-        <Select aria-label="Zoom" value={zoom} onChange={event => setZoom(event.target.value as Zoom)} className="h-8 w-auto">
+        <Select aria-label="Zoom" value={zoom} disabled={pane} onChange={event => setZoom(event.target.value as Zoom)} className="h-8 w-auto">
           {ZOOMS.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
         </Select>
         <IconButton label={maximized ? 'Restore preview size (Escape)' : 'Maximize preview'} compact onClick={() => setMaximized(value => !value)} aria-pressed={maximized}>
@@ -197,7 +208,7 @@ export function LivePreview({ candidates, defaultServiceId, version = null, onSt
           The page has not finished loading. It may be slow, or it may refuse to be framed (X-Frame-Options or frame-ancestors); Axio does not change its headers. Open it in the browser to check.
         </p>
       ) : null}
-      <div ref={stage} className={cn('min-h-80 overflow-auto rounded-md border bg-muted/30', maximized ? 'h-full' : 'h-[min(70vh,56rem)]')}>
+      <div ref={stage} className={cn('min-h-80 rounded-md border bg-muted/30', pane ? 'overflow-hidden' : 'overflow-auto', maximized ? 'h-full' : fill ? 'flex-1' : 'h-[min(70vh,56rem)]')}>
         {url ? (
           <div style={{ width: viewport.width * scale, height: viewport.height * scale }} className="mx-auto">
             <iframe

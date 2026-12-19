@@ -33,9 +33,11 @@ const VERSION_POLL_MS = 1_500;
 
 const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
 
-export function ProjectPreview({ projectId, autoStart = false, staticOnly = false }: {
+export function ProjectPreview({ projectId, autoStart = false, staticOnly = false, fill = false }: {
   projectId: string;
   autoStart?: boolean;
+  /** Fill the container's height (the side panel). */
+  fill?: boolean;
   /** Render only the static strategy (the project page, where Project actions show the rest). */
   staticOnly?: boolean;
 }) {
@@ -133,16 +135,16 @@ export function ProjectPreview({ projectId, autoStart = false, staticOnly = fals
   if (staticOnly && state?.strategy !== 'static') return null;
 
   return (
-    <section className="grid min-w-0 gap-2" aria-label="Project preview" data-testid="project-preview" data-strategy={state?.strategy ?? 'loading'}>
+    <section className={fill ? 'flex h-full min-h-0 min-w-0 flex-col gap-2' : 'grid min-w-0 gap-2'} aria-label="Project preview" data-testid="project-preview" data-strategy={state?.strategy ?? 'loading'}>
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
       {state === null ? (
         error ? null : <p className="text-sm text-muted-foreground" role="status">Checking how this project can be previewed…</p>
       ) : state.strategy === 'service' ? (
-        <LivePreview candidates={[{ service: state.service, name: state.service.projectName ?? 'this project' }]} onStop={stop} />
+        <LivePreview candidates={[{ service: state.service, name: state.service.projectName ?? 'this project' }]} onStop={stop} fill={fill} />
       ) : state.strategy === 'static' ? (
         state.service ? (
-          <LivePreview candidates={[{ service: state.service, name: state.service.projectName ?? 'this project' }]} version={version} onStop={stop} />
+          <LivePreview candidates={[{ service: state.service, name: state.service.projectName ?? 'this project' }]} version={version} onStop={stop} fill={fill} />
         ) : (
           <div className="grid gap-2 rounded-md border border-dashed p-4 text-sm">
             <p className="font-medium">Ready to preview</p>

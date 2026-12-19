@@ -123,8 +123,9 @@ when the served files change, appears with the services Axio started, and stops 
 preview, after 30 minutes unused, when the project is removed or when Axio stops.
 
 `components/live-preview.tsx`, `lib/preview.ts`. Toolbar: Refresh, the full address,
-Desktop, Tablet and Mobile, other sizes and custom, zoom, maximize, Open in browser and
-Stop preview. Viewports 1440×900, 1366×768,
+Fit pane (the default: the app at its own size in the space the pane has, unscaled, so it
+stays readable beside the conversation), Desktop, Tablet and Mobile, other sizes and
+custom, zoom, maximize, Open in browser and Stop preview. Viewports 1440×900, 1366×768,
 768×1024, 375×812, 430×932 and custom; zoom Fit, 50, 75, 100%; maximize (Escape
 restores). An empty preview says why: no frontend running, starting and waiting for the
 port, stopped, failed (with the service's own message — a port held by another program

@@ -303,7 +303,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   // mounted once opened so switching never restarts the app or reloads the diff.
   const sidePanel = personal && project && !project.idea ? (
     <SidePanel
-      preview={<ProjectPreview projectId={project.id} autoStart />}
+      preview={<ProjectPreview projectId={project.id} autoStart fill />}
       code={<ProjectFiles taskId={task.id} />}
       changes={(
         <div className="grid min-w-0 gap-4">
