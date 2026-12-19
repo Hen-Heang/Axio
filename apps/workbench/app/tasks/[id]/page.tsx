@@ -78,6 +78,21 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   const plan = project ? await qualityPlanView(project, store().home) : null;
   const gates = plan?.ok ? plan.gates.filter(gate => gate.readiness === 'ready').map(gate => ({ stage: gate.stage, title: gate.title })) : [];
 
+  // The lifecycle's straight path from the task's phase to Plan, and Plan's next move,
+  // so a plan written early can be approved in one step. Each move is still checked by
+  // the task route; this only lists them.
+  const pathToPlan = (from: string) => {
+    const via: { id: string; title: string }[] = [];
+    let at = from;
+    while (at !== 'plan' && via.length < ids.length) {
+      const next = getState(at)?.next[0];
+      if (!next) return { via: [], forward: null };
+      via.push({ id: next, title: phaseTitle(next) });
+      at = next;
+    }
+    const forward = getState('plan')?.next[0];
+    return { via: at === 'plan' ? via : [], forward: forward ? { id: forward, title: phaseTitle(forward) } : null };
+  };
   const phaseOptions = [task.phase, ...nextPhases(task.phase)].map(id => ({
     id,
     title: phaseTitle(id),
@@ -151,6 +166,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
     forward: phaseOptions.filter(option => option.id !== task.phase && !option.failurePath),
     back: phaseOptions.filter(option => option.failurePath),
     sessions: taskSessions,
+    toPlan: pathToPlan(task.phase),
     review: review?.ok && needsReviewState(task.phase) ? {
       decision: review.value.review.decision,
       blockers: review.value.acceptance.blockers,

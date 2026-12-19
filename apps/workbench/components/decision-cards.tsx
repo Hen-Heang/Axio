@@ -70,15 +70,21 @@ function PlanApproval({ card, taskId }: { card: Extract<DecisionCard, { kind: 'p
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function move(phase: string) {
+  // One move at a time, each through the task route, which refuses a move the
+  // lifecycle does not allow. A refusal stops the walk where it is, and says so.
+  async function move(phase: string, via: readonly { id: string; title: string }[] = []) {
     setBusy(phase);
     setError(null);
-    const result = await send('PATCH', `/api/tasks/${taskId}`, { phase });
-    setBusy(null);
-    if (!result.ok) {
-      setError(result.error);
-      return;
+    for (const step of [...via, { id: phase, title: phase }]) {
+      const result = await send('PATCH', `/api/tasks/${taskId}`, { phase: step.id });
+      if (!result.ok) {
+        setBusy(null);
+        setError(result.error);
+        router.refresh();
+        return;
+      }
     }
+    setBusy(null);
     router.refresh();
   }
 
@@ -89,7 +95,7 @@ function PlanApproval({ card, taskId }: { card: Extract<DecisionCard, { kind: 'p
       tone="waiting"
       actions={(
         <>
-          <Button type="button" onClick={() => void move(card.forward.id)} disabled={busy !== null}>
+          <Button type="button" onClick={() => void move(card.forward.id, card.via)} disabled={busy !== null}>
             {busy === card.forward.id ? 'Approving…' : <>Approve plan <ArrowRight aria-hidden /></>}
           </Button>
           {card.back ? (
@@ -102,7 +108,11 @@ function PlanApproval({ card, taskId }: { card: Extract<DecisionCard, { kind: 'p
       )}
     >
       <Scope scope={card.scope} />
-      <p>Approving moves the task from Plan to {card.forward.title}, where an implementation session can start. Axio records the new phase; it keeps no separate approval record yet.</p>
+      {card.via.length ? (
+        <p>Approving moves the task through {card.via.map(step => step.title).join(', then ')}, and on to {card.forward.title}, where an implementation session can start. Axio records each phase; it keeps no separate approval record yet.</p>
+      ) : (
+        <p>Approving moves the task from Plan to {card.forward.title}, where an implementation session can start. Axio records the new phase; it keeps no separate approval record yet.</p>
+      )}
       {card.claims ? (
         <div className="grid gap-1 rounded-md border border-dashed p-3">
           <p className="text-xs font-medium text-muted-foreground">The assistant’s plan, as it described it · unverified</p>

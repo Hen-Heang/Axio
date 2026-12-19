@@ -37,6 +37,11 @@ export type DecisionCard =
   | {
     kind: 'plan-approval';
     scope: ScopeFacts;
+    /**
+     * Phases the task passes through on its way to Plan, in order, when a plan was
+     * written before the task reached Plan. Empty when the task is already in Plan.
+     */
+    via: PhaseChoice[];
     forward: PhaseChoice;
     back: PhaseChoice | null;
     risks: string[];
@@ -72,7 +77,12 @@ export interface DecisionInput {
   /** The moves the lifecycle allows from the task's phase. */
   forward: PhaseChoice[];
   back: PhaseChoice[];
-  sessions: readonly Pick<SessionRecord, 'approval' | 'result' | 'updatedAt'>[];
+  sessions: readonly (Pick<SessionRecord, 'approval' | 'result' | 'updatedAt'> & Partial<Pick<SessionRecord, 'template' | 'turns'>>)[];
+  /**
+   * When the task is before Plan: the lifecycle's straight path from its phase to Plan
+   * (Plan last), and Plan's own next move. Empty when Plan is not ahead of it.
+   */
+  toPlan?: { via: PhaseChoice[]; forward: PhaseChoice | null };
   /** Only read for the verify and review phases, or when a decision exists. */
   review: null | {
     decision: null | { outcome: 'accepted' | 'changes-requested'; decidedAt: string; note: string | null; verifiedByEvidence: boolean };
@@ -80,6 +90,9 @@ export interface DecisionInput {
     run: 'none' | 'unavailable' | { current: boolean };
   };
 }
+
+/** The template the Plan starting point uses. */
+export const PLAN_TEMPLATE = 'plan-feature';
 
 const REVIEW_PHASES = new Set(['review', 'evaluate', 'human-approval']);
 
@@ -98,13 +111,21 @@ export function decisionCards(input: DecisionInput): DecisionCard[] {
   const newest = [...input.sessions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const cards: DecisionCard[] = [];
 
-  if (task.phase === 'plan' && input.forward[0]) {
+  // A plan written while the task was still before Plan (the usual case when a task
+  // starts from Home and the person asks for a plan straight away) is approved the
+  // same way; approving walks the lifecycle through each phase up to Plan and on.
+  const early = task.phase !== 'plan' && input.toPlan?.forward && input.toPlan.via.length
+    && newest.some(session => session.template?.id === PLAN_TEMPLATE && (session.turns ?? []).some(turn => turn.status === 'completed'))
+    ? input.toPlan : null;
+  const forward = task.phase === 'plan' ? input.forward[0] : early?.forward;
+  if (forward) {
     const result = newest.find(session => session.result)?.result ?? null;
     cards.push({
       kind: 'plan-approval',
       scope,
-      forward: input.forward[0],
-      back: input.back[0] ?? null,
+      via: early ? early.via : [],
+      forward,
+      back: early ? null : input.back[0] ?? null,
       risks: [
         `Approving lets an implementation session change files in ${input.projectName}. The changes happen in your own client, which asks before each edit; Axio never edits, stages or commits.`,
         ...noChecks,
