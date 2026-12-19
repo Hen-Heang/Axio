@@ -81,7 +81,7 @@ test('the example outcomes demonstrate the scoring rules rather than asserting r
 
 test('roles and denials do not vary by stack', () => {
   assert.equal(stackNeutral.roles.length, 8);
-  assert.equal(stackNeutral.skillCount, 10);
+  assert.equal(stackNeutral.skillCount, 11);
   assert.deepEqual(
     [...stackNeutral.deniedCapabilities].sort(),
     policy.capabilities.filter(c => c.deniedToAllAgents).map(c => c.id).sort(),

@@ -22,7 +22,7 @@ and validating agent harnesses, MCP, evaluation, and delivery practices.
   analysis that decides which roles a change involves.
 - Maven/Gradle/Node build detection at one explicit root, with Windows and POSIX
   wrapper forms. Ambiguous evidence fails instead of guessing.
-- Eight roles, ten procedures, a capability vocabulary, and two vendor adapters,
+- Eight roles, eleven procedures, a capability vocabulary, and two vendor adapters,
   with cross-definition checks that keep them coherent.
 - Quality pipeline planning that keeps passed, failed, unavailable and unrun
   distinct, a lifecycle with bounded retries, eval scoring, and handoff checking.

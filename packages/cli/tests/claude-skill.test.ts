@@ -96,7 +96,7 @@ test('adoption writes the full Claude workspace, and re-adoption replaces none o
   );
   assert.deepEqual(
     readdirSync(join(claude, 'skills')).sort(),
-    ['ax-debug', 'ax-deploy', 'ax-dev', 'ax-git', 'ax-plan', 'ax-pr', 'ax-review', 'ax-task', 'ax-ui-review', 'ax-verify'],
+    ['ax-debug', 'ax-deploy', 'ax-dev', 'ax-doc', 'ax-finish', 'ax-git', 'ax-plan', 'ax-pr', 'ax-review', 'ax-task', 'ax-ui-review', 'ax-verify'],
   );
 
   // A new adoption generates the namespaced commands and none of the old names.

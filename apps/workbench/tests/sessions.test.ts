@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { SessionRecord } from '@ax-harness/core';
-import { SessionManager } from '../lib/server/sessions';
+import { MISSING_CONVERSATION_MESSAGE, SessionManager } from '../lib/server/sessions';
 import { WorkbenchStore } from '../lib/server/store';
 
 /*
@@ -123,6 +123,23 @@ test('a client that is not signed in fails with its stderr, and cannot be contin
   const again = await manager.send(session.id, 'retry');
   assert.ok(!again.ok);
   assert.match(again.error.message, /never reported a conversation/);
+});
+
+test('a conversation Claude Code no longer has is reported as such, and no other conversation is continued', async () => {
+  const { store, manager, task, log } = await setup();
+  const started = await manager.start({ taskId: task.id, provider: 'claude-code', prompt: 'look' });
+  assert.ok(started.ok);
+  const first = await settled(manager, store, started.value.id);
+  assert.equal(first.status, 'idle');
+  const again = await manager.send(first.id, 'FAKE:GONE continue');
+  assert.ok(again.ok);
+  const session = await settled(manager, store, first.id);
+  assert.equal(session.status, 'failed');
+  assert.equal(session.turns[1]!.error, MISSING_CONVERSATION_MESSAGE);
+  const invocations = await calls(log);
+  // The exact conversation was asked for; never "the latest" one.
+  assert.deepEqual(invocations[1]!.args.slice(invocations[1]!.args.indexOf('--resume'), invocations[1]!.args.indexOf('--resume') + 2), ['--resume', first.providerSessionId]);
+  assert.ok(invocations.every(call => !call.args.includes('--continue')));
 });
 
 test('a malformed structured result is a failed turn, not a result', async () => {

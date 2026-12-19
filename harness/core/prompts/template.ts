@@ -264,6 +264,7 @@ const SKILL_PHASE: Record<string, string> = {
   'sql-review': 'review',
   'security-review': 'review',
   handoff: 'handoff',
+  document: 'handoff',
 };
 
 function bullets(items: readonly string[]): string {

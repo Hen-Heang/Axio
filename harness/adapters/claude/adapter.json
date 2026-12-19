@@ -17,15 +17,18 @@
     { "name": "ax-verify", "purpose": "Run AX quality verification", "scope": "project", "replaces": ["verify"] },
     { "name": "ax-git", "purpose": "Branch, commit and push safely", "scope": "project" },
     { "name": "ax-pr", "purpose": "Prepare and create a pull request", "scope": "project" },
-    { "name": "ax-deploy", "purpose": "Plan and start a permitted deployment", "scope": "project" }
+    { "name": "ax-deploy", "purpose": "Plan and start a permitted deployment", "scope": "project" },
+    { "name": "ax-doc", "purpose": "Update the documentation a change affects", "scope": "project" },
+    { "name": "ax-finish", "purpose": "Prepare finished work for review, without committing", "scope": "project" }
   ],
   "notes": [
     "CLAUDE.md is a thin surface that defers to AGENTS.md rather than restating it.",
-    "It additionally imports docs/claude-handoff.md, a session handoff rather than durable instruction.",
+    "It no longer imports docs/claude-handoff.md (history since 2026-12-18), so no old handoff loads into every session.",
+    "/ax-doc and /ax-finish are generated from harness/core/workflow-commands/catalog.ts and their canonical skills, and are manual-only (disable-model-invocation).",
     "Every command carries the ax- prefix, so an AX command is distinguishable from the client's own or a third party's.",
     "Commands generated before 0.2.0 used generic names. `ax migrate` renames them and preserves any that were edited.",
     "Renaming this repository into a Claude-specific harness is explicitly out of scope.",
     "/ax-git, /ax-pr and /ax-deploy call the ax CLI, which previews first and acts only on an approved plan. The generated settings deny Claude direct git push, git commit, gh pr create, gh pr merge and gh workflow run.",
-    "ax migrate adds a missing /ax-git, /ax-pr or /ax-deploy to an existing workspace and never replaces a file already at those paths."
+    "ax migrate adds a missing /ax-git, /ax-pr, /ax-deploy, /ax-doc or /ax-finish to an existing workspace and never replaces a file already at those paths."
   ]
 }

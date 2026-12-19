@@ -50,6 +50,32 @@ test('plan approval offers the lifecycle’s own moves, with the newest result a
   assert.deepEqual(decisionCards(input('plan', { forward: [] })), [], 'no card when the lifecycle allows no forward move');
 });
 
+test('a plan written before the task reached Plan can be approved, walking the lifecycle', () => {
+  const toPlan = {
+    via: [{ id: 'load-context', title: 'Load context' }, { id: 'investigate', title: 'Investigate' }, { id: 'plan', title: 'Plan' }],
+    forward: { id: 'implement', title: 'Implement' },
+  };
+  const turn = (status: 'completed' | 'running') => ({ status } as NonNullable<SessionRecord['turns']>[number]);
+  const planned = { updatedAt: at(4), result: null, template: { id: 'plan-feature', hash: 'h', edited: false }, turns: [turn('completed')] };
+
+  const [card] = decisionCards(input('requirement', { toPlan, forward: [{ id: 'load-context', title: 'Load context' }], sessions: [planned] }));
+  assert.equal(card?.kind, 'plan-approval');
+  if (card?.kind !== 'plan-approval') return;
+  assert.deepEqual(card.via.map(step => step.id), ['load-context', 'investigate', 'plan']);
+  assert.deepEqual(card.forward, { id: 'implement', title: 'Implement' });
+  assert.equal(card.back, null, 'no return move is offered from before Plan');
+
+  // No card without a finished Plan reply: a running one, another template, or none.
+  assert.deepEqual(decisionCards(input('requirement', { toPlan, sessions: [{ ...planned, turns: [turn('running')] }] })), []);
+  assert.deepEqual(decisionCards(input('requirement', { toPlan, sessions: [{ ...planned, template: { id: 'investigate', hash: 'h', edited: false } }] })), []);
+  assert.deepEqual(decisionCards(input('requirement', { toPlan })), []);
+  // Nor when Plan is not ahead.
+  assert.deepEqual(decisionCards(input('requirement', { toPlan: { via: [], forward: null }, sessions: [planned] })), []);
+  // In Plan itself the card is the usual one, with nothing to pass through.
+  const [inPlan] = decisionCards(input('plan', { toPlan: { via: [], forward: null }, sessions: [planned] }));
+  assert.ok(inPlan?.kind === 'plan-approval' && inPlan.via.length === 0 && inPlan.back?.id === 'investigate');
+});
+
 test('implementation shows the real approval and whether a baseline was recorded', () => {
   const [awaiting] = decisionCards(input('implement'));
   assert.ok(awaiting?.kind === 'implementation' && awaiting.status === 'awaiting' && awaiting.approvedAt === null);

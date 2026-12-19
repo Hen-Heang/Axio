@@ -18,6 +18,9 @@
  * into a person's own configuration rather than into a project, already followed it.
  */
 
+import { getSkill } from '../../core/agents/registry.js';
+import { findWorkflowCommand, workflowCommandSteps, type WorkflowCommand } from '../../core/workflow-commands/catalog.js';
+
 interface SkillSource {
   /** Directory name under `.claude/skills/`, and the slash command it becomes. */
   name: string;
@@ -477,6 +480,68 @@ finished deployment. Check the outcome with \`ax ci\` and say what you saw.
 `,
 });
 
+
+/**
+ * A command generated from a workflow in `harness/core/workflow-commands/catalog.ts` and its
+ * canonical skill, so the procedure has one source. `disable-model-invocation` keeps
+ * Claude from starting a manual-only workflow on its own; `$ARGUMENTS` carries what the
+ * person typed after the command.
+ */
+function workflowSkill(id: string): string {
+  const workflow = findWorkflowCommand(id) as WorkflowCommand;
+  const procedure = getSkill(workflow.skill);
+  if (!procedure || workflow.claudeCommand !== id) throw new Error(`Workflow ${id} cannot generate a Claude command.`);
+  const list = (items: readonly string[]) => items.map(item => `- ${item}`).join('\n');
+  const front = [
+    '---',
+    `name: ${id}`,
+    `description: ${JSON.stringify(workflow.summary)}`,
+    `argument-hint: ${JSON.stringify(workflow.inputs[0] ?? '')}`,
+    ...(workflow.manualOnly ? ['disable-model-invocation: true'] : []),
+    '---',
+  ].join('\n');
+  return `${front}
+
+# ${workflow.label} (/${id})
+
+Generated from the \`${workflow.id}\` workflow and the \`${procedure.id}\` skill in the AX harness.
+Edit those, not this file.
+
+Request: $ARGUMENTS
+
+## Inputs
+
+${list(workflow.inputs)}
+
+## Steps
+
+${workflowCommandSteps(workflow).map((step, index) => `${index + 1}. ${step}`).join('\n')}
+
+## Output
+
+${list([...workflow.outputs, ...procedure.outputs])}
+
+## Before finishing, check
+
+${list(procedure.verification)}
+
+## Stop and say so when
+
+${list(procedure.escalation)}
+
+## Permissions
+
+${list(workflow.approvals.length ? workflow.approvals : ['Nothing here needs approval: it reads and reports.'])}
+- Never commit, push, merge, deploy, read a secret or write to a database as part of this command.
+- Report each check as passed, failed, skipped, blocked or not run. Not run is never passed.
+
+Example: \`${workflow.example}\`
+`;
+}
+
+const axDoc = workflowSkill('ax-doc');
+const axFinish = workflowSkill('ax-finish');
+
 export interface ClaudeSkillFile {
   path: string;
   contents: string;
@@ -494,6 +559,8 @@ export const projectSkills: ClaudeSkillFile[] = [
   { path: '.claude/skills/ax-git/SKILL.md', contents: axGit, note: 'branch, commit and push procedure' },
   { path: '.claude/skills/ax-pr/SKILL.md', contents: axPr, note: 'pull request procedure' },
   { path: '.claude/skills/ax-deploy/SKILL.md', contents: axDeploy, note: 'deployment procedure' },
+  { path: '.claude/skills/ax-doc/SKILL.md', contents: axDoc, note: 'documentation update procedure' },
+  { path: '.claude/skills/ax-finish/SKILL.md', contents: axFinish, note: 'finish and handoff procedure' },
 ];
 
 /**
@@ -502,7 +569,7 @@ export const projectSkills: ClaudeSkillFile[] = [
  * Migration adds these to an existing workspace when they are missing, and only
  * then: a file already at one of these paths is left alone whatever it contains.
  */
-export const ADDED_SKILLS: readonly string[] = ['ax-git', 'ax-pr', 'ax-deploy'];
+export const ADDED_SKILLS: readonly string[] = ['ax-git', 'ax-pr', 'ax-deploy', 'ax-doc', 'ax-finish'];
 
 /**
  * The text this version generates for each command, keyed by its directory name.

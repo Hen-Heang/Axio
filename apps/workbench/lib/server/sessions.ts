@@ -87,6 +87,12 @@ export interface StartInput {
 export const IMPLEMENTATION_PROVIDER_REFUSAL =
   'Axio starts Claude Code read-only, and never with acceptEdits or a bypass. Choose Manual: run the prompt in your own Claude Code or IDE, which asks you before each edit, then paste the reply back.';
 
+/** What Claude Code prints when `--resume` names a conversation it no longer has. */
+export const MISSING_CONVERSATION = /No conversation found with session ID/;
+export const MISSING_CONVERSATION_MESSAGE =
+  'Claude Code no longer has this conversation on this computer, so it could not be continued. Axio did not continue a different one. '
+  + 'Start a new session on this task: its title, details, acceptance checks and last accepted result go with it.';
+
 export class SessionManager {
   private readonly live = new Map<string, Live>();
 
@@ -419,6 +425,9 @@ export class SessionManager {
       case 'spawn-error': return failed(`Claude Code could not be started: ${end.message}`);
       case 'exit': break;
     }
+    // The exact conversation this session continues is gone (Claude Code reports
+    // `resume_target_not_found`). Axio never falls back to "the latest" conversation.
+    if (MISSING_CONVERSATION.test(end.stderr) || (result && MISSING_CONVERSATION.test(result.text))) return failed(MISSING_CONVERSATION_MESSAGE);
     if (!result) return failed(lastLine(end.stderr) || `Claude Code ended (exit code ${end.exitCode ?? 'none'}) without reporting a result.`);
     if (result.isError || end.exitCode !== 0) {
       return failed(result.text.trim().slice(0, 500) || lastLine(end.stderr) || `Claude Code exited with code ${end.exitCode ?? 'none'}.`);

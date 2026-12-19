@@ -10,6 +10,8 @@
 //   FAKE:SLOW      starts, streams a little, then waits a minute (for stop tests)
 //   FAKE:DENY      reports a denied tool call
 //   FAKE:BADRESULT structured output with the wrong shape
+//   FAKE:GONE      with --resume: the conversation no longer exists, printed the way
+//                  Claude Code 2.1 prints it (resume_target_not_found)
 //   FAKE:ACTIVITY  synthetic tool activity: a read and a search that succeed, a read
 //                  that fails, a search left running for a few seconds, then a denied
 //                  edit. Every path and value is made up for tests.
@@ -54,6 +56,12 @@ const sessionId = resumeAt === -1 ? '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0' : arg
 const structured = args.includes('--json-schema');
 const line = value => process.stdout.write(`${JSON.stringify(value)}\n`);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+if (prompt.includes('FAKE:GONE') && resumeAt !== -1) {
+  line({ type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 0, session_id: sessionId, total_cost_usd: 0, errors: [`No conversation found with session ID: ${sessionId}`], startup_failure_reason: 'resume_target_not_found' });
+  process.stderr.write(`No conversation found with session ID: ${sessionId}\n`);
+  process.exit(1);
+}
 
 if (prompt.includes('FAKE:NOLOGIN')) {
   process.stderr.write('Invalid API key · Please run /login\n');

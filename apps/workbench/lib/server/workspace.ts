@@ -1,5 +1,6 @@
-import { phaseTitle, type PromptTemplate } from '@ax-harness/core';
+import { listWorkflowCommands, phaseTitle, workflowCommandSteps, type PromptTemplate } from '@ax-harness/core';
 import type { ProviderStatus, TemplateSummary } from '@/lib/client/types';
+import type { WorkflowSummary } from '@/lib/workflow-commands';
 import { ANY_PHASE, ANY_PHASE_TITLE } from '@/lib/template-filter';
 import { sessions, store } from './context';
 import { detectClaude } from './providers/claude-code';
@@ -17,6 +18,28 @@ export function templateSummary(template: PromptTemplate): TemplateSummary {
 export async function templateSummaries(): Promise<TemplateSummary[]> {
   const { templates } = await store().listTemplates();
   return templates.map(templateSummary);
+}
+
+/** The workflow commands (`/ax-task` …) from the harness catalog, for the composer and Search. */
+export function workflowSummaries(): WorkflowSummary[] {
+  return listWorkflowCommands().map(workflow => ({
+    id: workflow.id,
+    aliases: [...workflow.aliases],
+    label: workflow.label,
+    summary: workflow.summary,
+    mode: workflow.mode,
+    templateId: workflow.skill,
+    access: workflow.access,
+    manualOnly: workflow.manualOnly,
+    claudeCommand: workflow.claudeCommand,
+    inputs: [...workflow.inputs],
+    ownSteps: [...workflow.steps],
+    steps: workflowCommandSteps(workflow),
+    approvals: [...workflow.approvals],
+    context: [...workflow.context],
+    outputs: [...workflow.outputs],
+    example: workflow.example,
+  }));
 }
 
 /** What is installed, whether it is switched on, and what is running, all as observed now. */
