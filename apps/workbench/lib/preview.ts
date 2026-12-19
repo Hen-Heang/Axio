@@ -12,7 +12,7 @@
  */
 
 export interface Viewport {
-  id: 'desktop' | 'laptop' | 'tablet' | 'phone' | 'custom';
+  id: 'desktop' | 'laptop' | 'tablet' | 'small-phone' | 'phone' | 'custom';
   label: string;
   width: number;
   height: number;
@@ -20,11 +20,25 @@ export interface Viewport {
 
 export const VIEWPORTS: Viewport[] = [
   { id: 'desktop', label: 'Desktop', width: 1440, height: 900 },
-  { id: 'laptop', label: 'Laptop', width: 1280, height: 800 },
-  { id: 'tablet', label: 'Tablet', width: 820, height: 1180 },
+  { id: 'laptop', label: 'Laptop', width: 1366, height: 768 },
+  { id: 'tablet', label: 'Tablet', width: 768, height: 1024 },
+  { id: 'small-phone', label: 'Small phone', width: 375, height: 812 },
   // The CSS viewport of an iPhone 15 Pro Max (430 × 932 points); a simulation, not the device.
   { id: 'phone', label: 'iPhone 15 Pro Max', width: 430, height: 932 },
 ];
+
+export type Zoom = 'fit' | '50' | '75' | '100';
+export const ZOOMS: { id: Zoom; label: string }[] = [
+  { id: 'fit', label: 'Fit' },
+  { id: '50', label: '50%' },
+  { id: '75', label: '75%' },
+  { id: '100', label: '100%' },
+];
+
+/** The scale for a zoom choice: Fit shrinks to the space (never above 1), the others are fixed. */
+export function zoomScale(zoom: Zoom, viewport: { width: number; height: number }, space: { width: number; height: number }): number {
+  return zoom === 'fit' ? fitScale(viewport, space) : Number(zoom) / 100;
+}
 
 export const MIN_SIZE = 320;
 export const MAX_WIDTH = 3840;
@@ -76,3 +90,28 @@ export function previewUrl(source: PreviewSource, axioHost: string, path = '/'):
 
 /** The sandbox the frame runs in: scripts and forms of its own origin; no top navigation. */
 export const PREVIEW_SANDBOX = 'allow-scripts allow-forms allow-same-origin allow-popups allow-modals';
+
+/**
+ * What the preview says when it cannot show the application, in words; never a blank
+ * frame without a reason. A port conflict is refused when starting, so it is reported
+ * there and arrives here as a failed or stopped service.
+ */
+export function previewStatus(source: PreviewSource & { message?: string | null }): { title: string; detail: string } | null {
+  if (!source.service) return { title: 'Not a service', detail: 'Only a service (dev, start or serve) can be previewed.' };
+  switch (source.state) {
+    case 'starting':
+      return source.portConfirmed
+        ? null
+        : { title: 'Starting', detail: 'Waiting for the port to answer. The preview opens once it does.' };
+    case 'stopping':
+      return { title: 'Stopping', detail: 'The service is stopping.' };
+    case 'stopped':
+    case 'finished':
+      return { title: 'Stopped', detail: 'Start the service to preview it.' };
+    case 'failed':
+      return { title: 'Failed to start', detail: source.message ?? 'The service ended with an error. Its log says why.' };
+    default:
+      if (!source.portConfirmed || !source.url || source.port === null) return { title: 'Waiting for the port', detail: 'The service is running, but its port has not answered yet.' };
+      return null;
+  }
+}
