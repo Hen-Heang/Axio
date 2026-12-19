@@ -95,6 +95,20 @@ export interface PtyProcess {
   kill(): void;
 }
 
+/*
+ * What the browser's terminal sends by itself, never typed by the person: focus in/out
+ * (CSI I, CSI O), mouse reports while Claude Code tracks the mouse (SGR CSI < b;x;y M/m:
+ * pointing or clicking types nothing), cursor position reports (CSI n;m R), device attribute replies
+ * (CSI ? … c, CSI > … c), mode reports (CSI ? … $ y) and OSC replies such as colours.
+ * Claude Code asks for these, and a reconnecting view answers them again from the replay.
+ */
+const AUTOMATIC = /\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[\d+;\d+R|\x1b\[[?>][\d;]*c|\x1b\[\?[\d;]*\$y|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+
+/** Whether terminal input holds anything the person typed (keys, paste, arrows, Escape). */
+export function personTyped(data: string): boolean {
+  return data.replace(AUTOMATIC, '').length > 0;
+}
+
 export type PtySpawn = (file: string, args: string[], options: { cwd: string; cols: number; rows: number; env: Record<string, string> }) => PtyProcess;
 
 export interface ShellChoice { file: string; args: string[]; name: string }
@@ -445,7 +459,7 @@ export class TerminalManager {
     if (Buffer.byteLength(data) > MAX_INPUT_BYTES) return { ok: false, status: 413, error: 'That is too much to send at once.' };
     if (terminal.info.status !== 'running') return { ok: false, status: 409, error: 'This terminal has exited.' };
     terminal.pty.write(data);
-    terminal.lastInput = Date.now();
+    if (personTyped(data)) terminal.lastInput = Date.now();
     return { ok: true, value: null };
   }
 
