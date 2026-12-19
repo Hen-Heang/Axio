@@ -21,11 +21,14 @@ export const CHANGES_MODE_KEY = 'ax-workbench-changes-mode';
 export const CHECKPOINTS_CHANGED = 'axio:checkpoints-changed';
 const MODE_CHANGED = 'axio:changes-mode';
 
-export function showAiChanges() {
-  setPreference(CHANGES_MODE_KEY, 'ai');
+export function showAiChanges(mode: 'ai' | 'git' = 'ai') {
+  setPreference(CHANGES_MODE_KEY, mode);
   window.dispatchEvent(new Event(MODE_CHANGED));
   openSide('changes');
 }
+
+const SHELL_ONLY = 'Claude changed files with shell commands in this turn. Axio captures only its file edits, so this change has no AI diff and no Undo here. Git changes show it.';
+const shellOnly = (turn: TurnSummary) => turn.files.length === 0 && turn.shell;
 
 export interface TurnSummary {
   id: string;
@@ -96,6 +99,18 @@ export function TurnResult({ projectId, refresh }: { projectId: string; refresh:
   const turn = data.turn;
   const sum = totals(data.files);
   const title = turn.state === 'undone' ? 'Change undone' : turn.ended === 'Stop' ? 'Changes ready' : turn.ended ? 'Turn ended early' : 'Changing files…';
+  if (shellOnly(turn)) {
+    return (
+      <div className="grid gap-2 rounded-lg border bg-muted/30 p-2.5 text-xs" data-testid="turn-result" aria-label="Latest AI change">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-medium text-foreground">{turn.ended ? 'Changed with shell commands' : 'Working…'}</span>
+          <span className="text-muted-foreground">Version {turn.number}</span>
+        </div>
+        <p className="text-muted-foreground" data-testid="turn-shell-only">{SHELL_ONLY}</p>
+        <div><Button type="button" size="sm" variant="outline" onClick={() => showAiChanges('git')}><FileDiff aria-hidden />View Git changes</Button></div>
+      </div>
+    );
+  }
   return (
     <div className="grid gap-2 rounded-lg border bg-muted/30 p-2.5 text-xs" data-testid="turn-result" aria-label="Latest AI change">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -108,7 +123,7 @@ export function TurnResult({ projectId, refresh }: { projectId: string; refresh:
         {turn.shell ? <span className="text-muted-foreground" title="Files changed by shell commands are not captured.">shell commands ran</span> : null}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button type="button" size="sm" variant="outline" onClick={showAiChanges}><FileDiff aria-hidden />View changes</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => showAiChanges()}><FileDiff aria-hidden />View changes</Button>
         {turn.ended ? (
           turn.state === 'applied'
             ? <Button type="button" size="sm" variant="outline" onClick={() => setRestore('undo')}><Undo2 aria-hidden />Undo</Button>
@@ -225,6 +240,7 @@ export function AiChangesPanel({ projectId }: { projectId: string }) {
         {sum?.missing ? <span className="text-xs text-warning">{sum.missing} not captured</span> : null}
         {data?.turn?.state === 'undone' ? <span className="text-xs text-muted-foreground">undone</span> : null}
       </div>
+      {data?.turn && shellOnly(data.turn) ? <p className="text-sm text-muted-foreground" data-testid="ai-changes-shell-only">{SHELL_ONLY}</p> : null}
       {data?.files.map(file => (
         file.status === 'not-captured'
           ? <p key={file.path} className="text-xs text-warning"><span className="font-mono">{file.path}</span>: not captured ({file.note}). Its change is not shown and cannot be undone here.</p>
@@ -242,10 +258,10 @@ export function AiChangesPanel({ projectId }: { projectId: string }) {
             <li key={turn.id} className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-medium">Version {turn.number}</span>
               <span className="text-muted-foreground">{new Date(turn.startedAt).toLocaleString()}</span>
-              <span className="text-muted-foreground">{turn.files.length} file{turn.files.length === 1 ? '' : 's'}{turn.state === 'undone' ? ' · undone' : ''}</span>
+              <span className="text-muted-foreground">{shellOnly(turn) ? 'shell commands only' : `${turn.files.length} file${turn.files.length === 1 ? '' : 's'}`}{turn.state === 'undone' ? ' · undone' : ''}</span>
               <span className="flex-1" />
               <Button type="button" size="sm" variant="ghost" onClick={() => setChosen(turn.id)}>View</Button>
-              {turn.ended ? (
+              {turn.ended && !shellOnly(turn) ? (
                 turn.state === 'applied'
                   ? <Button type="button" size="sm" variant="ghost" onClick={() => setRestore({ turn, direction: 'undo' })}>Undo</Button>
                   : <Button type="button" size="sm" variant="ghost" onClick={() => setRestore({ turn, direction: 'redo' })}>Redo</Button>

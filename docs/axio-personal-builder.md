@@ -174,6 +174,10 @@ UserPromptSubmit hook shows a new prompt within 8 s; otherwise "not confirmed, c
 terminal". The composer keeps the draft (per task, this browser tab) until delivery is
 confirmed, and a retry reuses the same request id, so a double click or a retry never types
 it twice. Claude Code still asks before each edit; the terminal opens itself when it does.
+Only what the person types counts as typing: the replies the browser's terminal sends by
+itself while Claude Code runs (focus in/out, mouse reports when it tracks the mouse, cursor
+and device reports, colour replies) do not block a follow-up. Arrow keys and Escape do,
+since they can change Claude Code's prompt.
 
 Not chosen: running `claude -p --resume` with approvals answered in Axio
 (`--permission-prompt-tool`). It would make Axio run an editing Claude and host the
@@ -187,7 +191,10 @@ Interrupt), every Write/Edit/MultiEdit/NotebookEdit file before (PreToolUse) and
 Limits: 512 KB a file, 100 MB a project (then new captures are recorded as
 `storage-full`, and nothing needed for a restore is removed automatically); excluded:
 links, paths outside the root, `.git`, credential-like paths, binaries. A file changed by a
-shell command is not captured, and the turn says so. The history shows the storage used.
+shell command is not captured, and the turn says so. A turn that changed files only with
+shell commands (real Claude Code often does, for example with `sed` or a heredoc) still
+appears as the latest change, as "Changed with shell commands", with no AI diff and no
+Undo, and points to Git changes. The history shows the storage used.
 
 **Latest AI change.** The Changes panel shows a turn's own before→after diff
 (`lib/text-diff.ts`, rendered by the existing DiffView), so an untracked `index.html` shows

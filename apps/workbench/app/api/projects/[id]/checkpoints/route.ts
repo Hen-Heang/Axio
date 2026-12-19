@@ -25,6 +25,9 @@ async function personalProject(request: Request, id: string) {
   return { project, root: root.root };
 }
 
+/** A turn worth showing: it edited files, or ran shell commands that may have. */
+const shown = (turn: Turn) => turn.files.length > 0 || turn.shell;
+
 const summary = (turn: Turn) => ({
   id: turn.id, number: turn.number, startedAt: turn.startedAt, endedAt: turn.endedAt, ended: turn.ended,
   state: turn.state, shell: turn.shell, branch: turn.branch,
@@ -44,12 +47,12 @@ export async function GET(request: Request, { params }: Context) {
   const turns = await listTurns(home, found.project.id);
   const wanted = new URL(request.url).searchParams.get('turn');
   if (wanted !== null) {
-    const turn = wanted === 'latest' ? turns.findLast(item => item.files.length > 0) : TURN.test(wanted) ? turns.find(item => item.id === wanted) : undefined;
+    const turn = wanted === 'latest' ? turns.findLast(shown) : TURN.test(wanted) ? turns.find(item => item.id === wanted) : undefined;
     if (!turn) return NextResponse.json({ turn: null, files: [] }, { headers: { 'cache-control': 'no-store' } });
     return NextResponse.json({ turn: summary(turn), files: await turnDiff(home, found.project.id, turn) }, { headers: { 'cache-control': 'no-store' } });
   }
   return NextResponse.json({
-    turns: turns.filter(item => item.files.length > 0).reverse().slice(0, 50).map(summary),
+    turns: turns.filter(shown).reverse().slice(0, 50).map(summary),
     usage: await storageUsage(home, found.project.id),
   }, { headers: { 'cache-control': 'no-store' } });
 }

@@ -203,3 +203,15 @@ test('a later AI turn on the same file must be undone first; a late event of tur
 test('buildTurns ignores malformed and foreign lines', () => {
   assert.deepEqual(buildTurns([{ at: 1, event: 'Stop' }]), []);
 });
+
+test('a turn that changed files only with shell commands is kept, with no files and the shell flag', () => {
+  const turns = buildTurns([
+    { at: 1, event: 'UserPromptSubmit', terminalId: 'term-0123456789ab', promptId: 'p1' },
+    { at: 2, event: 'PreToolUse', terminalId: 'term-0123456789ab', promptId: 'p1', tool: 'Bash' },
+    { at: 3, event: 'Stop', terminalId: 'term-0123456789ab', promptId: 'p1' },
+  ]);
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0]!.shell, true);
+  assert.deepEqual(turns[0]!.files, []);
+  assert.equal(turns[0]!.ended, 'Stop');
+});
