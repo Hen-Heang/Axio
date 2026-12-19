@@ -277,13 +277,14 @@ export function AiChangesPanel({ projectId }: { projectId: string }) {
 }
 
 /**
- * The Changes tab: the latest AI change from Axio's checkpoints (its own diff, even for an
- * untracked file), or the Git changes (which offer "since the task started" or all).
+ * The Changes tab: the Git changes (which offer "since the task started" or all), or the
+ * latest AI change from Axio's checkpoints (its own diff, even for an untracked file).
  */
 export function ChangesModes({ projectId, git }: { projectId: string; git: ReactNode }) {
-  const [mode, setMode] = useState<'ai' | 'git'>(() => (typeof window !== 'undefined' && getPreference(CHANGES_MODE_KEY) === 'git' ? 'git' : 'ai'));
+  // Git changes until the person picks otherwise (or opens View changes on a result card).
+  const [mode, setMode] = useState<'ai' | 'git'>(() => (typeof window !== 'undefined' && getPreference(CHANGES_MODE_KEY) === 'ai' ? 'ai' : 'git'));
   useEffect(() => {
-    const follow = () => setMode(getPreference(CHANGES_MODE_KEY) === 'git' ? 'git' : 'ai');
+    const follow = () => setMode(getPreference(CHANGES_MODE_KEY) === 'ai' ? 'ai' : 'git');
     window.addEventListener(MODE_CHANGED, follow);
     return () => window.removeEventListener(MODE_CHANGED, follow);
   }, []);
@@ -291,7 +292,7 @@ export function ChangesModes({ projectId, git }: { projectId: string; git: React
   return (
     <div className="grid min-w-0 gap-3">
       <fieldset className="flex flex-wrap gap-1 text-sm" aria-label="Which changes">
-        {([['ai', 'Latest AI change'], ['git', 'Git changes']] as const).map(([value, label]) => (
+        {([['git', 'Git changes'], ['ai', 'Latest AI change']] as const).map(([value, label]) => (
           <label key={value} className={`cursor-pointer rounded-md border px-2.5 py-1 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${mode === value ? 'border-foreground/40 bg-muted font-medium' : 'text-muted-foreground'}`}>
             <input type="radio" name={`changes-mode-${projectId}`} value={value} checked={mode === value} onChange={() => choose(value)} className="sr-only" />
             {label}
