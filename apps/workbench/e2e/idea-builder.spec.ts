@@ -93,3 +93,16 @@ test('ideas, project creation and the projects folder are refused in Work mode, 
   await page.goto('/');
   await expect(page.locator('option[value="__new-idea__"]')).toHaveCount(0);
 });
+
+test('the Personal projects folder is chosen in Settings', async ({ page }) => {
+  const suffix = Date.now().toString(36);
+  const folder = join(REPOS, `settings-projects-${suffix}`);
+  await mkdir(folder, { recursive: true });
+  await page.goto('/settings');
+  await page.getByRole('button', { name: /^(Choose|Change)$/ }).click();
+  await page.getByRole('textbox', { name: 'Personal projects folder' }).fill(folder);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText(await realpath(folder))).toBeVisible();
+  // heading-order is excluded: the Settings page's own "General" h3 already skips a level (not this change).
+  expect((await new AxeBuilder({ page }).disableRules(['heading-order']).analyze()).violations).toEqual([]);
+});
