@@ -34,7 +34,34 @@ if (bad) {
   process.stderr.write(`fake-claude: forbidden flag ${bad}\n`);
   process.exit(3);
 }
-if (args[args.indexOf('--permission-mode') + 1] !== 'plan') {
+// Interactive mode, as the build terminal starts it: exactly one argument, the prompt,
+// and no option at all. It shows what it received (never the whole prompt), then
+// answers each typed line, as the real client waits for the person.
+if (args.length === 1 && !args[0].startsWith('-')) {
+  const prompt = args[0];
+  if (process.env.AX_FAKE_CLAUDE_LOG) {
+    appendFileSync(process.env.AX_FAKE_CLAUDE_LOG, `${JSON.stringify({ args, interactive: true, cwd: process.cwd(), env: { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY ?? null, AX_WORKBENCH_TOKEN: process.env.AX_WORKBENCH_TOKEN ?? null } })}\n`);
+  }
+  const firstLine = prompt.split('\n')[0].slice(0, 120);
+  process.stdout.write(`FAKE-CLAUDE interactive args=${args.length} cwd=${process.cwd()} token=${process.env.AX_WORKBENCH_TOKEN ? 'present' : 'absent'} key=${process.env.ANTHROPIC_API_KEY ? 'present' : 'absent'}\r\n`);
+  process.stdout.write(`prompt: ${firstLine}\r\n`);
+  process.stdout.write(`task line: ${prompt.split('\n').find(line => line.startsWith('Task: ')) ?? '(none)'}\r\n`);
+  process.stdout.write('Do you want to make this edit? (asks before each edit)\r\n> ');
+  let buffer = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', chunk => {
+    buffer += chunk;
+    let end;
+    while ((end = buffer.search(/\r|\n/)) !== -1) {
+      const line = buffer.slice(0, end).trim();
+      buffer = buffer.slice(end + 1);
+      if (!line) continue;
+      if (line === '/exit') process.exit(0);
+      process.stdout.write(`\r\nfake-claude heard: ${line}\r\n> `);
+    }
+  });
+} else {
+if (args.includes('--permission-mode') === false || args[args.indexOf('--permission-mode') + 1] !== 'plan') {
   process.stderr.write('fake-claude: expected --permission-mode plan\n');
   process.exit(3);
 }
@@ -136,3 +163,4 @@ line({
   type: 'result', subtype: 'success', is_error: false, result: reply, session_id: sessionId, duration_ms: 1500, total_cost_usd: 0, num_turns: 2,
   permission_denials: prompt.includes('FAKE:DENY') ? [{ tool_name: 'Edit', tool_use_id: 'toolu_9', tool_input: { file_path: 'src/order-service.ts' } }] : [],
 });
+}

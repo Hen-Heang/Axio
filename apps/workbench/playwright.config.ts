@@ -3,7 +3,7 @@ import { FAKE_CLAUDE, FAKE_SHELL, HOME, ORIGIN, PORT, TOKEN } from './e2e/suppor
 
 const chrome = devices['Desktop Chrome'];
 const everyWidth = /(responsive|accessibility|drawer-layout)\.spec\.ts/;
-const once = /(access|navigation|activity|add-project|engineering|journey|keyboard|shell|sessions|services|settings|terminals|terminal-sessions|terminal-workspace|files|workspace-views|workspace-audit|work|isolation|workflow-repositories|personal-conversation|personal-modes|project-groups|git-commit|personal-tests|personal-widths|workflow-commands)\.spec\.ts/;
+const once = /(access|navigation|activity|add-project|engineering|journey|keyboard|shell|sessions|services|settings|terminals|terminal-sessions|terminal-workspace|files|workspace-views|workspace-audit|work|isolation|workflow-repositories|personal-conversation|personal-modes|project-groups|git-commit|personal-tests|personal-widths|workflow-commands|build-terminal|idea-builder|diff-view)\.spec\.ts/;
 
 /**
  * Browser verification for the workbench.

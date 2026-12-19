@@ -78,7 +78,7 @@ export const en = {
     newSession: 'New session',
     newSessionMenu: 'Kinds of session',
     manual: 'Start it yourself',
-    manualNote: 'Axio does not start AI clients in a terminal. Open a shell, then type the command yourself.',
+    manualNote: 'Axio does not start AI clients from this menu. Open a shell, then type the command yourself.',
     copy: 'Copy {command}',
     resume: 'Running elsewhere',
     startShell: 'New terminal',

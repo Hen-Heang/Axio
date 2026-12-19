@@ -140,11 +140,12 @@ export function sessionShortcut(key: { code: string; altKey: boolean; ctrlKey: b
 }
 
 /*
- * The New session menu. Only the system shell is started by Axio. The others are listed
- * so the boundary is visible: AGENTS.md says the workbench never starts an AI client in
- * a terminal, so for them the menu explains how to start one yourself in a shell you
- * opened. A command shown here is copied only when the person clicks Copy, and Axio
- * never types it.
+ * The New session menu. Only the system shell is started from this menu. The others are
+ * listed so the boundary is visible: the menu explains how to start one yourself in a
+ * shell you opened. A command shown here is copied only when the person clicks Copy, and
+ * Axio never types it. The one AI client Axio opens in a terminal is the person's own
+ * Claude Code, and only from an approved implementation session in Personal mode
+ * ("Build with Claude Code", lib/server/build-terminal.ts), never from this menu.
  */
 export type SessionKind = 'shell' | 'claude' | 'codex' | 'gemini';
 
@@ -160,9 +161,9 @@ export interface SessionKindInfo {
 
 export const SESSION_KINDS: readonly SessionKindInfo[] = [
   { kind: 'shell', label: 'Terminal', launches: true, note: 'Your shell (PowerShell on Windows, $SHELL elsewhere) in the task’s project folder.' },
-  { kind: 'claude', label: 'Claude Code', launches: false, command: 'claude', note: 'Axio does not start AI clients in a terminal. Open a shell, then type the command yourself.' },
-  { kind: 'codex', label: 'Codex CLI', launches: false, command: 'codex', note: 'Axio does not start AI clients in a terminal. Open a shell, then type the command yourself.' },
-  { kind: 'gemini', label: 'Gemini CLI', launches: false, command: 'gemini', note: 'Axio does not start AI clients in a terminal. Open a shell, then type the command yourself.' },
+  { kind: 'claude', label: 'Claude Code', launches: false, command: 'claude', note: 'Axio does not start AI clients from this menu. Open a shell, then type the command yourself. In Personal mode, an approved implementation can open Claude Code for you with Build with Claude Code.' },
+  { kind: 'codex', label: 'Codex CLI', launches: false, command: 'codex', note: 'Axio does not start AI clients from this menu. Open a shell, then type the command yourself.' },
+  { kind: 'gemini', label: 'Gemini CLI', launches: false, command: 'gemini', note: 'Axio does not start AI clients from this menu. Open a shell, then type the command yourself.' },
 ];
 
 /** The per-task limit the server enforces (MAX_PER_TASK in lib/server/terminals.ts; a test keeps them equal). */

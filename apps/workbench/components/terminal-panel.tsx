@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Check, Columns2, Maximize2, Minimize2, Plus, SquareTerminal, X } from 'lucide-react';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@ax-harness/reference/components/ui/dropdown-menu';
@@ -9,7 +9,7 @@ import { cn } from '@ax-harness/reference/lib/utils';
 import { IconButton, MoreMenu } from '@/components/icon-button';
 import { setPreference, usePreference } from '@/components/shell/preferences';
 import { TerminalView } from '@/components/terminal-view';
-import { useTaskTerminals } from '@/components/use-task-terminals';
+import { FOCUS_TERMINAL, useTaskTerminals } from '@/components/use-task-terminals';
 import { TERMINAL_DOCK_KEY, useView } from '@/components/workspace-views';
 import { goToView } from '@/lib/client/workspace-view';
 import { t } from '@/lib/i18n';
@@ -50,6 +50,39 @@ export function TerminalPanel({ taskId, root, branch = null }: { taskId: string;
   const activeItem = list.find(item => item.id === active) ?? null;
   const full = view === 'terminal';
 
+  // Build with Claude Code (in the conversation) opened a terminal of this task: show it
+  // and put the cursor in it, once the stream has listed it.
+  const [focusing, setFocusing] = useState<string | null>(null);
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    function onFocus(event: Event) {
+      const detail = (event as CustomEvent<{ taskId?: unknown; id?: unknown }>).detail;
+      if (detail?.taskId !== taskId || typeof detail.id !== 'string') return;
+      if (view !== 'terminal') setPreference(TERMINAL_DOCK_KEY, 'open');
+      setPicked(detail.id);
+      setPreference(activeKey, detail.id);
+      focused.current = null;
+      setFocusing(detail.id);
+    }
+    window.addEventListener(FOCUS_TERMINAL, onFocus);
+    return () => window.removeEventListener(FOCUS_TERMINAL, onFocus);
+  }, [taskId, view, activeKey]);
+  useEffect(() => {
+    if (!focusing || focused.current === focusing || !list.some(item => item.id === focusing)) return;
+    focused.current = focusing;
+    // The screen mounts its terminal a moment after it is listed: try for up to two seconds.
+    const id = focusing;
+    const until = Date.now() + 2000;
+    // Not cancelled when the list changes again: the attempt ends on its own.
+    const attempt = () => {
+      const input = document.querySelector<HTMLElement>(`[data-terminal="${id}"] textarea`);
+      input?.focus();
+      if ((input && document.activeElement === input) || Date.now() > until || focused.current !== id) return;
+      window.requestAnimationFrame(attempt);
+    };
+    window.requestAnimationFrame(attempt);
+  }, [focusing, list]);
+
   async function create() {
     // Asked for from the conversation, the new terminal shows in the bottom panel.
     if (view === 'agent') setPreference(TERMINAL_DOCK_KEY, 'open');
@@ -83,7 +116,7 @@ export function TerminalPanel({ taskId, root, branch = null }: { taskId: string;
                     type="button"
                     aria-pressed={current}
                     onClick={() => setActive(item.id)}
-                    title={item.cwd}
+                    title={item.kind === 'build' ? `Your own Claude Code in ${item.cwd}. It asks before each edit and command; Axio types nothing into it.` : item.cwd}
                     className="inline-flex h-7 items-center gap-1.5 rounded-l-md pr-1 pl-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <SessionStatusIndicator status={terminalStatus(itemState)} decorative />

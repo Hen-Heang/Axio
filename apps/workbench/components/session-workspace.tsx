@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, Check, History, Plus, RotateCw, SendHorizontal, Square, X } from 'lucide-react';
+import { ArrowDown, Check, History, Plus, RotateCw, SendHorizontal, Square, SquareTerminal, X } from 'lucide-react';
 import type { SessionEvent, SessionRecord, TaskRecord } from '@ax-harness/core';
 import { Button } from '@ax-harness/reference/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@ax-harness/reference/components/ui/dropdown-menu';
@@ -24,7 +24,9 @@ import { goToView } from '@/lib/client/workspace-view';
 import { withView } from '@/lib/workspace-view';
 import { formatWhen } from '@/lib/format';
 import { conversationState } from '@/lib/session-status';
-import { openDetails } from '@/components/workspace-views';
+import { openDetails, TERMINAL_DOCK_KEY } from '@/components/workspace-views';
+import { useMode } from '@/components/shell/mode-switch';
+import { startBuildTerminal } from '@/components/use-task-terminals';
 import { openSettings } from '@/components/settings/settings-dialog';
 import { setPreference, usePreference } from '@/components/shell/preferences';
 import { LAST_PROVIDER_KEY } from '@/lib/add-project';
@@ -312,6 +314,26 @@ export function SessionWorkspace({
     router.replace(mainHref(beside.mainSession ?? session?.id ?? null, id), { scroll: false });
   }
 
+  // Build in a terminal: Personal mode and a Personal (non-TRD) task only. The server
+  // refuses anything else; this only decides what is offered.
+  const personal = useMode() === 'personal' && !work;
+  const claudeUsable = providers.claudeCode.available && providers.claudeCode.enabled;
+  const claudeOff = !providers.claudeCode.available
+    ? providers.claudeCode.reason ?? 'Claude Code was not found.'
+    : !providers.claudeCode.enabled ? 'Claude Code is turned off in Settings.' : null;
+  const [building, setBuilding] = useState(false);
+  async function buildWithClaude() {
+    if (building) return;
+    setBuilding(true);
+    setError(null);
+    // The terminal shows under the conversation, where the person answers Claude Code.
+    setPreference(TERMINAL_DOCK_KEY, 'open');
+    const result = await startBuildTerminal(task.id);
+    setBuilding(false);
+    if (!result.ok) setError(result.error);
+    else setNote('Claude Code opened in a terminal below. It asks before each edit and command; answer it there.');
+  }
+
   const lastTurn = session?.turns.at(-1);
   const state = session ? activity(session, connection) : null;
   const decision = besideMode ? [] : decisions.slice(0, 1);
@@ -492,6 +514,24 @@ export function SessionWorkspace({
                   </>
                 )}
                 submitLabel="Record reply"
+                above={session.approval && personal && !besideMode ? (
+                  <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+                    {claudeUsable ? (
+                      <>
+                        <Button type="button" size="sm" onClick={() => void buildWithClaude()} disabled={building} aria-busy={building}>
+                          <SquareTerminal aria-hidden />
+                          {building ? 'Opening…' : 'Build with Claude Code'}
+                        </Button>
+                        <span className="min-w-0 flex-1 text-xs text-muted-foreground">Opens your own Claude Code in a terminal in the project folder, with this task’s implementation prompt. It asks before each edit and command; Axio types nothing into it.</span>
+                      </>
+                    ) : (
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>Build with Claude Code is unavailable: {claudeOff ?? 'Claude Code cannot be used.'} Copy the prompt and run it in your own client instead.</span>
+                        <button type="button" onClick={() => openSettings('providers')} className="rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">Settings</button>
+                      </span>
+                    )}
+                  </div>
+                ) : undefined}
               />
             ) : session.status === 'cancelled' ? null : clientRunning ? (
               <Composer
@@ -648,6 +688,8 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
   const [inputs, setInputs] = useState<InputValues>({});
   const [showContext, setShowContext] = useState(false);
   const [approved, setApproved] = useState(false);
+  // Personal mode and a Personal task: after approval, Build with Claude Code is offered.
+  const personalBuild = useMode() === 'personal' && !work;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [carry, setCarry] = useState(true);
@@ -807,7 +849,9 @@ function StartComposer({ task, templates, providers, message, setMessage, sugges
             {implementing ? (
               <label className="flex items-start gap-2 text-xs">
                 <input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)} className="mt-0.5" />
-                <span>I approve changes to this project for this task. <span className="text-muted-foreground">Run it in your own Claude Code or IDE, which asks before each edit. Axio records the working tree first and edits nothing.</span></span>
+                <span>I approve changes to this project for this task. <span className="text-muted-foreground">{!personalBuild
+                  ? 'Run it in your own Claude Code or IDE, which asks before each edit. Axio records the working tree first and edits nothing.'
+                  : 'Next, Build with Claude Code opens your own Claude Code in a terminal here, which asks before each edit; or run the prompt in your own client. Axio records the working tree first and edits nothing.'}</span></span>
               </label>
             ) : null}
           </div>
