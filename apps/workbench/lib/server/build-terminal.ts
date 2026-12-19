@@ -27,6 +27,13 @@ import type { WorkbenchStore } from './store';
 /** The title of the terminal, so it is never mistaken for a shell. */
 export const BUILD_TITLE = 'Claude Code · build';
 
+/**
+ * Said at the end of every build prompt: Axio's Changes, Files and Stage and commit read
+ * the registered folder only, so work in a separate worktree or clone would be invisible.
+ * A request, not a boundary: Axio also shows the repository's other worktrees.
+ */
+export const WORK_HERE = 'Work in this folder, on the branch that is checked out now. Do not create a git worktree, another clone or a new branch unless I ask: Axio shows and commits changes only from this folder.';
+
 /** The template an implementation session uses when it named none. */
 export const BUILD_TEMPLATE = 'implement-feature';
 
@@ -92,7 +99,7 @@ export async function buildPrompt(store: WorkbenchStore, taskId: string): Promis
     rendered = renderTemplate(builtIn, values);
     if (rendered.missing.length) return { ok: false, status: 409, error: `The implementation prompt needs values that are not available: ${rendered.missing.join(', ')}.` };
   }
-  return { ok: true, value: { prompt: rendered.text, sessionId: approved.id } };
+  return { ok: true, value: { prompt: `${rendered.text.trimEnd()}\n\n${WORK_HERE}`, sessionId: approved.id } };
 }
 
 export interface BuildLaunch { file: string; args: string[]; name: string }

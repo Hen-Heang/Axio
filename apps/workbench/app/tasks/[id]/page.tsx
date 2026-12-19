@@ -41,6 +41,7 @@ import { CriterionText, TrdVerify } from '@/components/work/trd-verify';
 import { TrdContextPanel } from '@/components/work/trd-context';
 import { TaskWorkspaceViews } from '@/components/workspace-views';
 import { IdeaPlan } from '@/components/idea-plan';
+import { WorktreeNotice } from '@/components/worktree-notice';
 import { readPersonalSettings, suggestFolderName } from '@/lib/server/new-projects';
 import { WorkspaceHeader } from '@/components/workspace-header';
 import { RecordedOutput, ReviewSummary } from '@/components/workspace-summaries';
@@ -352,6 +353,7 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
   // Changes: changed paths and their diffs, or the project's files read-only, with the recorded run output.
   const changes = project ? (
     <div className="grid min-w-0 gap-6">
+      {personal && project ? <WorktreeNotice projectId={project.id} /> : null}
       <CodeSurface key={task.id} changes={<TaskChanges taskId={task.id} layout="main" />} files={<ProjectFiles taskId={task.id} />} />
       {personal ? <GitCommitPanel projectId={project.id} projectName={project.name} root={project.root} /> : null}
       <RecordedOutput run={state?.run ?? null} />

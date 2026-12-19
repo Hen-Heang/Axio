@@ -181,6 +181,8 @@ export type { Checked, ValueIssue } from './core/delivery/validate.js';
 export { GIT_ENV, GIT_MUTATIONS, gitArgv } from './core/git/argv.js';
 export type { GitMutation, GitOperation, GitQuery } from './core/git/argv.js';
 export { gitClient } from './core/git/client.js';
+export { listWorktrees, MAX_WORKTREES, parseWorktreeList } from './core/git/worktrees.js';
+export type { GitWorktree } from './core/git/worktrees.js';
 export type { GitClient, GitClientOptions } from './core/git/client.js';
 export {
   commitSnapshot, describeRemoteUrl, isHarnessRecord, parseStatus, readRepositoryState, resolveDefaultBranch,

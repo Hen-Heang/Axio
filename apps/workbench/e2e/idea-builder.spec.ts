@@ -106,3 +106,8 @@ test('the Personal projects folder is chosen in Settings', async ({ page }) => {
   // heading-order is excluded: the Settings page's own "General" h3 already skips a level (not this change).
   expect((await new AxeBuilder({ page }).disableRules(['heading-order']).analyze()).violations).toEqual([]);
 });
+
+test('worktrees are read for Personal projects only, on the server', async ({ page }) => {
+  await page.context().addCookies([{ name: 'axio_mode', value: 'work', url: ORIGIN }]);
+  expect((await page.request.get('/api/projects/anything/worktrees', { headers })).status()).toBe(409);
+});

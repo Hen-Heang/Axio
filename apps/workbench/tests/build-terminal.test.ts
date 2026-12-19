@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildArgs, BUILD_TITLE, MAX_BUILD_PROMPT_BYTES, MAX_BUILD_PROMPT_CHARS_WINDOWS } from '../lib/server/build-terminal';
+import { buildArgs, BUILD_TITLE, MAX_BUILD_PROMPT_BYTES, MAX_BUILD_PROMPT_CHARS_WINDOWS, WORK_HERE } from '../lib/server/build-terminal';
 import { FORBIDDEN_FLAGS } from '../lib/server/providers/claude-code';
 import { SessionManager } from '../lib/server/sessions';
 import { WorkbenchStore } from '../lib/server/store';
@@ -151,6 +151,7 @@ test('the build terminal runs the resolved claude in the checked root with one s
   assert.match(prompt, /Customers can cancel an unpaid order\./);
   assert.match(prompt, /Implement/);
   assert.doesNotMatch(prompt, /REQUEST TEXT/, 'the text sent with the session request is not passed on');
+  assert.ok(prompt.endsWith(WORK_HERE), 'the prompt asks to work in this folder and branch');
   assert.equal(launch.cwd, repo);
   assert.equal(launch.env['AX_WORKBENCH_TOKEN'], undefined);
   assert.equal(launch.env['ANTHROPIC_API_KEY'], undefined);

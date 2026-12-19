@@ -33,7 +33,8 @@ export type GitQuery =
   | { op: 'remote-branch'; remote: string; branch: string }
   | { op: 'is-ancestor'; commit: string; branch: string }
   | { op: 'commit-files'; commit: string }
-  | { op: 'list-files' };
+  | { op: 'list-files' }
+  | { op: 'worktree-list' };
 
 export type GitMutation =
   | { op: 'switch-create'; branch: string }
@@ -120,6 +121,8 @@ export function gitArgv(operation: GitOperation): string[] {
       return [...GLOBAL, 'diff-tree', '--root', '--no-commit-id', '--name-only', '-r', '-z', '--no-renames', sha(operation.commit)];
     // Tracked and untracked files, without what .gitignore excludes. Paths only; no contents.
     case 'list-files': return [...GLOBAL, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate'];
+    // The repository's working trees, read from its own metadata; nothing is changed.
+    case 'worktree-list': return [...GLOBAL, 'worktree', 'list', '--porcelain', '-z'];
     case 'switch-create': return [...GLOBAL, 'switch', '--create', branch(operation.branch)];
     case 'add': {
       if (operation.paths.length === 0) throw new Error('Refusing to build git add with no paths.');
