@@ -384,4 +384,3 @@ async function put(home: string, projectId: string, root: string, path: string, 
   await writeFile(temporary, content);
   try { await rename(temporary, absolute); } catch (error) { await rm(temporary, { force: true }); throw error; }
 }
-
