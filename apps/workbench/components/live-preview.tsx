@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, ArrowRight, ExternalLink, Maximize2, Minimize2, RotateCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, Maximize2, Minimize2, Monitor, RotateCw, Smartphone, Square, Tablet } from 'lucide-react';
+import { Button } from '@ax-harness/reference/components/ui/button';
 import { CopyButton } from '@/components/copy-button';
 import { Select, TextInput } from '@/components/fields';
 import { IconButton } from '@/components/icon-button';
 import { cn } from '@ax-harness/reference/lib/utils';
-import { clampSize, PREVIEW_SANDBOX, previewPath, previewStatus, previewUrl, VIEWPORTS, ZOOMS, zoomScale, type Viewport, type Zoom } from '@/lib/preview';
+import { clampSize, PREVIEW_SANDBOX, previewPath, previewStatus, previewUrl, QUICK_VIEWPORTS, VIEWPORTS, ZOOMS, zoomScale, type Viewport, type Zoom } from '@/lib/preview';
 import type { ServiceView } from '@/lib/services-view';
 
 export interface PreviewCandidate {
@@ -22,8 +23,16 @@ const subscribeHost = () => () => {};
  * own address history (paths typed or reloaded here); navigation inside the application
  * is the application's own, so Back and Forward walk Axio's list, not the frame's.
  * Mounted only while shown: a closed preview loads nothing.
+ *
+ * `version` is a change token (the static preview's): when it changes, the frame reloads
+ * at the same path. `onStop`, when given, adds a Stop preview button.
  */
-export function LivePreview({ candidates, defaultServiceId }: { candidates: PreviewCandidate[]; defaultServiceId?: string | null }) {
+export function LivePreview({ candidates, defaultServiceId, version = null, onStop }: {
+  candidates: PreviewCandidate[];
+  defaultServiceId?: string | null;
+  version?: string | null;
+  onStop?: (service: PreviewCandidate['service']) => void | Promise<void>;
+}) {
   const host = useSyncExternalStore(subscribeHost, () => window.location.host, () => '');
   const [chosen, setChosen] = useState<string | null>(defaultServiceId ?? null);
   const current = candidates.find(candidate => candidate.service.id === chosen) ?? candidates[0] ?? null;
@@ -39,6 +48,9 @@ export function LivePreview({ candidates, defaultServiceId }: { candidates: Prev
   const [loaded, setLoaded] = useState<string | null>(null);
   const [slow, setSlow] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [stopping, setStopping] = useState(false);
+  const [refreshed, setRefreshed] = useState<string | null>(null);
+  const seenVersion = useRef<string | null>(version);
   const stage = useRef<HTMLDivElement>(null);
   const [space, setSpace] = useState({ width: 0, height: 0 });
 
@@ -62,6 +74,16 @@ export function LivePreview({ candidates, defaultServiceId }: { candidates: Prev
     const timer = window.setTimeout(() => setSlow(frameKey), 10_000);
     return () => window.clearTimeout(timer);
   }, [frameKey]);
+
+  // The files changed: reload the frame at the same path, and say so once.
+  useEffect(() => {
+    if (version === null) return;
+    if (seenVersion.current !== null && seenVersion.current !== version) {
+      setReload(value => value + 1);
+      setRefreshed(new Date().toLocaleTimeString());
+    }
+    seenVersion.current = version;
+  }, [version]);
 
   // Escape leaves the maximized preview.
   useEffect(() => {
@@ -110,7 +132,7 @@ export function LivePreview({ candidates, defaultServiceId }: { candidates: Prev
         ) : null}
         <IconButton label="Back" compact disabled={history.index === 0} onClick={() => step(-1)}><ArrowLeft aria-hidden /></IconButton>
         <IconButton label="Forward" compact disabled={history.index >= history.paths.length - 1} onClick={() => step(1)}><ArrowRight aria-hidden /></IconButton>
-        <IconButton label="Reload" compact onClick={() => setReload(value => value + 1)}><RotateCw aria-hidden /></IconButton>
+        <IconButton label="Refresh" compact onClick={() => setReload(value => value + 1)}><RotateCw aria-hidden /></IconButton>
         <form className="min-w-40 flex-1" onSubmit={event => { event.preventDefault(); go(typed); }}>
           <TextInput aria-label="Preview path" aria-invalid={invalid || undefined} value={typed} onChange={event => { setTyped(event.target.value); setInvalid(false); }} className="h-8 font-mono text-xs" spellCheck={false} />
         </form>
@@ -122,6 +144,16 @@ export function LivePreview({ candidates, defaultServiceId }: { candidates: Prev
             <CopyButton value={url} label="Copy preview address" />
           </>
         ) : null}
+        <span className="inline-flex items-center gap-0.5" role="group" aria-label="Device size">
+          {QUICK_VIEWPORTS.map(entry => {
+            const Icon = entry.id === 'desktop' ? Monitor : entry.id === 'tablet' ? Tablet : Smartphone;
+            return (
+              <IconButton key={entry.id} label={`${entry.label} size`} compact aria-pressed={viewportId === entry.id} onClick={() => setViewportId(entry.id)} className="aria-pressed:bg-muted aria-pressed:text-foreground">
+                <Icon aria-hidden />
+              </IconButton>
+            );
+          })}
+        </span>
         <Select aria-label="Viewport" value={viewportId} onChange={event => setViewportId(event.target.value as Viewport['id'])} className="h-8 w-auto">
           {VIEWPORTS.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
           <option value="custom">Custom…</option>
@@ -139,7 +171,23 @@ export function LivePreview({ candidates, defaultServiceId }: { candidates: Prev
         <IconButton label={maximized ? 'Restore preview size (Escape)' : 'Maximize preview'} compact onClick={() => setMaximized(value => !value)} aria-pressed={maximized}>
           {maximized ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
         </IconButton>
+        {onStop && current ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={stopping || current.service.state === 'stopping'}
+            onClick={() => { setStopping(true); void Promise.resolve(onStop(current.service)).finally(() => setStopping(false)); }}
+          >
+            <Square aria-hidden />{stopping ? 'Stopping…' : 'Stop preview'}
+          </Button>
+        ) : null}
       </div>
+      {url ? (
+        <p className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={url}>
+          <span className="sr-only">Preview address: </span><span data-testid="preview-url">{url}</span>
+        </p>
+      ) : null}
+      <p className="sr-only" role="status" aria-live="polite">{refreshed ? `The files changed; the preview reloaded at ${refreshed}.` : ''}</p>
       {invalid ? <p role="alert" className="text-xs text-destructive">Type a path on this application, starting with /.</p> : null}
       <p className="text-xs text-muted-foreground">
         {sizeLabel} · a viewport simulation, not a real device. If it stays blank, the application may refuse to be shown in a frame: open it in the browser.

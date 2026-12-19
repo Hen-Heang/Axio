@@ -111,6 +111,21 @@ entries stay listed (up to 20) until removed. Everything ends when Axio stops no
 **Limitation:** if the Axio process is killed outright (for example `kill -9`), the
 services it started can outlive it, because they run as their own process group.
 
+## Static preview
+
+A Personal project with an `index.html` and no run command is previewed without one (AGENTS.md,
+*Static preview*; `lib/server/static-preview.ts`). It is not a ServiceManager process: a
+`node:http` server inside Axio on 127.0.0.1 and port 0, one per project, that answers GET
+and HEAD only, for a Host of `localhost` or `127.0.0.1` with its own port, and serves only
+files Git lists for the registered root (tracked and untracked, not ignored) with a web
+type, never credential-like paths, AX records, `.git`, links or real paths outside the
+root, and never a directory listing. Its headers are `nosniff`, `no-store`,
+`no-referrer` and `Cross-Origin-Resource-Policy: same-origin`. It is listed by
+`GET /api/services` as "Static preview" and stopped by the same stop route, after 30
+minutes unused, when the project is removed, or when Axio stops. It is shown in the same
+sandboxed frame on the other loopback name, so Axio's cookie and API are never reachable
+from it.
+
 ## Open in
 
 `lib/server/open-app.ts` offers Finder / File Explorer / Files, VS Code and IntelliJ IDEA,

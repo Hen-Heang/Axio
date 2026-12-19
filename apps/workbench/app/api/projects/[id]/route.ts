@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isIdentifier } from '@ax-harness/core';
-import { groups, refused, services, store, terminals, work } from '@/lib/server/context';
+import { groups, refused, services, staticPreviews, store, terminals, work } from '@/lib/server/context';
 import { removeProject } from '@/lib/server/remove-project';
 import { isLive } from '@/lib/server/services';
 import { guardProject } from '@/lib/server/work/scope';
@@ -31,5 +31,7 @@ export async function DELETE(request: Request, { params }: Context) {
     forgetApprovals: projectId => services().approvalStore.forget(projectId),
     forgetGroups: projectId => groups().forgetProject(projectId),
   }, id, { closeRunning: new URL(request.url).searchParams.get('close') === '1' });
+  // Its static preview (a file server in this process, nothing the project started) closes with it.
+  if (result.ok) staticPreviews().stop(id);
   return result.ok ? NextResponse.json(result.value) : NextResponse.json({ error: result.error }, { status: result.status });
 }

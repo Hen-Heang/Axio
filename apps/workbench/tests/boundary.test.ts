@@ -219,6 +219,14 @@ test('the file explorer only reads: no writes, no process but Git, and the acces
   const explorer = await readFile(join(appRoot, 'lib/server/project-files.ts'), 'utf8');
   assert.doesNotMatch(explorer, /\b(writeFile|appendFile|rename|unlink|rm|rmdir|mkdir|copyFile|truncate|chmod|createWriteStream|open)\s*\(/, 'project-files.ts writes or opens for writing');
   assert.doesNotMatch(explorer, /node:child_process/, 'project-files.ts starts a process itself');
+  // The static preview is a file server inside this process: it starts nothing.
+  const staticPreview = await readFile(join(appRoot, 'lib/server/static-preview.ts'), 'utf8');
+  assert.doesNotMatch(staticPreview, /node:child_process|node-pty|\bspawn\(|\bexec(File)?\(/, 'static-preview.ts starts a process');
+  assert.doesNotMatch(staticPreview, /\b(writeFile|appendFile|rename|unlink|rmdir|mkdir|copyFile|truncate|chmod|createWriteStream)\s*\(/, 'static-preview.ts writes');
+  assert.doesNotMatch(staticPreview, /Access-Control-Allow/i, 'static-preview.ts sets CORS');
+  const previewRoute = await readFile(join(appRoot, 'app/api/projects/[id]/preview/route.ts'), 'utf8');
+  assert.match(previewRoute, /refused\(request\)/, 'the preview route skips the access check');
+  assert.match(previewRoute, /personalOnly\(request\)/, 'the preview route does not refuse Work mode');
   // The only Git operations it asks for are reads.
   const operations = [...explorer.matchAll(/op: '([a-z-]+)'/g)].map(match => match[1]).sort();
   assert.deepEqual([...new Set(operations)], ['list-files', 'toplevel']);

@@ -27,6 +27,13 @@ export const VIEWPORTS: Viewport[] = [
   { id: 'phone', label: 'iPhone 15 Pro Max', width: 430, height: 932 },
 ];
 
+/** The quick sizes on the toolbar: Desktop 1440 × 900, Tablet 768 × 1024, Mobile 430 × 932. */
+export const QUICK_VIEWPORTS: { id: Viewport['id']; label: string }[] = [
+  { id: 'desktop', label: 'Desktop' },
+  { id: 'tablet', label: 'Tablet' },
+  { id: 'phone', label: 'Mobile' },
+];
+
 export type Zoom = 'fit' | '50' | '75' | '100';
 export const ZOOMS: { id: Zoom; label: string }[] = [
   { id: 'fit', label: 'Fit' },

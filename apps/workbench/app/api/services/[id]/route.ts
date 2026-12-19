@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { jsonBody, refused, services } from '@/lib/server/context';
+import { jsonBody, refused, services, staticPreviews } from '@/lib/server/context';
+import { STATIC_ACTION_ID } from '@/lib/server/static-preview';
 import { guardProject } from '@/lib/server/work/scope';
 
 export const dynamic = 'force-dynamic';
@@ -7,7 +8,7 @@ export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ id: string }> };
 
 async function owned(request: Request, id: string) {
-  const info = services().get(id);
+  const info = services().get(id) ?? staticPreviews().get(id);
   if (!info) return { response: NextResponse.json({ error: 'No such service.' }, { status: 404 }) };
   const other = await guardProject(request, info.projectId);
   return other ? { response: other } : { info };
@@ -31,6 +32,11 @@ export async function POST(request: Request, { params }: Context) {
   const body = await jsonBody(request);
   if (!body.ok) return body.response;
   const op = body.value['op'];
+  if (found.info.actionId === STATIC_ACTION_ID && staticPreviews().get(found.info.id)) {
+    // A static preview runs no process: stopping closes its file server; nothing else applies.
+    if (op === 'stop') return NextResponse.json({ service: staticPreviews().stopById(found.info.id) });
+    return NextResponse.json({ error: 'A static preview can only be stopped.' }, { status: 409 });
+  }
   if (op === 'stop') {
     const result = services().stop(found.info.id);
     return result.ok ? NextResponse.json({ service: result.value }) : NextResponse.json({ error: result.error }, { status: result.status });
